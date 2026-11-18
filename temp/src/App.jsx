@@ -730,7 +730,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v40";
+const VERSION_APP = "novedades v41";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3243,22 +3243,31 @@ const escaparHtml = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, 
 // Correo con el aspecto de la aplicación: logos de las empresas arriba, datos en tabla, botón que abre la app y pie automático.
 function plantillaCorreo({ empresas = [], titulo, saludo, parrafos = [], datos = [], items = [], boton, pie }) {
   const logos = empresas.filter((e) => e.logoUrl).map((e) => `<img src="${escaparHtml(e.logoUrl)}" alt="${escaparHtml(e.nombre)}" height="40" style="height:40px;max-width:150px;width:auto;margin-right:16px;vertical-align:middle;border:0">`).join("");
-  const filasDatos = datos.filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:6px 12px 6px 0;color:#64748b;font-size:13px;white-space:nowrap;vertical-align:top">${escaparHtml(k)}</td><td style="padding:6px 0;color:#1e293b;font-size:14px;font-weight:600">${escaparHtml(v)}</td></tr>`).join("");
-  const filasItems = items.slice(0, 12).map((it) => `<tr><td style="padding:5px 8px;border-top:1px solid #e2e8f0;font-size:13px;color:#1e293b">${escaparHtml(it.nombre)}</td><td style="padding:5px 8px;border-top:1px solid #e2e8f0;font-size:13px;color:#475569;text-align:right;white-space:nowrap">${escaparHtml(it.cantidad)} ${escaparHtml(it.unidad || "")}</td></tr>`).join("");
+  const celdaDato = ([k, v]) => `<td width="50%" valign="top" style="padding:5px 12px 5px 0"><div style="font-size:11px;color:#64748b">${escaparHtml(k)}</div><div style="font-size:13px;color:#1e293b;font-weight:bold">${escaparHtml(v)}</div></td>`;
+  const todos = datos.filter(([, v]) => v);
+  const cortos = todos.filter(([, v]) => String(v).length <= 38);
+  const largos = todos.filter(([, v]) => String(v).length > 38);
+  let filasDatos = "";
+  for (let i = 0; i < cortos.length; i += 2) filasDatos += `<tr>${celdaDato(cortos[i])}${cortos[i + 1] ? celdaDato(cortos[i + 1]) : "<td></td>"}</tr>`;
+  filasDatos += largos.map(([k, v]) => `<tr><td colspan="2" style="padding:5px 0"><div style="font-size:11px;color:#64748b">${escaparHtml(k)}</div><div style="font-size:13px;color:#1e293b;font-weight:bold">${escaparHtml(v)}</div></td></tr>`).join("");
+  const mostrados = items.slice(0, 12);
+  const celdaItem = (it) => `<td width="50%" valign="top" style="padding:5px 8px;border-top:1px solid #e2e8f0;font-size:12px;color:#1e293b">${escaparHtml(it.nombre)} <span style="color:#64748b">· ${escaparHtml(it.cantidad)} ${escaparHtml(it.unidad || "")}</span></td>`;
+  let filasItems = "";
+  for (let i = 0; i < mostrados.length; i += 2) filasItems += `<tr>${celdaItem(mostrados[i])}${mostrados[i + 1] ? celdaItem(mostrados[i + 1]) : '<td style="border-top:1px solid #e2e8f0"></td>'}</tr>`;
   const masItems = items.length > 12 ? `<tr><td colspan="2" style="padding:5px 8px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b">… y ${items.length - 12} ítem(s) más</td></tr>` : "";
   return `<!doctype html><html><body style="margin:0;padding:0;background:#f1f5f9">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
-<tr><td style="padding:18px 24px;border-bottom:4px solid #c8102e">${logos || '<span style="font-size:16px;font-weight:bold;color:#1e293b">CompraSPD&amp;ZF</span>'}</td></tr>
-<tr><td style="padding:24px">
-<div style="font-size:18px;font-weight:bold;color:#1e293b;margin-bottom:14px">${escaparHtml(titulo)}</div>
-<p style="margin:0 0 12px;font-size:14px;color:#334155;line-height:1.5">${escaparHtml(saludo)}</p>
-${parrafos.map((p) => `<p style="margin:0 0 12px;font-size:14px;color:#334155;line-height:1.5">${p}</p>`).join("")}
-${filasDatos ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 16px">${filasDatos}</table>` : ""}
-${filasItems ? `<div style="font-size:12px;font-weight:bold;color:#64748b;margin:4px 0">ÍTEMS SOLICITADOS</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:18px;background:#f8fafc;border-radius:8px">${filasItems}${masItems}</table>` : ""}
-${boton ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 10px"><tr><td style="background:#c8102e;border-radius:8px"><a href="${escaparHtml(boton.url)}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">${escaparHtml(boton.texto)}</a></td></tr></table><div style="font-size:12px;color:#64748b">Si el botón no abre, copia este enlace en tu navegador:<br><a href="${escaparHtml(boton.url)}" style="color:#475569">${escaparHtml(boton.url)}</a></div>` : ""}
+<table role="presentation" width="680" cellpadding="0" cellspacing="0" style="width:100%;max-width:680px;background:#ffffff;border-radius:12px;overflow:hidden;font-family:Arial,Helvetica,sans-serif">
+<tr><td style="padding:12px 24px;border-bottom:4px solid #c8102e">${logos || '<span style="font-size:16px;font-weight:bold;color:#1e293b">CompraSPD&amp;ZF</span>'}</td></tr>
+<tr><td style="padding:16px 24px">
+<div style="font-size:17px;font-weight:bold;color:#1e293b;margin-bottom:8px">${escaparHtml(titulo)}</div>
+<p style="margin:0 0 8px;font-size:14px;color:#334155;line-height:1.4">${escaparHtml(saludo)}</p>
+${parrafos.map((p) => `<p style="margin:0 0 8px;font-size:14px;color:#334155;line-height:1.4">${p}</p>`).join("")}
+${filasDatos ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 10px;background:#f8fafc;border-radius:8px"><tr><td style="padding:6px 14px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${filasDatos}</table></td></tr></table>` : ""}
+${filasItems ? `<div style="font-size:11px;font-weight:bold;color:#64748b;margin:2px 0 4px">ÍTEMS SOLICITADOS</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;background:#f8fafc;border-radius:8px">${filasItems}${masItems}</table>` : ""}
+${boton ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 8px"><tr><td style="background:#c8102e;border-radius:8px"><a href="${escaparHtml(boton.url)}" style="display:inline-block;padding:10px 20px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none">${escaparHtml(boton.texto)}</a></td></tr></table><div style="font-size:11px;color:#64748b">Si el botón no abre, copia este enlace:<br><a href="${escaparHtml(boton.url)}" style="color:#475569">${escaparHtml(boton.url)}</a></div>` : ""}
 </td></tr>
-<tr><td style="padding:14px 24px;background:#f8fafc;font-size:11px;color:#94a3b8;line-height:1.5">${escaparHtml(pie || "Este correo es automático, generado por la aplicación de compras. Por favor no respondas a este mensaje.")}</td></tr>
+<tr><td style="padding:10px 24px;background:#f8fafc;font-size:11px;color:#94a3b8;line-height:1.5">${escaparHtml(pie || "Este correo es automático, generado por la aplicación de compras. Por favor no respondas a este mensaje.")}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
