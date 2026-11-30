@@ -698,6 +698,8 @@ const PERMISOS_DISPONIBLES = [
   { key: "editar_pagos_finales", label: "Modificar fechas y montos finales de pago después de emitida la orden (Dirección Financiera / Contabilidad)" },
   { key: "ver_reportabilidad", label: "Ver todos los reportes a autoridades (Reportabilidad). Quien sea responsable o revisor de un reporte siempre ve el suyo" },
   { key: "asignar_reportabilidad", label: "Asignar o cambiar el responsable y los revisores de un reporte a autoridades (jefes / directores). Incluye ver todos los reportes" },
+  { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Proyectos). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
+  { key: "gestionar_proyectos", label: "Crear proyectos y gestionar todas sus actividades: crear, editar, aprobar o reabrir (Compras y Administrador ya lo tienen)" },
   { key: "gestionar_reportabilidad", label: "Crear, editar, importar y eliminar reportes a autoridades (Reportabilidad)" },
   { key: "ver_evaluaciones_proveedores", label: "Ver el reporte de Evaluación de proveedores" },
 ];
@@ -730,7 +732,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v41";
+const VERSION_APP = "novedades v43";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -783,6 +785,8 @@ const puedeVerOrdenesEnviadas = (u) => u.rol === "Administrador" || tienePermiso
 const puedeVerPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_plan_inversion");
 const puedeVerTodosReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad") || tienePermiso(u.rol, "asignar_reportabilidad");
 const puedeAsignarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "asignar_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad");
+const puedeGestionarProyectos = (u) => u.rol === "Administrador" || u.rol === "Compras" || tienePermiso(u.rol, "gestionar_proyectos");
+const puedeVerTodosProyectos = (u) => puedeGestionarProyectos(u) || tienePermiso(u.rol, "ver_proyectos");
 const puedeGestionarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "gestionar_reportabilidad");
 const puedeCrearPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "crear_plan_inversion");
 const puedeEditarPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "editar_plan_inversion");
@@ -1444,7 +1448,7 @@ function SelectorPaleta({ tema, onElegir, compacto }) {
 // ---- DIRECCIÓN (URL) SEGÚN LA PANTALLA ----
 // La app es de una sola página: para que la dirección del navegador cambie según la vista (y funcionen F5, el botón «atrás» y los
 // enlaces directos) se usa la parte final de la dirección (#/...). Ej.: #/cronograma-de-pagos, #/solicitud/SOL-1005, #/nueva.
-const RUTAS_PANTALLA = { solicitudes: "solicitudes", misPendientes: "pendientes", porFirmar: "ordenes-por-firmar", dashboard: "presupuesto", estadisticas: "estadisticas", evalProveedores: "evaluacion-proveedores", ordenesEnviadas: "gestion-integral", planInversion: "cronograma-de-pagos", reportabilidad: "reportabilidad-autoridades", catalogos: "catalogo" };
+const RUTAS_PANTALLA = { solicitudes: "solicitudes", misPendientes: "pendientes", porFirmar: "ordenes-por-firmar", dashboard: "presupuesto", estadisticas: "estadisticas", evalProveedores: "evaluacion-proveedores", ordenesEnviadas: "gestion-integral", planInversion: "cronograma-de-pagos", reportabilidad: "reportabilidad-autoridades", proyectos: "proyectos", catalogos: "catalogo" };
 function hashDesdeEstado({ tab, folio, creando, perfil }) {
   if (creando) return "#/nueva";
   if (perfil) return "#/perfil";
@@ -4235,6 +4239,33 @@ function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectur
           <div className="px-3 py-2 border-t border-amber-200 bg-amber-50 text-[11px] text-amber-700 flex items-center justify-between gap-2 flex-wrap">
             <span>⚠ Se eligió a <b>{elegidoG.nombre}</b>, que <b>no es la recomendada por el sistema</b>. {obsG ? <>Justificación: <i>"{obsG}"</i></> : "No tiene justificación registrada."}</span>
             {!soloLectura && !obsG && <button type="button" onClick={() => { setPendiente(elegidoG.k); setObs(""); }} className="text-indigo-600 font-medium underline">Escribir la justificación</button>}
+          </div>
+        );
+      })()}
+      {lista.length > 0 && (() => {
+        // valor unitario FINAL (con descuento) que cada proveedor ofreció por cada ítem; en verde el más bajo (solo entre cotizaciones en COP)
+        const unitario = (g, it) => { const f = g.filas.find((x) => x.it.id === it.id); return f ? it.cotizaciones[f.ci] : null; };
+        const textoUnit = (c) => (c.moneda && c.moneda !== "COP" ? `${c.moneda} ${precioFinalEfectivo(c).toLocaleString("es-CO")}` : fmt(precioFinalEfectivo(c)));
+        return (
+          <div className="border-t border-slate-100">
+            <div className="px-3 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-50">Valor unitario por ítem (precio final por unidad)</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="text-slate-500 border-b border-slate-100"><tr><th className="text-left px-3 py-2">Ítem</th><th className="text-right px-3 py-2">Cant.</th>{lista.map((g) => <th key={g.k} className="text-right px-3 py-2">{g.nombre}</th>)}</tr></thead>
+                <tbody>{items.map((it, n) => {
+                  const celdas = lista.map((g) => unitario(g, it));
+                  const cop = celdas.filter((c) => c && (!c.moneda || c.moneda === "COP")).map(precioFinalEfectivo);
+                  const minimo = cop.length > 1 ? Math.min(...cop) : null;
+                  return (
+                    <tr key={it.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2 text-slate-700">{n + 1}. {it.nombre}</td>
+                      <td className="px-3 py-2 text-right text-slate-500 whitespace-nowrap">{it.cantidad} {it.unidad}</td>
+                      {celdas.map((c, i) => <td key={i} className={`px-3 py-2 text-right whitespace-nowrap ${c && minimo !== null && (!c.moneda || c.moneda === "COP") && precioFinalEfectivo(c) === minimo ? "text-emerald-700 font-semibold" : "text-slate-700"}`}>{c ? textoUnit(c) : <span className="text-slate-300">—</span>}</td>)}
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
           </div>
         );
       })()}
@@ -8205,6 +8236,456 @@ function alertasDeReportes(reportes, u) {
     }));
 }
 
+// =====================================================================
+// PROYECTOS Y ACTIVIDADES (v43) — seguimiento de proyectos con actividades programadas, aprobación y eficiencia de ejecución
+// =====================================================================
+const DESAFIOS_ACT = [{ value: "alto", label: "Alto" }, { value: "medio", label: "Medio" }, { value: "bajo", label: "Bajo" }];
+const ESTADOS_ACT = { por_iniciar: { label: "Por iniciar", tone: "slate" }, en_proceso: { label: "En proceso", tone: "amber" }, en_revision: { label: "En revisión", tone: "blue" }, finalizada: { label: "Finalizada", tone: "green" } };
+const FRECUENCIAS_ACT = [
+  { value: "diaria", label: "Diaria", dias: 1 }, { value: "semanal", label: "Semanal", dias: 7 }, { value: "quincenal", label: "Quincenal", dias: 15 },
+  { value: "mensual", label: "Mensual", meses: 1 }, { value: "bimestral", label: "Bimestral", meses: 2 }, { value: "trimestral", label: "Trimestral", meses: 3 },
+  { value: "semestral", label: "Semestral", meses: 6 }, { value: "anual", label: "Anual", meses: 12 },
+];
+const NOMBRES_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const DIAS_AVISO_ACT = 7;
+const DIAS_REVISION_ATRASADA = 3;
+// cada fecha se calcula desde la primera (no de la anterior), para que un «día 31» no se vaya corriendo
+const fechaSerieAct = (baseISO, frec, i) => (i === 0 ? baseISO : sumarPeriodoRep(baseISO, frec.dias ? { dias: frec.dias * i } : { meses: frec.meses * i }));
+const diasEntreISO = (a, b) => Math.round((fechaDeISOLocal(b) - fechaDeISOLocal(a)) / 86400000);
+const tonoCumplimiento = (n) => (n == null ? "nada" : n >= 90 ? "verde" : n >= 70 ? "amarillo" : "rojo");
+const actPendiente = (a) => a.estado === "por_iniciar" || a.estado === "en_proceso";
+const actEntregada = (a) => a.estado === "en_revision" || a.estado === "finalizada";
+const actVencida = (a) => actPendiente(a) && !!a.fechaEstimada && diasHastaISO(a.fechaEstimada) < 0;
+const actPorVencer = (a) => actPendiente(a) && !!a.fechaEstimada && diasHastaISO(a.fechaEstimada) >= 0 && diasHastaISO(a.fechaEstimada) <= DIAS_AVISO_ACT;
+const actATiempo = (a) => actEntregada(a) && (!a.fechaEstimada || !a.fechaReal || a.fechaReal <= a.fechaEstimada);
+const ultimoEventoAct = (a) => (a.historial || [])[(a.historial || []).length - 1];
+const fechaCompletadaAct = (a) => [...(a.historial || [])].reverse().find((h) => h.tipo === "completada")?.fecha || "";
+
+// Cumplimiento = entregadas a tiempo ÷ (entregadas + vencidas sin entregar). Avance = promedio del % de cada actividad.
+function metricasAct(acts) {
+  const entregadas = acts.filter(actEntregada);
+  const vencidas = acts.filter(actVencida);
+  const base = entregadas.length + vencidas.length;
+  const tarde = entregadas.filter((a) => !actATiempo(a));
+  const aTiempo = entregadas.length - tarde.length;
+  return {
+    total: acts.length, entregadas: entregadas.length, aTiempo, tarde: tarde.length, vencidas: vencidas.length,
+    porVencer: acts.filter(actPorVencer).length, enRevision: acts.filter((a) => a.estado === "en_revision").length,
+    cumplimiento: base ? Math.round((100 * aTiempo) / base) : null,
+    avance: acts.length ? Math.round(acts.reduce((s, a) => s + (actEntregada(a) ? 100 : Number(a.avance) || 0), 0) / acts.length) : 0,
+    reabiertas: acts.reduce((s, a) => s + (a.reaperturas || 0), 0),
+    retrasoProm: tarde.length ? Math.round((tarde.reduce((s, a) => s + Math.max(0, diasEntreISO(a.fechaEstimada, a.fechaReal)), 0) / tarde.length) * 10) / 10 : 0,
+  };
+}
+const estadoProyecto = (acts) => (!acts.length || acts.every((a) => a.estado === "por_iniciar") ? "Por iniciar" : acts.every((a) => a.estado === "finalizada") ? "Finalizado" : "En proceso");
+
+// avisos de la campanita: lo propio (vencidas, por vencer, reabiertas) y, para el director del proyecto, lo que espera su aprobación
+function alertasDeActividades(actividades, proyectos, u) {
+  if (!u) return [];
+  const out = [];
+  actividades.forEach((a) => {
+    const p = proyectos.find((x) => x.id === a.proyectoId); if (!p) return;
+    const nombre = `${a.descripcion} (${p.nombre})`;
+    const base = { proyectoId: p.id, creadoEn: new Date().toISOString() };
+    if (a.responsableId === u.id) {
+      if (actVencida(a)) out.push({ ...base, id: `act:v:${a.id}`, leida: false, clave: "rojo", orden: diasHastaISO(a.fechaEstimada), mensaje: `Actividad VENCIDA hace ${-diasHastaISO(a.fechaEstimada)} día(s): ${nombre}` });
+      else if (actPorVencer(a)) out.push({ ...base, id: `act:p:${a.id}`, leida: false, clave: "amarillo", orden: diasHastaISO(a.fechaEstimada), mensaje: `${diasHastaISO(a.fechaEstimada) === 0 ? "Actividad que vence HOY" : `Actividad por vencer en ${diasHastaISO(a.fechaEstimada)} día(s)`}: ${nombre}` });
+      const ult = ultimoEventoAct(a);
+      if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Actividad REABIERTA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
+      if (a.estado === "finalizada" && ult?.tipo === "aprobada" && ult.fecha && Date.now() - new Date(ult.fecha).getTime() < 3 * 86400000) out.push({ ...base, id: `act:a:${a.id}`, leida: true, clave: "verde", orden: 99, mensaje: `✓ Actividad aprobada por ${ult.por}: ${nombre}` });
+    }
+    if (p.directorId === u.id && a.estado === "en_revision" && a.responsableId !== u.id) {
+      const dias = fechaCompletadaAct(a) ? Math.floor((Date.now() - new Date(fechaCompletadaAct(a)).getTime()) / 86400000) : 0;
+      out.push({ ...base, id: `act:d:${a.id}`, leida: false, clave: dias >= DIAS_REVISION_ATRASADA ? "rojo" : "amarillo", orden: -dias, mensaje: `Actividad por aprobar${dias >= DIAS_REVISION_ATRASADA ? ` (hace ${dias} días)` : ""}: ${nombre}` });
+    }
+  });
+  return out.sort((x, y) => x.orden - y.orden);
+}
+
+function ProyectosActividades({ proyectos, actividades, empresas, usuarios, currentUser, puedeGestionar, puedeVerTodos, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
+  const { mostrar: mostrarToast } = useToast();
+  const yo = currentUser.id;
+  const [abiertoId, setAbiertoId] = useState(proyectoInicial || null);
+  useEffect(() => { if (proyectoInicial) setAbiertoId(proyectoInicial); }, [proyectoInicial]);
+  const [vista, setVista] = useState("proyectos"); // proyectos | mias
+  const [fEstado, setFEstado] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [editandoProy, setEditandoProy] = useState(null);
+  const [editandoAct, setEditandoAct] = useState(null);
+  const [completando, setCompletando] = useState(null);
+  const [reabriendo, setReabriendo] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const [diaResumen, setDiaResumen] = useState(null);
+  const [horaResumen, setHoraResumen] = useState(null);
+  const clsC = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm";
+  const usuariosOrd = [...usuarios].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const opcionesUsuarios = usuariosOrd.map((u) => ({ value: u.id, label: u.nombre }));
+  const nombreUsuario = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
+  const nombreEmpresa = (id) => empresas.find((e) => e.id === id)?.nombre || "—";
+  const esAdminOCompras = currentUser.rol === "Administrador" || currentUser.rol === "Compras";
+
+  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
+  const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
+  const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
+
+  const puedeCrearActs = (p) => puedeGestionar || p.directorId === yo || p.responsableId === yo;
+  const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || p.responsableId === yo;
+  const puedeAprobar = (p, a) => a.estado === "en_revision" && (puedeGestionar || p.directorId === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
+  const puedeCompletar = (p, a) => actPendiente(a) && (a.responsableId === yo || puedeEditarTodo(p));
+
+  const correo = (usuario, p, asunto, titulo, parrafos, datos) => {
+    if (!usuario?.email || usuario.id === yo) return;
+    const emp = empresas.find((e) => e.id === p?.empresaId);
+    Promise.resolve(enviarCorreo(usuario.email, asunto, plantillaCorreo({ empresas: emp ? [emp] : [], titulo, saludo: `Hola ${usuario.nombre},`, parrafos, datos, boton: { texto: "Abrir en la aplicación", url: `${URL_APP}#/proyectos` } }))).catch(() => {});
+  };
+  const evento = (tipo, nota) => ({ id: nextId(), fecha: ahoraISO(), tipo, por: currentUser.nombre, nota: nota || "" });
+  const guardarAct = (a) => onGuardarActividad(a);
+
+  // ---------- acciones sobre una actividad ----------
+  const confirmarCompletada = async () => {
+    const { a, fecha, nota } = completando; const p = proyectos.find((x) => x.id === a.proyectoId);
+    if (!fecha) { mostrarToast("Indica la fecha real de entrega.", "alerta"); return; }
+    setGuardando(true);
+    const director = usuarios.find((u) => u.id === p?.directorId);
+    const sinRevision = !director;
+    await guardarAct({ ...a, estado: sinRevision ? "finalizada" : "en_revision", avance: 100, fechaReal: fecha, observaciones: nota || a.observaciones || "", historial: [...(a.historial || []), evento("completada", nota), ...(sinRevision ? [evento("aprobada", "Proyecto sin director asignado: se aprobó automáticamente")] : [])] });
+    if (director) correo(director, p, `Actividad por aprobar: ${a.descripcion}`, "Una actividad espera tu aprobación", [`<b>${escaparHtml(nombreUsuario(a.responsableId))}</b> marcó como completada una actividad del proyecto «${escaparHtml(p.nombre)}». Revísala y apruébala, o reábrela con un motivo.`], [["Actividad", a.descripcion], ["Fecha estimada", fechaCortaRep(a.fechaEstimada)], ["Entregada", fechaCortaRep(fecha)], ["Comentario", nota]]);
+    setGuardando(false); setCompletando(null);
+    mostrarToast(sinRevision ? "Actividad finalizada (el proyecto no tiene director, no requiere aprobación)" : `Actividad enviada a revisión de ${director.nombre}`);
+  };
+  const aprobar = async (a) => {
+    setGuardando(true);
+    await guardarAct({ ...a, estado: "finalizada", historial: [...(a.historial || []), evento("aprobada")] });
+    setGuardando(false); mostrarToast("Actividad aprobada");
+  };
+  const confirmarReapertura = async () => {
+    const { a, motivo, nueva } = reabriendo; const p = proyectos.find((x) => x.id === a.proyectoId);
+    if (!motivo.trim()) { mostrarToast("Escribe el motivo de la reapertura.", "alerta"); return; }
+    setGuardando(true);
+    await guardarAct({ ...a, estado: "en_proceso", avance: Math.min(Number(a.avance) || 0, 90), fechaReal: "", fechaEstimada: nueva || a.fechaEstimada, reaperturas: (a.reaperturas || 0) + 1, historial: [...(a.historial || []), evento("reabierta", motivo.trim())] });
+    correo(usuarios.find((u) => u.id === a.responsableId), p, `Actividad reabierta: ${a.descripcion}`, "Tu actividad fue reabierta", [`<b>${escaparHtml(currentUser.nombre)}</b> reabrió una actividad del proyecto «${escaparHtml(p?.nombre)}».`], [["Actividad", a.descripcion], ["Motivo", motivo.trim()], ["Nueva fecha estimada", nueva ? fechaCortaRep(nueva) : ""]]);
+    setGuardando(false); setReabriendo(null); mostrarToast("Actividad reabierta — se le avisó al responsable");
+  };
+
+  // ---------- guardar proyecto ----------
+  const guardarProyecto = async () => {
+    const f = editandoProy;
+    if (!f.nombre.trim() || !f.empresaId) { mostrarToast("Falta el nombre o la empresa del proyecto.", "alerta"); return; }
+    setGuardando(true);
+    const { id, ...resto } = f;
+    await onGuardarProyecto(f.id ? f : { ...resto, id: nextId() });
+    setGuardando(false); setEditandoProy(null);
+    mostrarToast(f.id ? "Proyecto actualizado" : "Proyecto creado — ahora agrega sus actividades");
+  };
+  const eliminarProyecto = async (p) => {
+    if (!window.confirm(`¿Eliminar el proyecto «${p.nombre}» y todas sus actividades? No se puede deshacer.`)) return;
+    for (const a of actsDe(p.id)) await onEliminarActividad(a.id);
+    await onEliminarProyecto(p.id); setAbiertoId(null); mostrarToast("Proyecto eliminado");
+  };
+
+  // ---------- guardar actividad (una o varias repetidas) ----------
+  const frecDe = (v) => FRECUENCIAS_ACT.find((f) => f.value === v) || FRECUENCIAS_ACT[3];
+  const fechasPrevia = (f) => {
+    if (!f?.repetir || !f.fechaEstimada) return f?.fechaEstimada ? [f.fechaEstimada] : [];
+    const n = Math.max(1, Math.min(60, parseInt(f.veces, 10) || 1)); const fr = frecDe(f.frecuencia);
+    return Array.from({ length: n }, (_, i) => fechaSerieAct(f.fechaEstimada, fr, i));
+  };
+  const nombreRepetida = (f, fecha, i, n) => (n === 1 ? f.descripcion.trim() : frecDe(f.frecuencia).value === "mensual" ? `${f.descripcion.trim()} — ${NOMBRES_MES[fechaDeISOLocal(fecha).getMonth()]} ${fechaDeISOLocal(fecha).getFullYear()}` : `${f.descripcion.trim()} — ${i + 1} de ${n}`);
+  const guardarActividad = async () => {
+    const f = editandoAct; const p = proyectos.find((x) => x.id === f.proyectoId);
+    if (!f.descripcion.trim() || !f.responsableId || !f.fechaEstimada) { mostrarToast("Faltan la descripción, el responsable o la fecha estimada.", "alerta"); return; }
+    setGuardando(true);
+    if (f.id) {
+      const { repetir, frecuencia, veces, ...resto } = f;
+      await guardarAct({ ...resto, estado: resto.estado === "por_iniciar" && Number(resto.avance) > 0 ? "en_proceso" : resto.estado, historial: [...(resto.historial || []), evento("editada")] });
+      mostrarToast("Actividad actualizada");
+    } else {
+      const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
+      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
+      if (lote.length === 1) await guardarAct(lote[0]); else await onGuardarActividades(lote);
+      const resp = usuarios.find((u) => u.id === f.responsableId);
+      correo(resp, p, lote.length === 1 ? `Nueva actividad asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} actividades: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una actividad" : `Se te asignaron ${lote.length} actividades`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una actividad" : `${lote.length} actividades`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Actividad", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
+      mostrarToast(lote.length === 1 ? "Actividad creada" : `${lote.length} actividades creadas`);
+    }
+    setGuardando(false); setEditandoAct(null);
+  };
+  const eliminarActividad = async (a) => { if (!window.confirm(`¿Eliminar la actividad «${a.descripcion}»?`)) return; await onEliminarActividad(a.id); mostrarToast("Actividad eliminada"); };
+
+  // ---------- resumen semanal (día y hora) ----------
+  const valParam = (clave, defecto) => parametros.find((x) => x.clave === clave)?.valor ?? defecto;
+  const guardarResumen = async () => {
+    const pares = [["proyectos_resumen_dia", diaResumen ?? valParam("proyectos_resumen_dia", 1)], ["proyectos_resumen_hora", horaResumen ?? valParam("proyectos_resumen_hora", 7)]];
+    for (const [clave, valor] of pares) {
+      const actual = parametros.find((x) => x.clave === clave);
+      if (actual && actual.valor === Number(valor)) continue;
+      const r = await guardarParametro({ ...(actual || { clave }), valor: Number(valor) });
+      if (r instanceof Error) { mostrarToast(`No se pudo guardar: ${r.message}`, "alerta"); return; }
+    }
+    mostrarToast("Día y hora del resumen semanal guardados");
+  };
+
+  // =================== PANTALLAS ===================
+  const Tarjeta = ({ titulo, valor, sub, tono }) => (
+    <div className="bg-white rounded-xl border border-slate-200 p-4">
+      <div className="text-xs text-slate-500">{titulo}</div>
+      <div className={`text-2xl font-bold mt-1 ${tono === "rojo" ? "text-rose-700" : tono === "amarillo" ? "text-amber-700" : tono === "verde" ? "text-emerald-700" : "text-slate-800"}`}>{valor}</div>
+      {sub && <div className="text-[11px] text-slate-400 mt-0.5">{sub}</div>}
+    </div>
+  );
+  const ChipCumpl = ({ n }) => { const t = tonoCumplimiento(n); const e = ESTILO_SEMAFORO[t]; return <span className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-full px-2 py-0.5 ${e.chip}`}><span className={`w-2 h-2 rounded-full ${e.dot}`} />{n == null ? "Sin entregas aún" : `Cumplimiento ${n}%`}</span>; };
+  const Barra = ({ n }) => <div className="flex items-center gap-2"><div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-indigo-600" style={{ width: `${Math.max(0, Math.min(100, n))}%` }} /></div><span className="text-xs font-medium text-slate-600 w-9 text-right">{n}%</span></div>;
+
+  // ---- formulario de proyecto ----
+  if (editandoProy) {
+    const f = editandoProy; const set = (k, v) => setEditandoProy({ ...f, [k]: v });
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setEditandoProy(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver</button>
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar proyecto" : "Nuevo proyecto"}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Nombre del proyecto *</label><input value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Ej. Servicios públicos 2027" className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Empresa *</label><select value={f.empresaId} onChange={(e) => set("empresaId", e.target.value)} className={clsC}><option value="">Elegir…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+            <div><label className="text-xs font-medium text-slate-500">Descripción</label><input value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
+            <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las actividades)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las actividades se finalizan solas al completarlas.</div></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de inicio</label><input type="date" value={f.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
+          </div>
+          <div className="flex justify-end gap-2 mt-6">
+            <button onClick={() => setEditandoProy(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
+            <button disabled={guardando} onClick={guardarProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">{guardando ? "Guardando..." : "Guardar proyecto"}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- formulario de actividad ----
+  if (editandoAct) {
+    const f = editandoAct; const set = (k, v) => setEditandoAct({ ...f, [k]: v }); const p = proyectos.find((x) => x.id === f.proyectoId);
+    const fechas = fechasPrevia(f); const total = fechas.length;
+    const soloAvance = !!f.id && !puedeEditarTodo(p);
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setEditandoAct(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver al proyecto</button>
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200 p-6">
+            <h2 className="text-lg font-semibold text-slate-800">{f.id ? "Editar actividad" : "Nueva actividad"}</h2>
+            <div className="text-xs text-slate-400 mb-5">Proyecto: {p?.nombre}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Descripción *</label><input disabled={soloAvance} value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} placeholder="Ej. Pago de servicios públicos (energía, agua, gas)" className={clsC} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Responsable *</label><div className="mt-1"><SelectorBuscable disabled={soloAvance} opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
+              <div><label className="text-xs font-medium text-slate-500">Nivel de desafío</label><div className="flex gap-2 mt-1">{DESAFIOS_ACT.map((d) => <button key={d.value} type="button" disabled={soloAvance} onClick={() => set("desafio", d.value)} className={`flex-1 text-sm border rounded-lg py-2 ${f.desafio === d.value ? "border-indigo-600 bg-indigo-50 text-indigo-700 font-medium" : "border-slate-200 text-slate-600"}`}>{d.label}</button>)}</div></div>
+              <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
+              {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={f.avance} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
+            </div>
+            {!f.id && (
+              <div className="mt-4 border border-slate-200 bg-slate-50 rounded-lg p-4">
+                <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={!!f.repetir} onChange={(e) => set("repetir", e.target.checked)} /> Repetir esta actividad</label>
+                {f.repetir && (
+                  <div className="grid grid-cols-2 gap-3 mt-3 max-w-md">
+                    <div><label className="text-xs text-slate-500">Frecuencia</label><select value={f.frecuencia} onChange={(e) => set("frecuencia", e.target.value)} className={clsC}>{FRECUENCIAS_ACT.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></div>
+                    <div><label className="text-xs text-slate-500">¿Cuántas veces? (2 a 60)</label><input type="number" min="2" max="60" value={f.veces} onChange={(e) => set("veces", e.target.value)} className={clsC} /></div>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="mt-4"><label className="text-xs font-medium text-slate-500">Observaciones</label><textarea rows={2} value={f.observaciones} onChange={(e) => set("observaciones", e.target.value)} className={`${clsC} resize-none`} /></div>
+            <div className="mt-4"><label className="text-xs font-medium text-slate-500 block mb-1">Documentos adjuntos (opcional)</label>
+              <div className="flex flex-wrap items-center gap-3">
+                {(f.adjuntos || []).map((r, i) => <span key={r + i} className="inline-flex items-center gap-1 text-xs"><EnlacePrivado path={r} className="text-indigo-600 underline">{decodeURIComponent(r.split("/").pop().replace(/^\d+_/, ""))}</EnlacePrivado><button type="button" onClick={() => set("adjuntos", f.adjuntos.filter((_, j) => j !== i))} className="text-slate-400 hover:text-rose-600">×</button></span>)}
+                <AdjuntarArchivo carpeta="proyectos" label="Adjuntar archivo" onSeleccionar={(ruta) => set("adjuntos", [...(f.adjuntos || []), ruta])} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-6">
+              <button onClick={() => setEditandoAct(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
+              <button disabled={guardando} onClick={guardarActividad} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">{guardando ? "Guardando..." : f.id ? "Guardar cambios" : total > 1 ? `Crear ${total} actividades` : "Crear actividad"}</button>
+            </div>
+          </div>
+          {!f.id && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 h-fit">
+              <div className="font-medium text-slate-700 text-sm mb-2">Vista previa: se {total === 1 ? "creará 1 actividad" : `crearán ${total} actividades`}</div>
+              {!fechas.length ? <div className="text-xs text-slate-400">Elige la fecha estimada para ver las fechas.</div> : (
+                <div className="text-xs divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                  {fechas.map((fe, i) => <div key={i} className="flex justify-between gap-2 py-1.5"><span className="text-slate-700 truncate">{f.descripcion.trim() ? nombreRepetida(f, fe, i, total) : "(sin descripción)"}</span><span className="text-slate-500 shrink-0">{fechaCortaRep(fe)}</span></div>)}
+                </div>
+              )}
+              <div className="text-[11px] text-slate-400 mt-3">Cada una nace «Por iniciar», con 0% de avance, y se cierra por separado. Si una fecha cae en festivo, la puedes mover después.</div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ---- detalle de un proyecto ----
+  if (proyecto) {
+    const acts = actsDe(proyecto.id).slice().sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
+    const verActs = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || proyecto.responsableId === yo) ? acts : acts.filter((a) => a.responsableId === yo);
+    const m = metricasAct(acts);
+    const est = estadoProyecto(acts);
+    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a proyectos</button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold text-slate-800">{proyecto.nombre}</h2>
+            <div className="text-xs text-slate-500 mt-1">{nombreEmpresa(proyecto.empresaId)} · {est} · Responsable: {nombreUsuario(proyecto.responsableId)} · Director: {proyecto.directorId ? nombreUsuario(proyecto.directorId) : "sin director"}{proyecto.fechaInicio ? ` · ${fechaCortaRep(proyecto.fechaInicio)} a ${fechaCortaRep(proyecto.fechaFin)}` : ""}</div>
+            {proyecto.descripcion && <div className="text-sm text-slate-600 mt-1">{proyecto.descripcion}</div>}
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {puedeEditarTodo(proyecto) && <button onClick={() => setEditandoProy({ ...proyecto })} className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 flex items-center gap-1"><Pencil size={13} /> Editar proyecto</button>}
+            {esAdminOCompras && <button onClick={() => eliminarProyecto(proyecto)} className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-500 hover:text-rose-600 flex items-center gap-1"><Trash2 size={13} /> Eliminar</button>}
+            {puedeCrearActs(proyecto) && <button onClick={nuevaAct} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium flex items-center gap-1"><Plus size={14} /> Agregar actividad</button>}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <Tarjeta titulo="Cumplimiento" valor={m.cumplimiento == null ? "—" : `${m.cumplimiento}%`} tono={tonoCumplimiento(m.cumplimiento) === "nada" ? undefined : tonoCumplimiento(m.cumplimiento)} sub={`${m.aTiempo} a tiempo de ${m.entregadas + m.vencidas}`} />
+          <div className="bg-white rounded-xl border border-slate-200 p-4"><div className="text-xs text-slate-500">Avance del proyecto</div><div className="text-2xl font-bold text-slate-800 mt-1">{m.avance}%</div><div className="mt-1"><Barra n={m.avance} /></div></div>
+          <Tarjeta titulo="Por estado" valor={`${acts.filter((a) => a.estado === "finalizada").length} / ${m.total}`} sub={`${m.enRevision} en revisión · ${acts.filter((a) => a.estado === "por_iniciar").length} por iniciar`} />
+          <Tarjeta titulo="Vencidas / por vencer" valor={`${m.vencidas} / ${m.porVencer}`} tono={m.vencidas ? "rojo" : undefined} sub="Por vencer = próximos 7 días" />
+          <Tarjeta titulo="Reabiertas" valor={m.reabiertas} sub={`Retraso promedio ${String(m.retrasoProm).replace(".", ",")} d (solo tardías)`} />
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Actividades ({verActs.length})</div>
+          {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{acts.length ? "No tienes actividades asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
+            <table className="w-full text-xs min-w-[900px]">
+              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+              <tbody>
+                {verActs.map((a) => {
+                  const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a); const tarde = actEntregada(a) && !actATiempo(a);
+                  return (
+                    <tr key={a.id} className="border-t border-slate-100 align-top">
+                      <td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}{a.reaperturas > 0 && <span className="ml-1.5 text-[10px] text-amber-700">· reabierta {a.reaperturas} vez(ces)</span>}{(a.historial || []).some((h) => h.tipo === "reabierta") && ultimoEventoAct(a)?.tipo === "reabierta" && <div className="text-[11px] text-amber-700 font-normal">Motivo: «{ultimoEventoAct(a).nota}»</div>}{(a.historial || []).length > 0 && <details className="mt-1 font-normal"><summary className="text-[11px] text-indigo-600 cursor-pointer">Historial ({(a.historial || []).length})</summary><div className="mt-1 space-y-0.5 text-[11px] text-slate-500">{(a.historial || []).map((h) => <div key={h.id}>{new Date(h.fecha).toLocaleDateString("es-CO")} · <b>{{ creada: "Creada", editada: "Editada", completada: "Completada", aprobada: "Aprobada", reabierta: "Reabierta" }[h.tipo] || h.tipo}</b> por {h.por}{h.nota ? ` — «${h.nota}»` : ""}</div>)}</div></details>}</td>
+                      <td className="px-3 py-2 text-slate-600">{DESAFIOS_ACT.find((d) => d.value === a.desafio)?.label || "—"}</td>
+                      <td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td>
+                      <td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc && <div className="text-[10px]">vencida hace {-diasHastaISO(a.fechaEstimada)} d</div>}</td>
+                      <td className="px-3 py-2 text-slate-600">{a.fechaReal ? fechaCortaRep(a.fechaReal) : "—"}{actEntregada(a) && <div className={`text-[10px] ${tarde ? "text-rose-700" : "text-emerald-700"}`}>{tarde ? `tarde ${Math.max(1, diasEntreISO(a.fechaEstimada, a.fechaReal))} d` : "a tiempo"}</div>}</td>
+                      <td className="px-3 py-2 w-28"><Barra n={actEntregada(a) ? 100 : Number(a.avance) || 0} /></td>
+                      <td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td>
+                      <td className="px-3 py-2 whitespace-nowrap text-right">
+                        {puedeAprobar(proyecto, a) && <><button disabled={guardando} onClick={() => aprobar(a)} className="text-[11px] bg-emerald-600 text-white rounded-md px-2 py-1 font-medium mr-1">Aprobar</button><button onClick={() => setReabriendo({ a, motivo: "", nueva: "" })} className="text-[11px] border border-rose-300 text-rose-700 rounded-md px-2 py-1 font-medium mr-1">Reabrir</button></>}
+                        {puedeCompletar(proyecto, a) && <button onClick={() => setCompletando({ a, fecha: hoyLocalISO(), nota: "" })} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}
+                        {(puedeEditarTodo(proyecto) || (a.responsableId === yo && actPendiente(a))) && <button title="Editar" onClick={() => setEditandoAct({ ...a, adjuntos: a.adjuntos || [], observaciones: a.observaciones || "", repetir: false, frecuencia: "mensual", veces: 12 })} className="text-slate-400 hover:text-indigo-600 p-1"><Pencil size={13} /></button>}
+                        {esAdminOCompras && <button title="Eliminar" onClick={() => eliminarActividad(a)} className="text-slate-400 hover:text-rose-600 p-1"><Trash2 size={13} /></button>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+        {completando && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-semibold text-slate-800">Marcar como completada</h3>
+              <div className="text-xs text-slate-500">{completando.a.descripcion}</div>
+              <div><label className="text-xs font-medium text-slate-500">Fecha real de entrega *</label><input type="date" value={completando.fecha} onChange={(e) => setCompletando({ ...completando, fecha: e.target.value })} className={clsC} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Comentario (opcional)</label><textarea rows={2} value={completando.nota} onChange={(e) => setCompletando({ ...completando, nota: e.target.value })} className={`${clsC} resize-none`} /></div>
+              <div><label className="text-xs font-medium text-slate-500 block mb-1">Evidencia (opcional)</label><AdjuntarArchivo carpeta="proyectos" label="Adjuntar evidencia" onSeleccionar={(ruta) => setCompletando({ ...completando, a: { ...completando.a, adjuntos: [...(completando.a.adjuntos || []), ruta] } })} /></div>
+              <div className="text-[11px] text-slate-400">{proyecto.directorId ? `Pasará a revisión de ${nombreUsuario(proyecto.directorId)}, que la aprueba o la reabre.` : "Este proyecto no tiene director: se finalizará directamente."}</div>
+              <div className="flex justify-end gap-2"><button onClick={() => setCompletando(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando} onClick={confirmarCompletada} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Confirmar</button></div>
+            </div>
+          </div>
+        )}
+        {reabriendo && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-semibold text-slate-800">Reabrir actividad</h3>
+              <div className="text-xs text-slate-500">{reabriendo.a.descripcion} · Responsable: {nombreUsuario(reabriendo.a.responsableId)}</div>
+              <div><label className="text-xs font-medium text-slate-500">Motivo de la reapertura *</label><textarea rows={3} value={reabriendo.motivo} onChange={(e) => setReabriendo({ ...reabriendo, motivo: e.target.value })} className={`${clsC} resize-none`} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Nueva fecha estimada (opcional)</label><input type="date" value={reabriendo.nueva} onChange={(e) => setReabriendo({ ...reabriendo, nueva: e.target.value })} className={clsC} /></div>
+              <div className="text-[11px] text-slate-400">Vuelve a «En proceso», se le avisa al responsable (campanita y correo) y queda en el historial.</div>
+              <div className="flex justify-end gap-2"><button onClick={() => setReabriendo(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando || !reabriendo.motivo.trim()} onClick={confirmarReapertura} className="bg-rose-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Reabrir actividad</button></div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ---- lista de proyectos / mis actividades ----
+  const q = textoSinTildes(busqueda);
+  const filas = visibles.map((p) => { const acts = actsDe(p.id); return { p, acts, m: metricasAct(acts), est: estadoProyecto(acts) }; })
+    .filter((x) => (!fEstado || x.est === fEstado) && (!q || textoSinTildes(`${x.p.nombre} ${nombreEmpresa(x.p.empresaId)} ${nombreUsuario(x.p.responsableId)}`).includes(q)));
+  const actsVisibles = visibles.flatMap((p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || p.responsableId === yo) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo)));
+  const gen = metricasAct(actsVisibles);
+  const porPersona = Object.values(actsVisibles.reduce((acc, a) => { const k = a.responsableId || "-"; (acc[k] || (acc[k] = { id: k, acts: [] })).acts.push(a); return acc; }, {})).map((x) => ({ ...x, m: metricasAct(x.acts) })).filter((x) => x.m.entregadas + x.m.vencidas > 0).sort((a, b) => (a.m.cumplimiento ?? 101) - (b.m.cumplimiento ?? 101));
+  const misActs = actividades.filter((a) => a.responsableId === yo && visibles.some((p) => p.id === a.proyectoId) && a.estado !== "finalizada").sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
+  const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: "", fechaInicio: "", fechaFin: "" });
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-xl font-semibold text-slate-800">Proyectos</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
+        {puedeGestionar && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tarjeta titulo="Cumplimiento general" valor={gen.cumplimiento == null ? "—" : `${gen.cumplimiento}%`} tono={tonoCumplimiento(gen.cumplimiento) === "nada" ? undefined : tonoCumplimiento(gen.cumplimiento)} sub="Entregadas a tiempo ÷ ya vencidas o entregadas" />
+        <Tarjeta titulo="Avance promedio" valor={`${gen.avance}%`} sub="Promedio del % de cada actividad" />
+        <Tarjeta titulo="Actividades vencidas" valor={gen.vencidas} tono={gen.vencidas ? "rojo" : undefined} sub="Sin entregar y con fecha pasada" />
+        <Tarjeta titulo="Vencen en 7 días" valor={gen.porVencer} tono={gen.porVencer ? "amarillo" : undefined} sub="También salen en la campanita" />
+      </div>
+      <div className="flex gap-2 border-b border-slate-200">
+        {[["proyectos", `Proyectos (${visibles.length})`], ["mias", `Mis actividades (${misActs.length})`]].map(([k, l]) => <button key={k} onClick={() => setVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+      </div>
+      {vista === "mias" ? (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          {misActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No tienes actividades pendientes. ¡Al día!</div> : (
+            <table className="w-full text-xs min-w-[640px]">
+              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+              <tbody>{misActs.map((a) => { const p = proyectos.find((x) => x.id === a.proyectoId); const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
+                return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p?.nombre}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
+            </table>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+          <div className="xl:col-span-2 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {["", "Por iniciar", "En proceso", "Finalizado"].map((s) => <button key={s} onClick={() => setFEstado(s)} className={`text-xs rounded-full px-3 py-1 border ${fEstado === s ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{s || "Todos"}</button>)}
+              <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar proyecto…" className="ml-auto border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
+            </div>
+            {filas.length === 0 ? <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{proyectos.length === 0 ? (puedeGestionar ? "Aún no hay proyectos. Crea el primero con «Nuevo proyecto»." : "Aún no hay proyectos.") : "No hay proyectos con esos filtros."}</div> :
+              filas.map(({ p, m, est }) => (
+                <button key={p.id} onClick={() => setAbiertoId(p.id)} className="w-full text-left bg-white rounded-xl border border-slate-200 p-4 hover:border-indigo-300 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><ChipCumpl n={m.cumplimiento} /><span className="text-xs text-slate-500">{nombreEmpresa(p.empresaId)} · {est}</span></div>
+                  <div className="font-semibold text-slate-800">{p.nombre}</div>
+                  <Barra n={m.avance} />
+                  <div className="text-xs text-slate-500">Responsable: {nombreUsuario(p.responsableId)} · {m.entregadas} de {m.total} entregadas{m.vencidas ? ` · ${m.vencidas} vencida(s)` : ""}{m.enRevision && p.directorId === yo ? ` · ${m.enRevision} por aprobar` : ""}</div>
+                </button>
+              ))}
+          </div>
+          <div className="space-y-3">
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <div className="font-medium text-slate-700 text-sm mb-3">Eficiencia por responsable</div>
+              {porPersona.length === 0 ? <div className="text-xs text-slate-400">Aparece cuando haya actividades entregadas o vencidas.</div> : <div className="space-y-3">{porPersona.map((x) => { const t = tonoCumplimiento(x.m.cumplimiento); return <div key={x.id}><div className="flex justify-between text-sm"><span className="font-medium text-slate-700">{nombreUsuario(x.id)}</span><span className={`font-bold ${t === "rojo" ? "text-rose-700" : t === "amarillo" ? "text-amber-700" : "text-emerald-700"}`}>{x.m.cumplimiento}%</span></div><div className="text-[11px] text-slate-400">{x.m.total} actividades · {x.m.tarde} tarde · {x.m.vencidas} vencida(s)</div></div>; })}</div>}
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-600 leading-relaxed">
+              <div className="font-medium text-slate-700 text-sm mb-1">Cómo se calcula</div>
+              <b>Cumplimiento</b> = entregadas a tiempo ÷ (entregadas + vencidas sin entregar). La fecha que cuenta es cuando el responsable la marcó completada.<br /><b>Semáforo:</b> verde sobre 90%, amarillo de 70% a 90%, rojo bajo 70%.
+            </div>
+            {puedeGestionar && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                <div className="font-medium text-slate-700 text-sm">Resumen semanal por correo</div>
+                <div className="text-[11px] text-slate-400">Un correo por persona con sus actividades vencidas y por vencer (el director recibe además las que esperan su aprobación). Hora de Colombia.</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><label className="text-[11px] text-slate-500">Día</label><select value={diaResumen ?? valParam("proyectos_resumen_dia", 1)} onChange={(e) => setDiaResumen(Number(e.target.value))} className={clsC}>{DIAS_SEMANA.map((d, i) => <option key={i} value={i}>{d}</option>)}</select></div>
+                  <div><label className="text-[11px] text-slate-500">Hora</label><select value={horaResumen ?? valParam("proyectos_resumen_hora", 7)} onChange={(e) => setHoraResumen(Number(e.target.value))} className={clsC}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${h % 12 || 12}:00 ${h < 12 ? "a. m." : "p. m."}`}</option>)}</select></div>
+                </div>
+                <button onClick={guardarResumen} disabled={diaResumen === null && horaResumen === null} className="text-xs bg-indigo-600 text-white rounded-md px-3 py-1.5 font-medium disabled:opacity-40">Guardar día y hora</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CampoRep({ label, children, className }) { return <div className={className}><label className="text-[11px] text-slate-500 block mb-0.5">{label}</label>{children}</div>; }
 
 function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, puedeGestionar, puedeAsignar, puedeVerTodos, onGuardar, onEliminar, onGuardarVarios }) {
@@ -8568,7 +9049,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
   );
 }
 
-function NotificacionesBell({ notificaciones, onMarcarLeida, onMarcarTodasLeidas, onAbrir, onBorrar, onBorrarTodas, onAbrirReporte }) {
+function NotificacionesBell({ notificaciones, onMarcarLeida, onMarcarTodasLeidas, onAbrir, onBorrar, onBorrarTodas, onAbrirReporte, onAbrirProyecto }) {
   const [abierto, setAbierto] = useState(false);
   const ref = useRef(null);
   const sinLeer = notificaciones.filter((n) => !n.leida).length;
@@ -8580,6 +9061,7 @@ function NotificacionesBell({ notificaciones, onMarcarLeida, onMarcarTodasLeidas
   }, []);
 
   const clickNotificacion = (n) => {
+    if (n.proyectoId) { if (onAbrirProyecto) onAbrirProyecto(n.proyectoId); setAbierto(false); return; }
     if (n.reporteId) { if (onAbrirReporte) onAbrirReporte(n.reporteId); setAbierto(false); return; }
     if (!n.leida) onMarcarLeida(n.id);
     if (n.solicitudId) onAbrir(n.solicitudId);
@@ -8664,6 +9146,16 @@ export default function App() {
     haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId, autoridad: r.autoridad, contacto_nombre: r.contactoNombre || null, contacto_email: r.contactoEmail || null, contacto_celular: r.contactoCelular || null, descripcion: r.descripcion, categoria: r.categoria || null, medio_envio: r.medioEnvio || null, responsable_id: r.responsableId || null, responsable_texto: r.responsableTexto || null, revisores_ids: r.revisoresIds || [], revisores_texto: r.revisoresTexto || null, periodicidad: r.periodicidad || "mensual", ultimo_envio: r.ultimoEnvio || null, proximo_envio: r.proximoEnvio || null, historial: r.historial || [] }),
     orderBy: 'autoridad',
   });
+  const { datos: proyectos, guardar: guardarProyecto, eliminar: eliminarProyecto } = useSupabaseTable('proyectos', {
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id || "", nombre: r.nombre || "", descripcion: r.descripcion || "", responsableId: r.responsable_id || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", fechaFin: r.fecha_fin || "" }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, nombre: r.nombre, descripcion: r.descripcion || null, responsable_id: r.responsableId || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, fecha_fin: r.fechaFin || null }),
+    orderBy: 'nombre',
+  });
+  const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
+    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    orderBy: 'fecha_estimada',
+  });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
     desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url }),
     haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol }),
@@ -8720,6 +9212,7 @@ export default function App() {
   const [tab, setTab] = useState("solicitudes");
   const [abierta, setAbierta] = useState(null);
   const [catSubInicial, setCatSubInicial] = useState(null);
+  const [proyectoInicial, setProyectoInicial] = useState(null);
   // los proveedores los crean y editan varios usuarios: se vuelven a leer al abrir una solicitud, al volver a la pestaña y cada 30 s,
   // para que lo que guardó otro usuario (nombre, NIT…) aparezca sin tener que recargar la página
   useEffect(() => { recargarProveedores(); recargarSolicitudes(); }, [abierta, recargarProveedores, recargarSolicitudes]);
@@ -8921,6 +9414,10 @@ export default function App() {
   const verTodosReportes = puedeVerTodosReportes(currentUser);
   const accesoReportes = verTodosReportes || reportes.some((r) => esReporteDe(r, currentUser));
   const reportesRojos = (verTodosReportes ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).filter((r) => semaforoReporte(r).clave === "rojo").length;
+  const alertasProyectosUsuario = alertasDeActividades(actividadesProy, proyectos, currentUser);
+  const verTodosProyectos = puedeVerTodosProyectos(currentUser);
+  const accesoProyectos = verTodosProyectos || proyectos.some((p) => p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id);
+  const proyectosRojos = alertasProyectosUsuario.filter((x) => x.clave === "rojo").length;
 
   const NavBtn = ({ id, icon: Icon, label, badge }) => (
     <button title={label} onClick={() => { setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
@@ -8987,6 +9484,7 @@ export default function App() {
             {puedeVerEvaluaciones(currentUser) && <NavBtn id="evalProveedores" icon={Award} label="Evaluación proveedores" />}
             {puedeVerOrdenesEnviadas(currentUser) && <NavBtn id="ordenesEnviadas" icon={FileText} label="Gestión integral de OC/OS/OT" />}
             {accesoReportes && <NavBtn id="reportabilidad" icon={ShieldCheck} label="Reportabilidad a autoridades" badge={reportesRojos} />}
+            {accesoProyectos && <NavBtn id="proyectos" icon={Target} label="Proyectos" badge={proyectosRojos} />}
             {puedeVerPlanInversion(currentUser) && <NavBtn id="planInversion" icon={DollarSign} label="Cronograma de pagos" />}
             {puedeVerCatalogos(currentUser) && <NavBtn id="catalogos" icon={Settings} label="Catálogo" />}
           </>
@@ -9010,7 +9508,7 @@ export default function App() {
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="flex justify-end items-center gap-2 px-4 pt-3 shrink-0">
           <BotonPaleta tema={temaActual} onElegir={elegirTema} />
-          <NotificacionesBell notificaciones={[...alertasReportesUsuario, ...notisUsuario]} onAbrirReporte={() => { setTab("reportabilidad"); setAbierta(null); setCreando(false); setPerfil(false); }} onMarcarLeida={marcarNotiLeida} onMarcarTodasLeidas={marcarTodasNotisLeidas} onBorrar={eliminarNoti} onBorrarTodas={borrarTodasNotis} onAbrir={(id) => { setAbierta(id); setCreando(false); setPerfil(false); }} />
+          <NotificacionesBell notificaciones={[...alertasProyectosUsuario, ...alertasReportesUsuario, ...notisUsuario]} onAbrirProyecto={(id) => { setProyectoInicial(id); setTab("proyectos"); setAbierta(null); setCreando(false); setPerfil(false); }} onAbrirReporte={() => { setTab("reportabilidad"); setAbierta(null); setCreando(false); setPerfil(false); }} onMarcarLeida={marcarNotiLeida} onMarcarTodasLeidas={marcarTodasNotisLeidas} onBorrar={eliminarNoti} onBorrarTodas={borrarTodasNotis} onAbrir={(id) => { setAbierta(id); setCreando(false); setPerfil(false); }} />
         </div>
 
       <main className="flex-1 p-6 pt-2 overflow-auto">
@@ -9081,6 +9579,8 @@ export default function App() {
           <ReporteOrdenesEnviadas solicitudes={solicitudes} proveedores={proveedores} empresas={empresas} onAbrir={setAbierta} currentUser={currentUser} onActualizar={actualizarSolicitud} />
         ) : tab === "reportabilidad" && accesoReportes ? (
           <ReportabilidadAutoridades reportes={reportes} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarReportes(currentUser)} puedeAsignar={puedeAsignarReportes(currentUser)} puedeVerTodos={verTodosReportes} onGuardar={guardarReporte} onEliminar={eliminarReporte} onGuardarVarios={importarReportes} />
+        ) : tab === "proyectos" && accesoProyectos ? (
+          <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeVerTodos={verTodosProyectos} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
         ) : tab === "planInversion" && puedeVerPlanInversion(currentUser) ? (
           <PlanInversion empresas={empresas} currentUser={currentUser} solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} onActualizarSolicitud={actualizarSolicitudDB} />
         ) : tab === "catalogos" && puedeVerCatalogos(currentUser) ? (
