@@ -699,6 +699,7 @@ const PERMISOS_DISPONIBLES = [
   { key: "ver_reportabilidad", label: "Ver todos los reportes a autoridades (Reportabilidad). Quien sea responsable o revisor de un reporte siempre ve el suyo" },
   { key: "asignar_reportabilidad", label: "Asignar o cambiar el responsable y los revisores de un reporte a autoridades (jefes / directores). Incluye ver todos los reportes" },
   { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Proyectos). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
+  { key: "crear_proyectos", label: "Crear proyectos propios y sus actividades (quien crea un proyecto lo administra: agrega, edita y asigna sus actividades, pero solo ve y maneja los suyos)" },
   { key: "configurar_resumen_proyectos", label: "Cambiar el día y la hora del resumen semanal por correo de Proyectos (el Administrador siempre puede)" },
   { key: "gestionar_proyectos", label: "Crear proyectos y gestionar todas sus actividades: crear, editar, aprobar o reabrir (Compras y Administrador ya lo tienen)" },
   { key: "gestionar_reportabilidad", label: "Crear, editar, importar y eliminar reportes a autoridades (Reportabilidad)" },
@@ -733,7 +734,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v44";
+const VERSION_APP = "novedades v45";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -787,6 +788,7 @@ const puedeVerPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u
 const puedeVerTodosReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad") || tienePermiso(u.rol, "asignar_reportabilidad");
 const puedeAsignarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "asignar_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad");
 const puedeGestionarProyectos = (u) => u.rol === "Administrador" || u.rol === "Compras" || tienePermiso(u.rol, "gestionar_proyectos");
+const puedeCrearProyectos = (u) => puedeGestionarProyectos(u) || tienePermiso(u.rol, "crear_proyectos");
 const puedeConfigurarResumenProyectos = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "configurar_resumen_proyectos");
 const puedeVerTodosProyectos = (u) => puedeGestionarProyectos(u) || tienePermiso(u.rol, "ver_proyectos");
 const puedeGestionarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "gestionar_reportabilidad");
@@ -8305,7 +8307,7 @@ function alertasDeActividades(actividades, proyectos, u) {
   return out.sort((x, y) => x.orden - y.orden);
 }
 
-function ProyectosActividades({ proyectos, actividades, empresas, usuarios, currentUser, puedeGestionar, puedeVerTodos, puedeConfigurarResumen, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
+function ProyectosActividades({ proyectos, actividades, empresas, usuarios, currentUser, puedeGestionar, puedeCrear, puedeVerTodos, puedeConfigurarResumen, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
   const { mostrar: mostrarToast } = useToast();
   const yo = currentUser.id;
   const [abiertoId, setAbiertoId] = useState(proyectoInicial || null);
@@ -8327,12 +8329,13 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const nombreEmpresa = (id) => empresas.find((e) => e.id === id)?.nombre || "—";
   const esAdminOCompras = currentUser.rol === "Administrador" || currentUser.rol === "Compras";
 
-  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
+  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
   const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
 
-  const puedeCrearActs = (p) => puedeGestionar || p.directorId === yo || p.responsableId === yo;
-  const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || p.responsableId === yo;
+  const esMio = (p) => p.creadoPor === yo || p.responsableId === yo;
+  const puedeCrearActs = (p) => puedeGestionar || p.directorId === yo || esMio(p);
+  const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || esMio(p);
   const puedeAprobar = (p, a) => a.estado === "en_revision" && (currentUser.rol === "Administrador" || p.directorId === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
   const puedeCompletar = (p, a) => actPendiente(a) && (a.responsableId === yo || puedeEditarTodo(p));
 
@@ -8376,7 +8379,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     if (!f.nombre.trim() || !f.empresaId) { mostrarToast("Falta el nombre o la empresa del proyecto.", "alerta"); return; }
     setGuardando(true);
     const { id, ...resto } = f;
-    await onGuardarProyecto(f.id ? f : { ...resto, id: nextId() });
+    await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
     setGuardando(false); setEditandoProy(null);
     mostrarToast(f.id ? "Proyecto actualizado" : "Proyecto creado — ahora agrega sus actividades");
   };
@@ -8525,7 +8528,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   // ---- detalle de un proyecto ----
   if (proyecto) {
     const acts = actsDe(proyecto.id).slice().sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
-    const verActs = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || proyecto.responsableId === yo) ? acts : acts.filter((a) => a.responsableId === yo);
+    const verActs = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || esMio(proyecto)) ? acts : acts.filter((a) => a.responsableId === yo);
     const m = metricasAct(acts);
     const est = estadoProyecto(acts);
     const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
@@ -8614,7 +8617,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const q = textoSinTildes(busqueda);
   const filas = visibles.map((p) => { const acts = actsDe(p.id); return { p, acts, m: metricasAct(acts), est: estadoProyecto(acts) }; })
     .filter((x) => (!fEstado || x.est === fEstado) && (!q || textoSinTildes(`${x.p.nombre} ${nombreEmpresa(x.p.empresaId)} ${nombreUsuario(x.p.responsableId)}`).includes(q)));
-  const actsVisibles = visibles.flatMap((p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || p.responsableId === yo) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo)));
+  const actsVisibles = visibles.flatMap((p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo)));
   const gen = metricasAct(actsVisibles);
   const porPersona = Object.values(actsVisibles.reduce((acc, a) => { const k = a.responsableId || "-"; (acc[k] || (acc[k] = { id: k, acts: [] })).acts.push(a); return acc; }, {})).map((x) => ({ ...x, m: metricasAct(x.acts) })).filter((x) => x.m.entregadas + x.m.vencidas > 0).sort((a, b) => (a.m.cumplimiento ?? 101) - (b.m.cumplimiento ?? 101));
   const misActs = actividades.filter((a) => a.responsableId === yo && visibles.some((p) => p.id === a.proyectoId) && a.estado !== "finalizada").sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
@@ -8623,7 +8626,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h2 className="text-xl font-semibold text-slate-800">Proyectos</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
-        {puedeGestionar && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
+        {puedeCrear && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Tarjeta titulo="Cumplimiento general" valor={gen.cumplimiento == null ? "—" : `${gen.cumplimiento}%`} tono={tonoCumplimiento(gen.cumplimiento) === "nada" ? undefined : tonoCumplimiento(gen.cumplimiento)} sub="Entregadas a tiempo ÷ ya vencidas o entregadas" />
@@ -8651,7 +8654,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               {["", "Por iniciar", "En proceso", "Finalizado"].map((s) => <button key={s} onClick={() => setFEstado(s)} className={`text-xs rounded-full px-3 py-1 border ${fEstado === s ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{s || "Todos"}</button>)}
               <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar proyecto…" className="ml-auto border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
             </div>
-            {filas.length === 0 ? <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{proyectos.length === 0 ? (puedeGestionar ? "Aún no hay proyectos. Crea el primero con «Nuevo proyecto»." : "Aún no hay proyectos.") : "No hay proyectos con esos filtros."}</div> :
+            {filas.length === 0 ? <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{proyectos.length === 0 ? (puedeCrear ? "Aún no hay proyectos. Crea el primero con «Nuevo proyecto»." : "Aún no hay proyectos.") : "No hay proyectos con esos filtros."}</div> :
               filas.map(({ p, m, est }) => (
                 <button key={p.id} onClick={() => setAbiertoId(p.id)} className="w-full text-left bg-white rounded-xl border border-slate-200 p-4 hover:border-indigo-300 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2"><ChipCumpl n={m.cumplimiento} /><span className="text-xs text-slate-500">{nombreEmpresa(p.empresaId)} · {est}</span></div>
@@ -9149,8 +9152,8 @@ export default function App() {
     orderBy: 'autoridad',
   });
   const { datos: proyectos, guardar: guardarProyecto, eliminar: eliminarProyecto } = useSupabaseTable('proyectos', {
-    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id || "", nombre: r.nombre || "", descripcion: r.descripcion || "", responsableId: r.responsable_id || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", fechaFin: r.fecha_fin || "" }),
-    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, nombre: r.nombre, descripcion: r.descripcion || null, responsable_id: r.responsableId || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, fecha_fin: r.fechaFin || null }),
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id || "", nombre: r.nombre || "", descripcion: r.descripcion || "", responsableId: r.responsable_id || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", fechaFin: r.fecha_fin || "", creadoPor: r.creado_por || "" }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, nombre: r.nombre, descripcion: r.descripcion || null, responsable_id: r.responsableId || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, fecha_fin: r.fechaFin || null, creado_por: r.creadoPor || null }),
     orderBy: 'nombre',
   });
   const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
@@ -9418,7 +9421,7 @@ export default function App() {
   const reportesRojos = (verTodosReportes ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).filter((r) => semaforoReporte(r).clave === "rojo").length;
   const alertasProyectosUsuario = alertasDeActividades(actividadesProy, proyectos, currentUser);
   const verTodosProyectos = puedeVerTodosProyectos(currentUser);
-  const accesoProyectos = verTodosProyectos || proyectos.some((p) => p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id);
+  const accesoProyectos = verTodosProyectos || puedeCrearProyectos(currentUser) || proyectos.some((p) => p.creadoPor === currentUser.id || p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id);
   const proyectosRojos = alertasProyectosUsuario.filter((x) => x.clave === "rojo").length;
 
   const NavBtn = ({ id, icon: Icon, label, badge }) => (
@@ -9582,7 +9585,7 @@ export default function App() {
         ) : tab === "reportabilidad" && accesoReportes ? (
           <ReportabilidadAutoridades reportes={reportes} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarReportes(currentUser)} puedeAsignar={puedeAsignarReportes(currentUser)} puedeVerTodos={verTodosReportes} onGuardar={guardarReporte} onEliminar={eliminarReporte} onGuardarVarios={importarReportes} />
         ) : tab === "proyectos" && accesoProyectos ? (
-          <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeVerTodos={verTodosProyectos} puedeConfigurarResumen={puedeConfigurarResumenProyectos(currentUser)} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
+          <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeCrear={puedeCrearProyectos(currentUser)} puedeVerTodos={verTodosProyectos} puedeConfigurarResumen={puedeConfigurarResumenProyectos(currentUser)} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
         ) : tab === "planInversion" && puedeVerPlanInversion(currentUser) ? (
           <PlanInversion empresas={empresas} currentUser={currentUser} solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} onActualizarSolicitud={actualizarSolicitudDB} />
         ) : tab === "catalogos" && puedeVerCatalogos(currentUser) ? (
