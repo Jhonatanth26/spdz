@@ -733,7 +733,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v47";
+const VERSION_APP = "novedades v48";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8377,6 +8377,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const guardarProyecto = async () => {
     const f = editandoProy;
     if (!f.nombre.trim() || !f.empresaId) { mostrarToast("Falta el nombre o la empresa del proyecto.", "alerta"); return; }
+    if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) { mostrarToast("La fecha de fin no puede ser anterior a la fecha de inicio.", "alerta"); return; }
     setGuardando(true);
     const { id, ...resto } = f;
     await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
@@ -8465,7 +8466,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               </>
             )}
             <div><label className="text-xs font-medium text-slate-500">Fecha de inicio</label><input type="date" value={f.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} className={clsC} /></div>
-            <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" min={f.fechaInicio || undefined} value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
           </div>
           <div className="flex justify-end gap-2 mt-6">
             <button onClick={() => setEditandoProy(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
@@ -9230,6 +9231,11 @@ export default function App() {
   const [proyectoInicial, setProyectoInicial] = useState(null);
   // los proveedores los crean y editan varios usuarios: se vuelven a leer al abrir una solicitud, al volver a la pestaña y cada 30 s,
   // para que lo que guardó otro usuario (nombre, NIT…) aparezca sin tener que recargar la página
+  // el traductor automático de Chrome reescribe el contenido de la página y rompe React (pantalla en blanco al cambiar de vista): se avisa que la app ya está en español
+  useEffect(() => {
+    document.documentElement.lang = "es"; document.documentElement.setAttribute("translate", "no");
+    if (!document.querySelector('meta[name="google"]')) { const m = document.createElement("meta"); m.name = "google"; m.content = "notranslate"; document.head.appendChild(m); }
+  }, []);
   useEffect(() => { recargarProveedores(); recargarSolicitudes(); }, [abierta, recargarProveedores, recargarSolicitudes]);
   useEffect(() => {
     // lo mismo con las solicitudes: cada usuario veía el paso en que estaba la solicitud al cargar la página, no el que le dejó otro usuario
