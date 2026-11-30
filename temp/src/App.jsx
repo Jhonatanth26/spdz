@@ -699,7 +699,6 @@ const PERMISOS_DISPONIBLES = [
   { key: "ver_reportabilidad", label: "Ver todos los reportes a autoridades (Reportabilidad). Quien sea responsable o revisor de un reporte siempre ve el suyo" },
   { key: "asignar_reportabilidad", label: "Asignar o cambiar el responsable y los revisores de un reporte a autoridades (jefes / directores). Incluye ver todos los reportes" },
   { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Proyectos). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
-  { key: "crear_proyectos", label: "Crear proyectos propios y sus actividades (quien crea un proyecto lo administra: agrega, edita y asigna sus actividades, pero solo ve y maneja los suyos)" },
   { key: "configurar_resumen_proyectos", label: "Cambiar el día y la hora del resumen semanal por correo de Proyectos (el Administrador siempre puede)" },
   { key: "gestionar_proyectos", label: "Crear proyectos y gestionar todas sus actividades: crear, editar, aprobar o reabrir (Compras y Administrador ya lo tienen)" },
   { key: "gestionar_reportabilidad", label: "Crear, editar, importar y eliminar reportes a autoridades (Reportabilidad)" },
@@ -734,7 +733,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v45";
+const VERSION_APP = "novedades v46";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -788,7 +787,8 @@ const puedeVerPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u
 const puedeVerTodosReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad") || tienePermiso(u.rol, "asignar_reportabilidad");
 const puedeAsignarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "asignar_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad");
 const puedeGestionarProyectos = (u) => u.rol === "Administrador" || u.rol === "Compras" || tienePermiso(u.rol, "gestionar_proyectos");
-const puedeCrearProyectos = (u) => puedeGestionarProyectos(u) || tienePermiso(u.rol, "crear_proyectos");
+// como las solicitudes: cualquier usuario puede crear proyectos y actividades; solo ve y maneja los suyos
+const puedeCrearProyectos = (u) => !!u;
 const puedeConfigurarResumenProyectos = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "configurar_resumen_proyectos");
 const puedeVerTodosProyectos = (u) => puedeGestionarProyectos(u) || tienePermiso(u.rol, "ver_proyectos");
 const puedeGestionarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "gestionar_reportabilidad");
