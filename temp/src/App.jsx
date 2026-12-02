@@ -754,7 +754,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v58";
+const VERSION_APP = "novedades v59";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -9430,8 +9430,10 @@ export default function App() {
   const [rutaLista, setRutaLista] = useState(false);
   const primeraEscrituraRuta = useRef(true);
   const listoRuta = !cargandoSesion && !!perfilAuth && !cargandoCatalogos && !cargandoSolicitudes;
-  const aplicarRuta = () => {
-    const r = estadoDesdeHash(window.location.hash);
+  const aplicarRuta = (inicial = false) => {
+    let r = estadoDesdeHash(window.location.hash);
+    // al iniciar sesión (primera carga) siempre se entra por «Inicio»; solo se respetan los enlaces a una solicitud concreta
+    if (inicial === true && !r?.folio) r = null;
     const limpiar = () => { setAbierta(null); setCreando(false); setPerfil(false); };
     if (r?.nueva) { setBorrador(null); setAbierta(null); setPerfil(false); setCreando(true); }
     else if (r?.perfil) { setAbierta(null); setCreando(false); setPerfil(true); }
@@ -9441,11 +9443,12 @@ export default function App() {
     } else if (r?.tab && pantallaPermitida(r.tab, { rol: perfilAuth?.rol })) { limpiar(); setTab(r.tab); }
     else { limpiar(); setTab("inicio"); }
   };
-  useEffect(() => { if (!listoRuta) return; aplicarRuta(); setRutaLista(true); }, [listoRuta]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!listoRuta) return; aplicarRuta(true); setRutaLista(true); }, [listoRuta]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!rutaLista) return;
-    window.addEventListener("hashchange", aplicarRuta);
-    return () => window.removeEventListener("hashchange", aplicarRuta);
+    const alCambiarHash = () => aplicarRuta();
+    window.addEventListener("hashchange", alCambiarHash);
+    return () => window.removeEventListener("hashchange", alCambiarHash);
   }, [rutaLista, solicitudes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!rutaLista) return;
@@ -9573,7 +9576,7 @@ export default function App() {
     <ToastContext.Provider value={{ mostrar: mostrarToast }}>
     <UnidadesContext.Provider value={valorUnidades}>
     <div className="min-h-screen bg-slate-50 flex text-slate-800" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
-      <aside className={`${menuExpandido ? "w-56" : "w-16"} bg-white border-r border-slate-200 p-3 flex flex-col gap-1 shrink-0 transition-all duration-200`}>
+      <aside className={`${menuExpandido ? "w-60" : "w-16"} bg-white border-r border-slate-200 p-3 flex flex-col gap-1 shrink-0 transition-all duration-200`}>
         <div className={`flex items-center gap-2 mb-4 ${menuExpandido ? "px-1 justify-between" : "justify-center"}`}>
           {menuExpandido && (
             <div className="flex items-center gap-2 min-w-0">
@@ -9611,8 +9614,8 @@ export default function App() {
             return (
             <div key={g.key}>
               {menuExpandido ? (
-                <button onClick={() => setGruposAbiertos((prev) => ({ ...prev, [g.key]: !abiertoG }))} className={`flex items-center justify-between px-3 py-2 ${i ? "mt-1" : ""} mb-0.5 w-full text-sm font-semibold text-slate-700 rounded-lg hover:bg-slate-100`}>
-                  <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: TONOS_MENU[g.tono].punto }} />{g.titulo}</span><ChevronRight size={14} className={`text-slate-400 transition-transform ${abiertoG ? "rotate-90" : ""}`} />
+                <button onClick={() => setGruposAbiertos((prev) => ({ ...prev, [g.key]: !abiertoG }))} className={`flex items-center justify-between gap-1 px-3 py-2 ${i ? "mt-1" : ""} mb-0.5 w-full text-left text-[13px] font-semibold text-slate-700 rounded-lg hover:bg-slate-100`}>
+                  <span className="flex items-center gap-2 min-w-0"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: TONOS_MENU[g.tono].punto }} /><span className="whitespace-nowrap">{g.titulo}</span></span><ChevronRight size={14} className={`shrink-0 text-slate-400 transition-transform ${abiertoG ? "rotate-90" : ""}`} />
                 </button>
               ) : <div className={i ? "mt-3 border-t border-slate-100 pt-2" : "mt-1"} />}
               {(abiertoG || !menuExpandido) && g.items.map(pintar)}
