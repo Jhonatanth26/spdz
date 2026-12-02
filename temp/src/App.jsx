@@ -20,7 +20,7 @@ import { LOGO_FULL } from "./lib/logo";
 import { supabase } from "./lib/supabaseClient";
 import {
   ShoppingCart, Wrench, Building2, CheckCircle2, XCircle, Clock,
-  FileText, TrendingUp, ChevronRight, Plus, Trash2, Pencil,
+  FileText, TrendingUp, ChevronRight, Search, Plus, Trash2, Pencil,
   Calendar, Award, ArrowLeft, LayoutDashboard, ListChecks, BarChart3,
   DollarSign, PackageCheck, CalendarClock, Boxes, Users, Truck,
   Settings, Target, ClipboardList, Lock, LogOut, History, PenTool, ShieldCheck,
@@ -698,8 +698,8 @@ const PERMISOS_DISPONIBLES = [
   { key: "editar_pagos_finales", label: "Modificar fechas y montos finales de pago después de emitida la orden (Dirección Financiera / Contabilidad)" },
   { key: "ver_reportabilidad", label: "Ver todos los reportes a autoridades (Reportabilidad). Quien sea responsable o revisor de un reporte siempre ve el suyo" },
   { key: "asignar_reportabilidad", label: "Asignar o cambiar el responsable y los revisores de un reporte a autoridades (jefes / directores). Incluye ver todos los reportes" },
-  { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Proyectos). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
-  { key: "configurar_resumen_proyectos", label: "Cambiar el día y la hora del resumen semanal por correo de Proyectos (el Administrador siempre puede)" },
+  { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Gestión de tareas). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
+  { key: "configurar_resumen_proyectos", label: "Cambiar el día y la hora del resumen semanal por correo de Gestión de tareas (el Administrador siempre puede)" },
   { key: "gestionar_proyectos", label: "Crear proyectos y gestionar todas sus actividades: crear, editar, aprobar o reabrir (Compras y Administrador ya lo tienen)" },
   { key: "gestionar_reportabilidad", label: "Crear, editar, importar y eliminar reportes a autoridades (Reportabilidad)" },
   { key: "ver_evaluaciones_proveedores", label: "Ver el reporte de Evaluación de proveedores" },
@@ -733,7 +733,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v48";
+const VERSION_APP = "novedades v53";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8253,6 +8253,9 @@ const FRECUENCIAS_ACT = [
 const NOMBRES_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const DIAS_AVISO_ACT = 7;
+const FILTROS_VACIOS = { proyecto: "", responsable: "", empresa: "", desde: "", hasta: "", estado: "", anio: "" };
+const ESTADOS_PROY = [["Por iniciar", "Por iniciar"], ["En proceso", "En proceso"], ["Finalizado", "Finalizado"]];
+const ESTADOS_ACT_OPC = Object.entries(ESTADOS_ACT).map(([k, v]) => [k, v.label]);
 const DIAS_REVISION_ATRASADA = 3;
 // cada fecha se calcula desde la primera (no de la anterior), para que un «día 31» no se vaya corriendo
 const fechaSerieAct = (baseISO, frec, i) => (i === 0 ? baseISO : sumarPeriodoRep(baseISO, frec.dias ? { dias: frec.dias * i } : { meses: frec.meses * i }));
@@ -8312,9 +8315,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const yo = currentUser.id;
   const [abiertoId, setAbiertoId] = useState(proyectoInicial || null);
   useEffect(() => { if (proyectoInicial) setAbiertoId(proyectoInicial); }, [proyectoInicial]);
-  const [vista, setVista] = useState("proyectos"); // proyectos | mias
-  const [fEstado, setFEstado] = useState("");
-  const [busqueda, setBusqueda] = useState("");
+  const [vista, setVista] = useState("proyectos"); // proyectos | actividades
+  const [fl, setFl] = useState(FILTROS_VACIOS);       // filtros de la lista de proyectos y de actividades
+  const [flDet, setFlDet] = useState(FILTROS_VACIOS); // filtros de las actividades dentro de un proyecto
+  const [desplegados, setDesplegados] = useState({});
+  const [alcanceActs, setAlcanceActs] = useState(puedeGestionar || puedeVerTodos ? "todas" : "mias");
+  const cambiarVista = (k) => { setVista(k); setFl({ ...fl, estado: "" }); };
   const [editandoProy, setEditandoProy] = useState(null);
   const [editandoAct, setEditandoAct] = useState(null);
   const [completando, setCompletando] = useState(null);
@@ -8333,8 +8339,35 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
   const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
 
+  // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
+  const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
+  const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio))
+    && (!String(v.responsable).trim() || [p.responsableId, ...acts.map((a) => a.responsableId)].some((id) => coincide(nombreUsuario(id), v.responsable)))
+    && (!v.desde || !p.fechaFin || p.fechaFin >= v.desde) && (!v.hasta || !p.fechaInicio || p.fechaInicio <= v.hasta);
+  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && coincide(nombreUsuario(a.responsableId), v.responsable)
+    && (!v.desde || (a.fechaEstimada || "") >= v.desde) && (!v.hasta || (a.fechaEstimada || "") <= v.hasta) && (!v.estado || a.estado === v.estado);
+  // función (no componente) para que los campos no pierdan el cursor al escribir
+  const aniosProy = (extra) => [...new Set([...proyectos.map((x) => x.anioEjecucion).filter(Boolean), new Date().getFullYear(), new Date().getFullYear() + 1, extra].filter(Boolean).map(Number))].sort();
+  const renderFiltros = (v, setV, { proyecto: conProyecto = true, empresa: conEmpresa = true, estados = [], fechas = "Fecha" } = {}) => {
+    const set = (k, x) => setV({ ...v, [k]: x });
+    const hay = Object.values(v).some(Boolean);
+    const cls = "w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white";
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
+        {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
+        <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><input value={v.responsable} onChange={(e) => set("responsable", e.target.value)} placeholder="Buscar responsable…" className={cls} /></div>
+        {conEmpresa && <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Empresa</label><select value={v.empresa} onChange={(e) => set("empresa", e.target.value)} className={cls}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>}
+        {conEmpresa && <div className="min-w-[110px]"><label className="text-[11px] text-slate-500">Año de ejecución</label><select value={v.anio} onChange={(e) => set("anio", e.target.value)} className={cls}><option value="">Todos</option>{aniosProy().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>}
+        <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Estado</label><select value={v.estado} onChange={(e) => set("estado", e.target.value)} className={cls}><option value="">Todos</option>{estados.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <div className="min-w-[140px]"><label className="text-[11px] text-slate-500">{fechas} — desde</label><input type="date" value={v.desde} onChange={(e) => set("desde", e.target.value)} className={cls} /></div>
+        <div className="min-w-[140px]"><label className="text-[11px] text-slate-500">hasta</label><input type="date" min={v.desde || undefined} value={v.hasta} onChange={(e) => set("hasta", e.target.value)} className={cls} /></div>
+        {hay && <button onClick={() => setV(FILTROS_VACIOS)} className="text-xs text-indigo-600 underline pb-2">Limpiar filtros</button>}
+      </div>
+    );
+  };
+
   const esMio = (p) => p.creadoPor === yo || p.responsableId === yo;
-  const puedeCrearActs = (p) => puedeGestionar || p.directorId === yo || esMio(p);
+  const puedeCrearActs = () => true; // cualquier usuario puede crear y asignar actividades; por defecto el responsable es quien está en la app
   const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || esMio(p);
   const puedeAprobar = (p, a) => a.estado === "en_revision" && (currentUser.rol === "Administrador" || p.directorId === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
   const puedeCompletar = (p, a) => actPendiente(a) && (a.responsableId === yo || puedeEditarTodo(p));
@@ -8465,6 +8498,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
                 <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las actividades)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las actividades se finalizan solas al completarlas."}</div></div>
               </>
             )}
+            <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}><option value="">Sin definir</option>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select><div className="text-[11px] text-slate-400 mt-1">Año al que corresponde el trabajo (ej. cierres 2027), aunque se empiece antes.</div></div>
             <div><label className="text-xs font-medium text-slate-500">Fecha de inicio</label><input type="date" value={f.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} className={clsC} /></div>
             <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" min={f.fechaInicio || undefined} value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
           </div>
@@ -8538,7 +8572,8 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   // ---- detalle de un proyecto ----
   if (proyecto) {
     const acts = actsDe(proyecto.id).slice().sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
-    const verActs = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || esMio(proyecto)) ? acts : acts.filter((a) => a.responsableId === yo);
+    const verActsBase = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || esMio(proyecto)) ? acts : acts.filter((a) => a.responsableId === yo);
+    const verActs = verActsBase.filter((a) => filtraActividad(a, proyecto, flDet));
     const m = metricasAct(acts);
     const est = estadoProyecto(acts);
     const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
@@ -8548,7 +8583,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold text-slate-800">{proyecto.nombre}</h2>
-            <div className="text-xs text-slate-500 mt-1">{nombreEmpresa(proyecto.empresaId)} · {est} · Responsable: {nombreUsuario(proyecto.responsableId)} · Director: {proyecto.directorId ? nombreUsuario(proyecto.directorId) : "sin director"}{proyecto.fechaInicio ? ` · ${fechaCortaRep(proyecto.fechaInicio)} a ${fechaCortaRep(proyecto.fechaFin)}` : ""}</div>
+            <div className="text-xs text-slate-500 mt-1">{nombreEmpresa(proyecto.empresaId)}{proyecto.anioEjecucion ? ` · Año ${proyecto.anioEjecucion}` : ""} · {est} · Responsable: {nombreUsuario(proyecto.responsableId)} · Director: {proyecto.directorId ? nombreUsuario(proyecto.directorId) : "sin director"}{proyecto.fechaInicio ? ` · ${fechaCortaRep(proyecto.fechaInicio)} a ${fechaCortaRep(proyecto.fechaFin)}` : ""}</div>
             {proyecto.descripcion && <div className="text-sm text-slate-600 mt-1">{proyecto.descripcion}</div>}
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -8564,9 +8599,10 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <Tarjeta titulo="Vencidas / por vencer" valor={`${m.vencidas} / ${m.porVencer}`} tono={m.vencidas ? "rojo" : undefined} sub="Por vencer = próximos 7 días" />
           <Tarjeta titulo="Reabiertas" valor={m.reabiertas} sub={`Retraso promedio ${String(m.retrasoProm).replace(".", ",")} d (solo tardías)`} />
         </div>
+        {renderFiltros(flDet, setFlDet, { proyecto: false, empresa: false, estados: ESTADOS_ACT_OPC, fechas: "Fecha estimada" })}
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Actividades ({verActs.length})</div>
-          {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{acts.length ? "No tienes actividades asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
+          <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Actividades ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
+          {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna actividad coincide con los filtros." : acts.length ? "No tienes actividades asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
             <table className="w-full text-xs min-w-[900px]">
               <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
               <tbody>
@@ -8623,20 +8659,22 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     );
   }
 
-  // ---- lista de proyectos / mis actividades ----
-  const q = textoSinTildes(busqueda);
+  // ---- lista de proyectos / actividades ----
+  const visActsDe = (p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo));
   const filas = visibles.map((p) => { const acts = actsDe(p.id); return { p, acts, m: metricasAct(acts), est: estadoProyecto(acts) }; })
-    .filter((x) => (!fEstado || x.est === fEstado) && (!q || textoSinTildes(`${x.p.nombre} ${nombreEmpresa(x.p.empresaId)} ${nombreUsuario(x.p.responsableId)}`).includes(q)));
-  const actsVisibles = visibles.flatMap((p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo)));
+    .filter((x) => filtraProyecto(x.p, x.acts, fl) && (vista !== "proyectos" || !fl.estado || x.est === fl.estado));
+  const actsVisibles = filas.flatMap(({ p }) => visActsDe(p));
   const gen = metricasAct(actsVisibles);
   const porPersona = Object.values(actsVisibles.reduce((acc, a) => { const k = a.responsableId || "-"; (acc[k] || (acc[k] = { id: k, acts: [] })).acts.push(a); return acc; }, {})).map((x) => ({ ...x, m: metricasAct(x.acts) })).filter((x) => x.m.entregadas + x.m.vencidas > 0).sort((a, b) => (a.m.cumplimiento ?? 101) - (b.m.cumplimiento ?? 101));
-  const misActs = actividades.filter((a) => a.responsableId === yo && visibles.some((p) => p.id === a.proyectoId) && a.estado !== "finalizada").sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
+  const filasActs = visibles.flatMap((p) => visActsDe(p).map((a) => ({ a, p })))
+    .filter(({ a, p }) => (alcanceActs === "todas" || a.responsableId === yo) && filtraActividad(a, p, vista === "actividades" ? fl : { ...fl, estado: "" }))
+    .sort((x, y) => (x.a.fechaEstimada || "").localeCompare(y.a.fechaEstimada || ""));
   // el responsable es quien lo crea y el director es el que tiene asignado su área (Catálogo → Áreas)
-  const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "" });
+  const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear() });
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-xl font-semibold text-slate-800">Proyectos</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
+        <div><h2 className="text-xl font-semibold text-slate-800">Gestión de tareas</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
         {puedeCrear && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -8646,34 +8684,53 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         <Tarjeta titulo="Vencen en 7 días" valor={gen.porVencer} tono={gen.porVencer ? "amarillo" : undefined} sub="También salen en la campanita" />
       </div>
       <div className="flex gap-2 border-b border-slate-200">
-        {[["proyectos", `Proyectos (${visibles.length})`], ["mias", `Mis actividades (${misActs.length})`]].map(([k, l]) => <button key={k} onClick={() => setVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+        {[["proyectos", `Proyectos (${filas.length})`], ["actividades", `Actividades (${filasActs.length})`]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
       </div>
-      {vista === "mias" ? (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          {misActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No tienes actividades pendientes. ¡Al día!</div> : (
-            <table className="w-full text-xs min-w-[640px]">
-              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
-              <tbody>{misActs.map((a) => { const p = proyectos.find((x) => x.id === a.proyectoId); const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
-                return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p?.nombre}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
-            </table>
-          )}
+      {renderFiltros(fl, setFl, { estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
+      {vista === "actividades" ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm text-slate-600"><span>Mostrar:</span>
+            {[["mias", "Mis actividades"], ["todas", "Todas las que puedo ver"]].map(([k, l]) => <button key={k} onClick={() => setAlcanceActs(k)} className={`text-xs rounded-full px-3 py-1 border ${alcanceActs === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{l}</button>)}
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            {filasActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No hay actividades con esos filtros.</div> : (
+              <table className="w-full text-xs min-w-[820px]">
+                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+                <tbody>{filasActs.map(({ a, p }) => { const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
+                  return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
+              </table>
+            )}
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
           <div className="xl:col-span-2 space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {["", "Por iniciar", "En proceso", "Finalizado"].map((s) => <button key={s} onClick={() => setFEstado(s)} className={`text-xs rounded-full px-3 py-1 border ${fEstado === s ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{s || "Todos"}</button>)}
-              <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar proyecto…" className="ml-auto border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
-            </div>
             {filas.length === 0 ? <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{proyectos.length === 0 ? (puedeCrear ? "Aún no hay proyectos. Crea el primero con «Nuevo proyecto»." : "Aún no hay proyectos.") : "No hay proyectos con esos filtros."}</div> :
-              filas.map(({ p, m, est }) => (
-                <button key={p.id} onClick={() => setAbiertoId(p.id)} className="w-full text-left bg-white rounded-xl border border-slate-200 p-4 hover:border-indigo-300 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2"><ChipCumpl n={m.cumplimiento} /><span className="text-xs text-slate-500">{nombreEmpresa(p.empresaId)} · {est}</span></div>
-                  <div className="font-semibold text-slate-800">{p.nombre}</div>
-                  <Barra n={m.avance} />
-                  <div className="text-xs text-slate-500">Responsable: {nombreUsuario(p.responsableId)} · {m.entregadas} de {m.total} entregadas{m.vencidas ? ` · ${m.vencidas} vencida(s)` : ""}{m.enRevision && p.directorId === yo ? ` · ${m.enRevision} por aprobar` : ""}</div>
-                </button>
-              ))}
+              filas.map(({ p, m, est }) => {
+                const abierto = !!desplegados[p.id];
+                const lista = visActsDe(p).filter((a) => filtraActividad(a, p, { ...fl, estado: "", desde: "", hasta: "" })).sort((x, y) => (Number(x.avance) || 0) - (Number(y.avance) || 0) || (x.fechaEstimada || "").localeCompare(y.fechaEstimada || ""));
+                const color = (a) => a.estado === "finalizada" ? "bg-emerald-50 border-emerald-300 text-emerald-800" : a.estado === "por_iniciar" ? "bg-rose-50 border-rose-300 text-rose-800" : "bg-amber-50 border-amber-300 text-amber-800";
+                const punto = (a) => a.estado === "finalizada" ? "bg-emerald-500" : a.estado === "por_iniciar" ? "bg-rose-500" : "bg-amber-500";
+                return (
+                <div key={p.id} className="bg-white rounded-xl border border-slate-200 hover:border-indigo-300">
+                  <button onClick={() => setAbiertoId(p.id)} className="w-full text-left p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><ChipCumpl n={m.cumplimiento} /><span className="text-xs text-slate-500">{nombreEmpresa(p.empresaId)}{p.anioEjecucion ? ` · Año ${p.anioEjecucion}` : ""} · {est}</span></div>
+                    <div className="font-semibold text-slate-800">{p.nombre}</div>
+                    <Barra n={m.avance} />
+                    <div className="text-xs text-slate-500">Responsable: {nombreUsuario(p.responsableId)} · {m.entregadas} de {m.total} entregadas{m.vencidas ? ` · ${m.vencidas} vencida(s)` : ""}{m.enRevision && p.directorId === yo ? ` · ${m.enRevision} por aprobar` : ""}</div>
+                  </button>
+                  <div className="border-t border-slate-100 px-4 py-2">
+                    <button onClick={() => setDesplegados({ ...desplegados, [p.id]: !abierto })} className="text-xs text-indigo-600 font-medium">{abierto ? "▲ Ocultar actividades" : `▼ Ver actividades (${lista.length})`}</button>
+                    {abierto && (lista.length === 0 ? <div className="text-xs text-slate-400 py-2">Sin actividades para mostrar.</div> : (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="text-[11px] text-slate-400">Ordenadas de menor a mayor avance · <span className="text-rose-600">rojo: por iniciar</span> · <span className="text-amber-600">amarillo: en proceso</span> · <span className="text-emerald-600">verde: terminada</span></div>
+                        {lista.map((a) => <div key={a.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 border rounded-lg px-3 py-1.5 text-xs ${color(a)}`}><span className={`w-2 h-2 rounded-full ${punto(a)}`} /><span className="font-medium flex-1 min-w-[160px]">{a.descripcion}</span><span>{nombreUsuario(a.responsableId)}</span><span>{fechaCortaRep(a.fechaEstimada)}</span><span className="font-semibold w-10 text-right">{Number(a.avance) || 0}%</span></div>)}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                );
+              })}
           </div>
           <div className="space-y-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -9163,8 +9220,8 @@ export default function App() {
     orderBy: 'autoridad',
   });
   const { datos: proyectos, guardar: guardarProyecto, eliminar: eliminarProyecto } = useSupabaseTable('proyectos', {
-    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id || "", nombre: r.nombre || "", descripcion: r.descripcion || "", responsableId: r.responsable_id || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", fechaFin: r.fecha_fin || "", creadoPor: r.creado_por || "" }),
-    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, nombre: r.nombre, descripcion: r.descripcion || null, responsable_id: r.responsableId || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, fecha_fin: r.fechaFin || null, creado_por: r.creadoPor || null }),
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id || "", nombre: r.nombre || "", descripcion: r.descripcion || "", responsableId: r.responsable_id || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", fechaFin: r.fecha_fin || "", creadoPor: r.creado_por || "", anioEjecucion: r.anio_ejecucion || "" }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, nombre: r.nombre, descripcion: r.descripcion || null, responsable_id: r.responsableId || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, fecha_fin: r.fechaFin || null, creado_por: r.creadoPor || null, anio_ejecucion: r.anioEjecucion || null }),
     orderBy: 'nombre',
   });
   const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
@@ -9250,7 +9307,8 @@ export default function App() {
   const [borrador, setBorrador] = useState(null); // datos de la copia que se está armando en «Nueva solicitud»
   const [perfil, setPerfil] = useState(false);
   const [menuExpandido, setMenuExpandido] = useState(true);
-  const [gruposAbiertos, setGruposAbiertos] = useState({ misSolicitudes: true, misPendientes: true, gestion: true });
+  const [gruposAbiertos, setGruposAbiertos] = useState({ compras: true, autoridades: true, proyectos: true });
+  const [busquedaMenu, setBusquedaMenu] = useState("");
   const toggleGrupo = (g) => setGruposAbiertos((prev) => ({ ...prev, [g]: !prev[g] }));
   const [exportando, setExportando] = useState(null);
 
@@ -9463,53 +9521,56 @@ export default function App() {
           </button>
         </div>
 
-        {menuExpandido ? (
-          <button onClick={() => toggleGrupo("misSolicitudes")} className="flex items-center justify-between px-2 mt-1 mb-0.5 w-full text-[10px] font-semibold text-slate-400 uppercase tracking-wide hover:text-slate-600">
-            <span>Solicitudes</span><ChevronRight size={11} className={`transition-transform ${gruposAbiertos.misSolicitudes ? "rotate-90" : ""}`} />
-          </button>
-        ) : <div className="mt-1" />}
-        {(gruposAbiertos.misSolicitudes || !menuExpandido) && (
-          <>
-            <button title="Nueva solicitud" onClick={() => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${creando ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
-              <Plus size={16} className="shrink-0" /> {menuExpandido && "Nueva solicitud"}
+        {menuExpandido && (
+          <div className="relative mb-2">
+            <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+            <input value={busquedaMenu} onChange={(e) => setBusquedaMenu(e.target.value)} placeholder="Buscar en el menú…" className="w-full border border-slate-200 rounded-lg pl-8 pr-6 py-1.5 text-xs bg-slate-50 focus:bg-white" />
+            {busquedaMenu && <button title="Limpiar" onClick={() => setBusquedaMenu("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-sm leading-none">×</button>}
+          </div>
+        )}
+        {(() => {
+          const nueva = { key: "nueva", icon: Plus, label: "Nueva solicitud", destacado: true, accion: () => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); } };
+          const grupos = [
+            { key: "compras", titulo: "Gestión de compras", items: [
+              nueva,
+              { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes" },
+              puedeVerMisPendientes(currentUser) && { id: "misPendientes", icon: Clock, label: "Pendientes", badge: solicitudesMisPendientes.length },
+              puedeAprobarFinanciera(currentUser) && { id: "porFirmar", icon: PenTool, label: "Órdenes por firmar", badge: solicitudesPorFirmar.length },
+              { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto" },
+              { id: "estadisticas", icon: BarChart3, label: "Estadísticas" },
+              puedeVerEvaluaciones(currentUser) && { id: "evalProveedores", icon: Award, label: "Evaluación proveedores" },
+              puedeVerOrdenesEnviadas(currentUser) && { id: "ordenesEnviadas", icon: FileText, label: "Gestión integral de OC/OS/OT" },
+              puedeVerPlanInversion(currentUser) && { id: "planInversion", icon: DollarSign, label: "Cronograma de pagos" },
+              puedeVerCatalogos(currentUser) && { id: "catalogos", icon: Settings, label: "Catálogo" },
+            ] },
+            { key: "autoridades", titulo: "Gestión de autoridades", items: [
+              accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", badge: reportesRojos },
+            ] },
+            { key: "proyectos", titulo: "Gestión de proyectos", items: [
+              accesoProyectos && { id: "proyectos", icon: Target, label: "Gestión de tareas", badge: proyectosRojos },
+            ] },
+          ].map((g) => ({ ...g, items: g.items.filter(Boolean) })).filter((g) => g.items.length);
+          const q = textoSinTildes(busquedaMenu);
+          const pintar = (it) => it.accion ? (
+            <button key={it.key} title={it.label} onClick={it.accion} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}>
+              <it.icon size={16} className="shrink-0" /> {menuExpandido && it.label}
             </button>
-            <NavBtn id="solicitudes" icon={ListChecks} label={puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes"} />
-          </>
-        )}
-
-        {(puedeVerMisPendientes(currentUser) || puedeAprobarFinanciera(currentUser)) && (
-          <>
-            {menuExpandido ? (
-              <button onClick={() => toggleGrupo("misPendientes")} className="flex items-center justify-between px-2 mt-3 mb-0.5 w-full text-[10px] font-semibold text-slate-400 uppercase tracking-wide hover:text-slate-600">
-                <span>Pendientes</span><ChevronRight size={11} className={`transition-transform ${gruposAbiertos.misPendientes ? "rotate-90" : ""}`} />
-              </button>
-            ) : <div className="mt-3" />}
-            {(gruposAbiertos.misPendientes || !menuExpandido) && (
-              <>
-                {puedeVerMisPendientes(currentUser) && <NavBtn id="misPendientes" icon={Clock} label="Pendientes" badge={solicitudesMisPendientes.length} />}
-                {puedeAprobarFinanciera(currentUser) && <NavBtn id="porFirmar" icon={PenTool} label="Órdenes por firmar" badge={solicitudesPorFirmar.length} />}
-              </>
-            )}
-          </>
-        )}
-
-        {menuExpandido ? (
-          <button onClick={() => toggleGrupo("gestion")} className="flex items-center justify-between px-2 mt-3 mb-0.5 w-full text-[10px] font-semibold text-slate-400 uppercase tracking-wide hover:text-slate-600">
-            <span>Gestión de la información</span><ChevronRight size={11} className={`transition-transform ${gruposAbiertos.gestion ? "rotate-90" : ""}`} />
-          </button>
-        ) : <div className="mt-3" />}
-        {(gruposAbiertos.gestion || !menuExpandido) && (
-          <>
-            <NavBtn id="dashboard" icon={LayoutDashboard} label="Gestión de Presupuesto" />
-            <NavBtn id="estadisticas" icon={BarChart3} label="Estadísticas" />
-            {puedeVerEvaluaciones(currentUser) && <NavBtn id="evalProveedores" icon={Award} label="Evaluación proveedores" />}
-            {puedeVerOrdenesEnviadas(currentUser) && <NavBtn id="ordenesEnviadas" icon={FileText} label="Gestión integral de OC/OS/OT" />}
-            {accesoReportes && <NavBtn id="reportabilidad" icon={ShieldCheck} label="Reportabilidad a autoridades" badge={reportesRojos} />}
-            {accesoProyectos && <NavBtn id="proyectos" icon={Target} label="Proyectos" badge={proyectosRojos} />}
-            {puedeVerPlanInversion(currentUser) && <NavBtn id="planInversion" icon={DollarSign} label="Cronograma de pagos" />}
-            {puedeVerCatalogos(currentUser) && <NavBtn id="catalogos" icon={Settings} label="Catálogo" />}
-          </>
-        )}
+          ) : <NavBtn key={it.id} id={it.id} icon={it.icon} label={it.label} badge={it.badge} />;
+          if (menuExpandido && q) {
+            const res = grupos.flatMap((g) => g.items.filter((it) => textoSinTildes(`${it.label} ${g.titulo}`).includes(q)));
+            return res.length ? res.map(pintar) : <div className="text-xs text-slate-400 px-2 py-3">Nada coincide con «{busquedaMenu}».</div>;
+          }
+          return grupos.map((g, i) => (
+            <div key={g.key}>
+              {menuExpandido ? (
+                <button onClick={() => toggleGrupo(g.key)} className={`flex items-center justify-between px-2 ${i ? "mt-3" : "mt-1"} mb-0.5 w-full text-[10px] font-semibold text-slate-400 uppercase tracking-wide hover:text-slate-600`}>
+                  <span>{g.titulo}</span><ChevronRight size={11} className={`transition-transform ${gruposAbiertos[g.key] ? "rotate-90" : ""}`} />
+                </button>
+              ) : <div className={i ? "mt-3 border-t border-slate-100 pt-2" : "mt-1"} />}
+              {(gruposAbiertos[g.key] || !menuExpandido) && g.items.map(pintar)}
+            </div>
+          ));
+        })()}
 
         <div className="mt-auto pt-4 border-t border-slate-100">
           <button title="Mi perfil" onClick={() => { setPerfil(true); setAbierta(null); setCreando(false); }} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 w-full mb-1 ${!menuExpandido ? "justify-center" : ""}`}><UserCircle size={13} className="shrink-0" /> {menuExpandido && "Mi perfil"}</button>
