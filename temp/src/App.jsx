@@ -18,6 +18,13 @@ import { enviarCorreo } from "./lib/correo";
 import LoginReal from "./LoginReal";
 import { LOGO_FULL } from "./lib/logo"; // (ya no se usa en el menú; se deja por si otras pantallas lo necesitan)
 
+// colores claros del menú: los mismos de las bolitas del logo
+const TONOS_MENU = {
+  compras: { activo: "bg-[#F1EEC4] text-[#5A5300] shadow-[inset_3px_0_0_#6F6700]", chip: "bg-[#F1EEC4] text-[#5A5300]", barra: "bg-[#6F6700]", punto: "#6F6700" },
+  autoridades: { activo: "bg-[#D9F0E3] text-[#1F6B43] shadow-[inset_3px_0_0_#2E8B57]", chip: "bg-[#D9F0E3] text-[#1F6B43]", barra: "bg-[#2E8B57]", punto: "#2E8B57" },
+  proyectos: { activo: "bg-[#FBEEC3] text-[#7A5600] shadow-[inset_3px_0_0_#E0A100]", chip: "bg-[#FBEEC3] text-[#7A5600]", barra: "bg-[#E0A100]", punto: "#E0A100" },
+};
+
 // Logo Gestión CAP (Compras · Autoridades · Proyectos)
 const LogoCAP = ({ className }) => (
   <svg role="img" aria-label="Gestión CAP" viewBox="0 0 340 96" className={className} fontFamily="Inter, Arial, sans-serif">
@@ -34,7 +41,7 @@ const LogoCAP = ({ className }) => (
 import { supabase } from "./lib/supabaseClient";
 import {
   ShoppingCart, Wrench, Building2, CheckCircle2, XCircle, Clock,
-  FileText, TrendingUp, ChevronRight, Search, Plus, Trash2, Pencil,
+  FileText, TrendingUp, ChevronRight, Search, Home, Plus, Trash2, Pencil,
   Calendar, Award, ArrowLeft, LayoutDashboard, ListChecks, BarChart3,
   DollarSign, PackageCheck, CalendarClock, Boxes, Users, Truck,
   Settings, Target, ClipboardList, Lock, LogOut, History, PenTool, ShieldCheck,
@@ -747,7 +754,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v57";
+const VERSION_APP = "novedades v58";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -1466,12 +1473,12 @@ function SelectorPaleta({ tema, onElegir, compacto }) {
 // ---- DIRECCIÓN (URL) SEGÚN LA PANTALLA ----
 // La app es de una sola página: para que la dirección del navegador cambie según la vista (y funcionen F5, el botón «atrás» y los
 // enlaces directos) se usa la parte final de la dirección (#/...). Ej.: #/cronograma-de-pagos, #/solicitud/SOL-1005, #/nueva.
-const RUTAS_PANTALLA = { solicitudes: "solicitudes", misPendientes: "pendientes", porFirmar: "ordenes-por-firmar", dashboard: "presupuesto", estadisticas: "estadisticas", evalProveedores: "evaluacion-proveedores", ordenesEnviadas: "gestion-integral", planInversion: "cronograma-de-pagos", reportabilidad: "reportabilidad-autoridades", proyectos: "proyectos", catalogos: "catalogo" };
+const RUTAS_PANTALLA = { inicio: "inicio", solicitudes: "solicitudes", misPendientes: "pendientes", porFirmar: "ordenes-por-firmar", dashboard: "presupuesto", estadisticas: "estadisticas", evalProveedores: "evaluacion-proveedores", ordenesEnviadas: "gestion-integral", planInversion: "cronograma-de-pagos", reportabilidad: "reportabilidad-autoridades", proyectos: "proyectos", catalogos: "catalogo" };
 function hashDesdeEstado({ tab, folio, creando, perfil }) {
   if (creando) return "#/nueva";
   if (perfil) return "#/perfil";
   if (folio) return `#/solicitud/${encodeURIComponent(folio)}`;
-  return `#/${RUTAS_PANTALLA[tab] || "solicitudes"}`;
+  return `#/${RUTAS_PANTALLA[tab] || "inicio"}`;
 }
 function estadoDesdeHash(hash) {
   const partes = String(hash || "").replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -9309,7 +9316,7 @@ export default function App() {
   const { datos: unidadesCat, guardar: guardarUnidad, eliminar: eliminarUnidad } = useSupabaseTable('unidades_medida', { orderBy: 'nombre' });
   const unidadesLista = useMemo(() => (unidadesCat.length ? unidadesCat.map((u) => u.nombre) : UNIDADES), [unidadesCat]);
   const valorUnidades = useMemo(() => ({ lista: unidadesLista }), [unidadesLista]);
-  const [tab, setTab] = useState("solicitudes");
+  const [tab, setTab] = useState("inicio");
   const [abierta, setAbierta] = useState(null);
   const [catSubInicial, setCatSubInicial] = useState(null);
   const [proyectoInicial, setProyectoInicial] = useState(null);
@@ -9430,9 +9437,9 @@ export default function App() {
     else if (r?.perfil) { setAbierta(null); setCreando(false); setPerfil(true); }
     else if (r?.folio) {
       const sol = solicitudes.find((x) => x.folio === r.folio);
-      if (sol) { setCreando(false); setPerfil(false); setAbierta(sol.id); } else { limpiar(); setTab("solicitudes"); }
+      if (sol) { setCreando(false); setPerfil(false); setAbierta(sol.id); } else { limpiar(); setTab("inicio"); }
     } else if (r?.tab && pantallaPermitida(r.tab, { rol: perfilAuth?.rol })) { limpiar(); setTab(r.tab); }
-    else { limpiar(); setTab("solicitudes"); }
+    else { limpiar(); setTab("inicio"); }
   };
   useEffect(() => { if (!listoRuta) return; aplicarRuta(); setRutaLista(true); }, [listoRuta]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -9532,8 +9539,31 @@ export default function App() {
   const accesoProyectos = verTodosProyectos || puedeCrearProyectos(currentUser) || proyectos.some((p) => p.creadoPor === currentUser.id || p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id);
   const proyectosRojos = alertasProyectosUsuario.filter((x) => x.clave === "rojo").length;
 
-  const NavBtn = ({ id, icon: Icon, label, badge }) => (
-    <button title={label} onClick={() => { setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? "bg-indigo-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}>
+  const abrirNuevaSolicitud = () => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); };
+  const misActividadesPend = actividadesProy.filter((a) => a.responsableId === currentUser.id && a.estado !== "finalizada").length;
+  const gruposMenu = [
+    { key: "compras", titulo: "Gestión de compras", tono: "compras", items: [
+      { key: "nueva", icon: Plus, label: "Nueva solicitud", desc: "Crear una solicitud de compra", accion: abrirNuevaSolicitud },
+      { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes", desc: "Consulta y seguimiento de las solicitudes", resumen: `${solicitudesVisibles.length} en total` },
+      puedeVerMisPendientes(currentUser) && { id: "misPendientes", icon: Clock, label: "Pendientes", desc: "Solicitudes que esperan tu acción", badge: solicitudesMisPendientes.length, resumen: `${solicitudesMisPendientes.length} por atender` },
+      puedeAprobarFinanciera(currentUser) && { id: "porFirmar", icon: PenTool, label: "Órdenes por firmar", desc: "Órdenes que debes firmar", badge: solicitudesPorFirmar.length, resumen: `${solicitudesPorFirmar.length} por firmar` },
+      { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto", desc: "Presupuesto ejecutado y disponible" },
+      { id: "estadisticas", icon: BarChart3, label: "Estadísticas", desc: "Indicadores de las compras" },
+      puedeVerEvaluaciones(currentUser) && { id: "evalProveedores", icon: Award, label: "Evaluación proveedores", desc: "Calificación del desempeño de proveedores" },
+      puedeVerOrdenesEnviadas(currentUser) && { id: "ordenesEnviadas", icon: FileText, label: "Gestión integral de OC/OS/OT", desc: "Órdenes de compra, servicio y trabajo" },
+      puedeVerPlanInversion(currentUser) && { id: "planInversion", icon: DollarSign, label: "Cronograma de pagos", desc: "Calendario de pagos programados" },
+      puedeVerCatalogos(currentUser) && { id: "catalogos", icon: Settings, label: "Catálogo", desc: "Proveedores, ítems y parámetros" },
+    ] },
+    { key: "autoridades", titulo: "Gestión de autoridades", tono: "autoridades", items: [
+      accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
+    ] },
+    { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
+      accesoProyectos && { id: "proyectos", icon: Target, label: "Gestión de tareas", desc: "Proyectos, actividades y eficiencia de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} actividad(es) mía(s) pendiente(s)` },
+    ] },
+  ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
+
+  const NavBtn = ({ id, icon: Icon, label, badge, tono }) => (
+    <button title={label} onClick={() => { setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? (TONOS_MENU[tono]?.activo || "bg-indigo-600 text-white") : "text-slate-600 hover:bg-slate-100"}`}>
       <Icon size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">{label}</span>}
       {!!badge && <span className={`text-[10px] font-bold rounded-full px-1.5 py-0.5 ${tab === id ? "bg-white text-indigo-600" : "bg-rose-500 text-white"}`}>{badge}</span>}
     </button>
@@ -9547,7 +9577,7 @@ export default function App() {
         <div className={`flex items-center gap-2 mb-4 ${menuExpandido ? "px-1 justify-between" : "justify-center"}`}>
           {menuExpandido && (
             <div className="flex items-center gap-2 min-w-0">
-              <LogoCAP className="h-11 w-auto shrink-0" />
+              <button title="Ir al inicio" onClick={() => { setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); }} className="shrink-0"><LogoCAP className="h-11 w-auto" /></button>
             </div>
           )}
           <button title={menuExpandido ? "Contraer menú" : "Expandir menú"} onClick={() => setMenuExpandido(!menuExpandido)} className="text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg p-1.5 shrink-0">
@@ -9562,45 +9592,27 @@ export default function App() {
             {busquedaMenu && <button title="Limpiar" onClick={() => setBusquedaMenu("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-sm leading-none">×</button>}
           </div>
         )}
+        <button title="Inicio" onClick={() => { setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${tab === "inicio" && !abierta && !creando && !perfil ? "bg-slate-200 text-slate-800" : "text-slate-600 hover:bg-slate-100"}`}>
+          <Home size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">Inicio</span>}
+        </button>
         {(() => {
-          const nueva = { key: "nueva", icon: Plus, label: "Nueva solicitud", destacado: true, accion: () => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); } };
-          const grupos = [
-            { key: "compras", titulo: "Gestión de compras", items: [
-              nueva,
-              { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes" },
-              puedeVerMisPendientes(currentUser) && { id: "misPendientes", icon: Clock, label: "Pendientes", badge: solicitudesMisPendientes.length },
-              puedeAprobarFinanciera(currentUser) && { id: "porFirmar", icon: PenTool, label: "Órdenes por firmar", badge: solicitudesPorFirmar.length },
-              { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto" },
-              { id: "estadisticas", icon: BarChart3, label: "Estadísticas" },
-              puedeVerEvaluaciones(currentUser) && { id: "evalProveedores", icon: Award, label: "Evaluación proveedores" },
-              puedeVerOrdenesEnviadas(currentUser) && { id: "ordenesEnviadas", icon: FileText, label: "Gestión integral de OC/OS/OT" },
-              puedeVerPlanInversion(currentUser) && { id: "planInversion", icon: DollarSign, label: "Cronograma de pagos" },
-              puedeVerCatalogos(currentUser) && { id: "catalogos", icon: Settings, label: "Catálogo" },
-            ] },
-            { key: "autoridades", titulo: "Gestión de autoridades", items: [
-              accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", badge: reportesRojos },
-            ] },
-            { key: "proyectos", titulo: "Gestión de proyectos", items: [
-              accesoProyectos && { id: "proyectos", icon: Target, label: "Gestión de tareas", badge: proyectosRojos },
-            ] },
-          ].map((g) => ({ ...g, items: g.items.filter(Boolean) })).filter((g) => g.items.length);
           const q = textoSinTildes(busquedaMenu);
           const pintar = (it) => it.accion ? (
-            <button key={it.key} title={it.label} onClick={it.accion} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} bg-indigo-50 text-indigo-700 hover:bg-indigo-100`}>
+            <button key={it.key} title={it.label} onClick={it.accion} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${TONOS_MENU[it.tono]?.chip || "bg-indigo-50 text-indigo-700"} hover:brightness-95`}>
               <it.icon size={16} className="shrink-0" /> {menuExpandido && it.label}
             </button>
-          ) : <NavBtn key={it.id} id={it.id} icon={it.icon} label={it.label} badge={it.badge} />;
+          ) : <NavBtn key={it.id} id={it.id} icon={it.icon} label={it.label} badge={it.badge} tono={it.tono} />;
           if (menuExpandido && q) {
-            const res = grupos.flatMap((g) => g.items.filter((it) => textoSinTildes(`${it.label} ${g.titulo}`).includes(q)));
+            const res = gruposMenu.flatMap((g) => g.items.filter((it) => textoSinTildes(`${it.label} ${g.titulo}`).includes(q)));
             return res.length ? res.map(pintar) : <div className="text-xs text-slate-400 px-2 py-3">Nada coincide con «{busquedaMenu}».</div>;
           }
-          return grupos.map((g, i) => {
+          return gruposMenu.map((g, i) => {
             const abiertoG = g.key in gruposAbiertos ? gruposAbiertos[g.key] : (g.items.some((it) => it.id && it.id === tab) || (creando && g.key === "compras"));
             return (
             <div key={g.key}>
               {menuExpandido ? (
                 <button onClick={() => setGruposAbiertos((prev) => ({ ...prev, [g.key]: !abiertoG }))} className={`flex items-center justify-between px-3 py-2 ${i ? "mt-1" : ""} mb-0.5 w-full text-sm font-semibold text-slate-700 rounded-lg hover:bg-slate-100`}>
-                  <span>{g.titulo}</span><ChevronRight size={14} className={`text-slate-400 transition-transform ${abiertoG ? "rotate-90" : ""}`} />
+                  <span className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full" style={{ background: TONOS_MENU[g.tono].punto }} />{g.titulo}</span><ChevronRight size={14} className={`text-slate-400 transition-transform ${abiertoG ? "rotate-90" : ""}`} />
                 </button>
               ) : <div className={i ? "mt-3 border-t border-slate-100 pt-2" : "mt-1"} />}
               {(abiertoG || !menuExpandido) && g.items.map(pintar)}
@@ -9636,7 +9648,7 @@ export default function App() {
             <b>Versión de prueba</b>
             <span>Datos de ejemplo — no ingreses información real.</span>
             <label className="flex items-center gap-1.5 ml-auto">Ver como:
-              <select value={currentUser.rol} onChange={async (e) => { await actualizarPerfil({ rol: e.target.value }); setTab("solicitudes"); setAbierta(null); setCreando(false); setPerfil(false); }} className="border border-amber-300 rounded-md px-1.5 py-1 bg-white text-slate-700">
+              <select value={currentUser.rol} onChange={async (e) => { await actualizarPerfil({ rol: e.target.value }); setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); }} className="border border-amber-300 rounded-md px-1.5 py-1 bg-white text-slate-700">
                 {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
@@ -9654,6 +9666,34 @@ export default function App() {
           <PerfilUsuario currentUser={currentUser} onGuardar={guardarPerfil} onCambiarContrasena={cambiarContrasena} tema={temaActual} onElegirTema={elegirTema} />
         ) : solicitudAbierta ? (
           <SolicitudDetalle solicitudes={solicitudes} guardarItemCatalogo={guardarItemCatalogo} solicitud={solicitudAbierta} areas={areas} departamentos={departamentos} empresas={empresas} usuarios={usuarios} proveedores={proveedores} guardarProveedor={guardarProveedor} itemsCatalogo={itemsCatalogo} conceptosGasto={conceptosGasto} historico={historico} setHistorico={setHistorico} currentUser={currentUser} onUpdate={actualizarSolicitud} onEliminar={eliminarSolicitud} onDuplicar={setDuplicando} onVolver={() => setAbierta(null)} crearNotificacion={crearNotiUsuario} />
+        ) : tab === "inicio" ? (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-xl font-semibold text-slate-800">Hola, {String(currentUser.nombre || "").split(" ")[0]}</h2>
+              <div className="text-sm text-slate-500">Estos son los módulos a los que tienes acceso. Entra a cualquiera desde aquí.</div>
+            </div>
+            {gruposMenu.map((g) => (
+              <div key={g.key} className="space-y-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="w-3 h-3 rounded-full" style={{ background: TONOS_MENU[g.tono].punto }} />{g.titulo}</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {g.items.map((it) => (
+                    <button key={it.id || it.key} onClick={() => it.accion ? it.accion() : (setTab(it.id), setAbierta(null), setCreando(false), setPerfil(false))} className="relative text-left bg-white rounded-xl border border-slate-200 p-4 hover:shadow-sm hover:border-slate-300 overflow-hidden">
+                      <span className={`absolute left-0 top-0 bottom-0 w-1 ${TONOS_MENU[g.tono].barra}`} />
+                      <div className="flex items-start gap-3">
+                        <span className={`rounded-lg p-2 ${TONOS_MENU[g.tono].chip}`}><it.icon size={18} /></span>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-slate-800 text-sm">{it.label}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{it.desc}</div>
+                          {it.resumen && <div className={`text-xs mt-2 font-medium ${it.badge ? "text-rose-600" : "text-slate-600"}`}>{it.resumen}</div>}
+                        </div>
+                        {!!it.badge && <span className="text-[10px] font-bold rounded-full px-1.5 py-0.5 bg-rose-500 text-white">{it.badge}</span>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : tab === "dashboard" ? (
           <Dashboard areas={areas} solicitudes={solicitudesVisibles} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onVerCalendario={puedeVerPlanInversion(currentUser) ? () => setTab("planInversion") : undefined} />
         ) : tab === "misPendientes" && puedeVerMisPendientes(currentUser) ? (
