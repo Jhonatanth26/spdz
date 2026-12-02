@@ -764,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v69";
+const VERSION_APP = "novedades v70";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8533,14 +8533,13 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
             <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Nombre del proyecto *</label><input value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Ej. Servicios públicos 2027" className={clsC} /></div>
             <div><label className="text-xs font-medium text-slate-500">Empresa *</label><select value={f.empresaId} onChange={(e) => set("empresaId", e.target.value)} className={clsC}><option value="">Elegir…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
             <div><label className="text-xs font-medium text-slate-500">Descripción</label><input value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Por defecto eres tú; puedes asignar a otra persona.</div></div>
             {puedeGestionar ? (
               <>
-                <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
                 <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las tareas)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las tareas se finalizan solas al completarlas.</div></div>
               </>
             ) : (
               <>
-                <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{nombreUsuario(f.responsableId)}</div><div className="text-[11px] text-slate-400 mt-1">Es quien registra el proyecto.</div></div>
                 <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las tareas)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las tareas se finalizan solas al completarlas."}</div></div>
               </>
             )}
