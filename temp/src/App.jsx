@@ -3525,4 +3525,6262 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Solicitante <span className="text-slate-400 font-normal">(firma automática)</span></label><div title={currentUser.nombre} className="w-full mt-1 border border-slate-100 bg-slate-50 rounded-lg px-3 py-2 text-sm text-slate-600 truncate">{currentUser.nombre}</div></div>
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Empresa</label><select value={empresaId} onChange={(e) => { setEmpresaId(e.target.value); setConceptoGastoId(""); }} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Área solicitante</label><select value={areaId} onChange={(e) => setAreaId(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">{areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></div>
-        <div className="md:col-span-2 xl:col-span-4"><label className="text-xs font-medium text-slate-500">Dirección a cargo</label><select value={departamentoId} onChange={(e) => setDepartamentoId(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm"><option value="">— Sin especificar —</option>{departamentos.map((d) => <option key={d.id} value={d.id}>{d.nom
+        <div className="md:col-span-2 xl:col-span-4"><label className="text-xs font-medium text-slate-500">Dirección a cargo</label><select value={departamentoId} onChange={(e) => setDepartamentoId(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm"><option value="">— Sin especificar —</option>{departamentos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select></div>
+        <div className="md:col-span-2 xl:col-span-8"><label className="text-xs font-medium text-slate-500">Concepto de gasto <span className="text-slate-400 font-normal">(Grupo – Código – Cuenta – Centro de costo)</span></label><SelectorBuscable opciones={opcionesConcepto} value={conceptoGastoId} onChange={setConceptoGastoId} placeholder="Buscar o escribir el concepto de gasto…" onCrear={guardarConceptoGasto ? crearConceptoRapido : undefined} etiquetaCrear="Agregar concepto nuevo:" />
+        </div>
+        <div className="md:col-span-2 xl:col-span-4"><label className="text-xs font-medium text-slate-500">{tipo === "compra" ? "Fecha estimada de entrega" : "Fecha estimada de terminación"}</label><InputFecha value={fechaEstimada} onChange={setFechaEstimada} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm" /></div>
+        <div className="md:col-span-2 xl:col-span-6"><label className="text-xs font-medium text-slate-500 flex items-center gap-1"><Target size={12} /> Objetivo</label><textarea ref={(el) => { if (el) autoResize({ target: el }); }} value={objetivo} onChange={(e) => { setObjetivo(e.target.value); autoResize(e); }} rows={2} placeholder="¿Qué se busca lograr con esta solicitud?" className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-sm resize-none overflow-hidden" /></div>
+        <div className="md:col-span-2 xl:col-span-6"><label className="text-xs font-medium text-slate-500 flex items-center gap-1"><ClipboardList size={12} /> Justificación</label><textarea ref={(el) => { if (el) autoResize({ target: el }); }} value={justificacion} onChange={(e) => { setJustificacion(e.target.value); autoResize(e); }} rows={2} placeholder="¿Por qué es necesaria?" className="w-full mt-1 border border-slate-300 rounded-lg px-3 py-2 text-sm resize-none overflow-hidden" /></div>
+      </div>
+
+      <div className="mb-2 flex items-center justify-between flex-wrap gap-2">
+        <label className="text-xs font-medium text-slate-500">Ítems solicitados</label>
+        <div className="flex items-center gap-3">
+          <button onClick={() => setMostrarCotGeneral(true)} className="text-xs text-slate-600 font-medium flex items-center gap-1 border border-slate-200 rounded-md px-2 py-1"><FileText size={13} /> Cotización general</button>
+          <button onClick={addItem} className="text-xs text-indigo-600 font-medium flex items-center gap-1"><Plus size={13} /> Agregar ítem</button>
+        </div>
+      </div>
+
+      {mostrarCotGeneral && (
+        <CotizacionGeneralForm servicio={tipo === "servicio"} items={items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneral} onCerrar={() => setMostrarCotGeneral(false)} />
+      )}
+
+      <div className="space-y-2 mb-5">
+        <ControlExpandirTodo n={items.length} onTodos={abItems.todos} />
+        {items.map((it, idx) => (
+          <ItemColapsable key={it.id} abierto={abItems.abierto(it.id)} onToggle={() => abItems.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)} resumen={resumenItemForm(it)} insignia={insigniaItemForm(it)}>
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-400 shrink-0 w-5 text-right">{idx + 1}.</span>
+              <div className="flex-1">
+                <AutocompletarItem
+                  itemsCatalogo={itemsCatalogo}
+                  valorTexto={it.nombre}
+                  catalogoId={it.itemCatalogoId}
+                  onElegir={(cat) => setItems((prev) => prev.map((i) => (i.id === it.id ? { ...i, itemCatalogoId: cat.id, nombre: cat.nombre, unidad: cat.unidadDefault } : i)))}
+                  onEscribir={(texto) => setItems((prev) => prev.map((i) => (i.id === it.id ? { ...i, itemCatalogoId: "", nombre: texto } : i)))}
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 items-start flex-wrap">
+              <input type="number" min="0" step="any" placeholder="Cant." value={it.cantidad} onChange={(e) => updateItem(it.id, "cantidad", e.target.value)} className="w-16 border border-slate-200 rounded-md px-2 py-1.5 text-sm" />
+              <SelectUnidad value={it.unidad} onChange={(v) => updateItem(it.id, "unidad", v)} className="w-24 border border-slate-200 rounded-md px-2 py-1.5 text-sm" />
+              <InputMiles placeholder="Precio est." value={it.precioEstimado} onChange={(v) => updateItem(it.id, "precioEstimado", v)} className="w-28 border border-slate-200 rounded-md px-2 py-1.5 text-sm" />
+              <select value={it.moneda} onChange={(e) => cambiarMonedaItem(it.id, e.target.value)} className="w-20 border border-slate-200 rounded-md px-2 py-1.5 text-sm">{MONEDAS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
+              {it.moneda !== "COP" && (
+                <div className="flex items-center gap-1">
+                  <input type="number" min="0" step="0.01" placeholder={`Tasa ${it.moneda}→COP`} title={`¿Cuántos COP equivalen a 1 ${it.moneda}?`} value={it.tasaCambio} onChange={(e) => updateItem(it.id, "tasaCambio", e.target.value)} className="w-24 border border-slate-200 rounded-md px-2 py-1.5 text-sm" />
+                  <button type="button" onClick={() => actualizarTasaItem(it.id, it.moneda)} disabled={cargandoTasaItem === it.id} title="Actualizar tasa del día" className="text-slate-400 hover:text-indigo-600 disabled:opacity-50 shrink-0">{cargandoTasaItem === it.id ? "..." : "↻"}</button>
+                </div>
+              )}
+              {tipo !== "servicio" && <select value={it.ivaEstimado} onChange={(e) => updateItem(it.id, "ivaEstimado", e.target.value)} className="w-20 border border-slate-200 rounded-md px-2 py-1.5 text-sm">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>}
+              {items.length > 1 && <button onClick={() => removeItem(it.id)} className="text-slate-400 hover:text-rose-500 p-1.5"><Trash2 size={15} /></button>}
+            </div>
+            <div className="pl-7">
+              <label className="text-[11px] text-slate-500 block mb-0.5">Detalles adicionales de la solicitud <span className="text-slate-400">(calidad requerida, marcas recomendadas, experiencias previas…)</span></label>
+              <textarea rows={2} value={it.detalles || ""} onChange={(e) => updateItem(it.id, "detalles", e.target.value)} placeholder="Ej. Acero inoxidable 304; marcas recomendadas: X o Y; ya se compró antes a Z con buen resultado" className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs resize-none" />
+            </div>
+            <div className="pl-7"><FotosItem editable fotos={it.fotos || []} onChange={(f) => updateItem(it.id, "fotos", f)} /></div>
+            {parseFloat(it.precioEstimado) > 0 && (() => {
+              const d = desgloseItem(it, tipo === "servicio");
+              return (
+                <div className="text-[11px] text-slate-500 pl-1 space-y-0.5">
+                  {tipo === "servicio" ? <div>Subtotal (Costo Directo de este ítem): <b>{fmt(d.subtotal)}</b></div> : <div>Subtotal: {fmt(d.subtotal)} · IVA: {fmt(d.iva)} · <b>Total: {fmt(d.total)}</b></div>}
+                </div>
+              );
+            })()}
+            {/* el solicitante puede adjuntar hasta 3 cotizaciones desde ya, opcional */}
+            <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={(_, cots) => setCotizacionesItem(it.id, cots)} compacto opcionalTitulo="Adjuntar cotizaciones (opcional, máx. 3)" sinIva={tipo === "servicio"} />
+            <div className="border-t border-slate-200/70 pt-1.5">
+              {(it.cotizaciones || []).some((c) => c.precioUnitario)
+                ? <div className="text-[11px] text-slate-400">El plan de pagos se define dentro de cada cotización (por ítem y por proveedor).</div>
+                : exigeAnticipoPago(it)
+                ? <PlanPagoCotizacion sinPagoUnico servicio={tipo === "servicio"} pagos={null} total={0} onChange={() => {}} />
+                : totalItemConAiu(it, tipo === "servicio") > 0
+                ? <PlanPagoCotizacion servicio={tipo === "servicio"} sinPagoUnico={false} pagos={it.pagosSugeridos} total={totalItemConAiu(it, tipo === "servicio")} onChange={(pg) => updateItem(it.id, "pagosSugeridos", pg)} etiqueta="+ Sugerir plan de pagos para este ítem (opcional — pasa como valor inicial a Compras y Dirección Financiera)" titulo="Plan de pagos sugerido de este ítem" />
+                : <div className="text-[11px] text-amber-600">Pon un precio estimado para poder sugerir un plan de pagos.</div>}
+            </div>
+          </div>
+          </ItemColapsable>
+        ))}
+      </div>
+
+      {/* barra de acciones (ver la explicación de "refBarra" arriba): ocupa siempre su lugar al final del formulario y, si ese lugar queda
+          fuera de la pantalla, se dibuja pegada al borde inferior con el mismo ancho que el formulario */}
+      <div ref={refBarra} className="-mx-6 -mb-6 h-16">
+        <div
+          style={barra.flotante ? { left: barra.left, width: barra.width } : undefined}
+          className={`h-16 px-6 bg-white border-t border-slate-200 flex gap-2 items-center justify-between ${barra.flotante ? "fixed bottom-0 z-30 shadow-[0_-8px_14px_-10px_rgba(15,23,42,0.35)]" : "rounded-b-xl"}`}
+        >
+          <span className="text-[11px] text-slate-400 hidden sm:block">{items.length} ítem(s) · Total {fmt(totalGeneral.total)}</span>
+          <div className="flex gap-2 ml-auto">
+            <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm text-slate-500 border border-slate-200">Cancelar</button>
+            <button onClick={submit} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium">Enviar solicitud</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {/* Resumen a la derecha — aprovecha el espacio en blanco */}
+    <div className="w-80 shrink-0 sticky top-4 hidden lg:block">
+      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+        <div className="font-medium text-slate-700 text-sm">Resumen</div>
+        <div className="text-xs text-slate-500 space-y-1">
+          <div className="flex justify-between"><span>Ítems</span><span className="font-medium text-slate-700">{items.length}</span></div>
+          <div className="flex justify-between"><span>Empresa</span><span className="font-medium text-slate-700 text-right">{empresas.find((e) => e.id === empresaId)?.nombre || "—"}</span></div>
+          <div className="flex justify-between"><span>Área</span><span className="font-medium text-slate-700 text-right">{areas.find((a) => a.id === areaId)?.nombre || "—"}</span></div>
+        </div>
+        <div className="border-t border-slate-100 pt-3 space-y-1 text-xs">
+          {items.map((it, idx) => {
+            const d = desgloseItem(it, tipo === "servicio");
+            if (!(d.subtotal > 0)) return null;
+            return <div key={it.id} className="flex justify-between text-slate-500"><span className="truncate pr-2">{idx + 1}. {it.nombre || "(sin nombre)"}</span><span className="shrink-0 text-slate-700">{fmt(tipo === "servicio" ? d.subtotal : d.total)}</span></div>;
+          })}
+        </div>
+        {tipo === "servicio" ? (
+          <div className="border-t border-slate-200 pt-3 space-y-1">
+            <div className="flex justify-between text-xs text-slate-500"><span>Costo Directo</span><span>{fmt(totalGeneral.costoDirecto)}</span></div>
+            <div className="text-[10px] text-slate-400">Los costos indirectos (AIU) los define Compras al cotizar.</div>
+            <div className="flex justify-between text-sm font-semibold text-slate-800 pt-1"><span>Total</span><span>{fmt(totalGeneral.total)}</span></div>
+          </div>
+        ) : (
+          <div className="border-t border-slate-200 pt-3 space-y-1">
+            <div className="flex justify-between text-xs text-slate-500"><span>Subtotal</span><span>{fmt(totalGeneral.subtotal)}</span></div>
+            <div className="flex justify-between text-xs text-slate-500"><span>IVA</span><span>{fmt(totalGeneral.iva)}</span></div>
+            <div className="flex justify-between text-sm font-semibold text-slate-800 pt-1"><span>Total</span><span>{fmt(totalGeneral.total)}</span></div>
+          </div>
+        )}
+        {requiereGerencia(totalGeneral.total) && <div className="text-[11px] text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5">Este monto requerirá aprobación de Gerencia.</div>}
+        {!requiereGerencia(totalGeneral.total) && requiereDireccion(totalGeneral.total) && <div className="text-[11px] text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5">Este monto requerirá aprobación de Dirección Financiera.</div>}
+
+        {areaSel && (
+          <div className="border-t border-slate-200 pt-3 space-y-1.5">
+            <div className="text-xs font-medium text-slate-500 flex items-center gap-1"><DollarSign size={12} /> Presupuesto de {areaSel.nombre}</div>
+            {areaSel.presupuesto > 0 ? (
+              <>
+                <div className="flex justify-between text-xs text-slate-500"><span>Presupuesto</span><span>{fmt(areaSel.presupuesto)}</span></div>
+                <div className="flex justify-between text-xs text-slate-500"><span>Ya comprometido</span><span>{fmt(comprometidoArea)}</span></div>
+                <div className="flex justify-between text-xs text-slate-500"><span>Disponible</span><span className={disponibleArea < 0 ? "text-rose-600 font-medium" : "text-emerald-600 font-medium"}>{fmt(disponibleArea)}</span></div>
+                <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden"><div className={`h-1.5 rounded-full ${seSalDelPresupuesto ? "bg-rose-500" : "bg-emerald-500"}`} style={{ width: `${Math.min(100, (comprometidoArea / areaSel.presupuesto) * 100)}%` }} /></div>
+                {totalGeneral.total > 0 && (
+                  seSalDelPresupuesto
+                    ? <div className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-md px-2 py-1.5">⚠ Esta solicitud supera el presupuesto disponible del área por {fmt(totalGeneral.total - disponibleArea)}.</div>
+                    : <div className="text-[11px] text-emerald-600">✓ Esta solicitud cabe dentro del presupuesto disponible.</div>
+                )}
+              </>
+            ) : (
+              <div className="text-[11px] text-slate-400">Esta área no tiene un presupuesto mensual configurado.</div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   PANEL DE CUADRE DEL PLAN DE PAGOS
+   Dice, sin tener que hacer cuentas, si lo programado cuadra con lo que vale el ítem: un titular de color (verde / ámbar / rojo),
+   una frase en lenguaje claro con la cifra exacta, una barra de avance, el desglose pago por pago y qué hacer para arreglarlo.
+--------------------------------------------------------- */
+const TONO_CUADRE = {
+  cuadra: { caja: "border-emerald-200 bg-emerald-50", titulo: "text-emerald-700", barra: "bg-emerald-500" },
+  falta: { caja: "border-amber-300 bg-amber-50", titulo: "text-amber-700", barra: "bg-amber-500" },
+  sobra: { caja: "border-rose-300 bg-rose-50", titulo: "text-rose-700", barra: "bg-rose-500" },
+  sin_plan: { caja: "border-slate-200 bg-slate-50", titulo: "text-slate-600", barra: "bg-slate-300" },
+};
+function PanelCuadre({ pagos, total, editable, confirmado, onAjustar, compacto }) {
+  const c = estadoCuadre(pagos, total);
+  const t = TONO_CUADRE[c.estado];
+  const dif = Math.abs(c.diferencia);
+  const Icono = c.estado === "cuadra" ? CheckCircle2 : c.estado === "sin_plan" ? Info : c.estado === "sobra" ? XCircle : AlertTriangle;
+  const titulo = c.estado === "cuadra" ? "✓ Cuadra con el total"
+    : c.estado === "falta" ? `${confirmado ? "El plan confirmado ya no cuadra" : "No cuadra"}: faltan ${fmt(dif)} por programar`
+    : c.estado === "sobra" ? `${confirmado ? "El plan confirmado ya no cuadra" : "No cuadra"}: te pasaste por ${fmt(dif)}`
+    : "Todavía no hay plan de pagos";
+  const explicacion = c.estado === "cuadra" ? `Lo programado suma exactamente ${fmt(total)}, que es lo que vale el ítem.`
+    : c.estado === "falta" ? `El plan suma ${fmt(c.programado)} y el ítem vale ${fmt(total)}. Agrega ${fmt(dif)} al pago final (o repártelos entre los pagos) para completarlo.`
+    : c.estado === "sobra" ? `El plan suma ${fmt(c.programado)} pero el ítem solo vale ${fmt(total)}. Réstale ${fmt(dif)} a alguno de los pagos.`
+    : "Define cuánto y cuándo se paga este ítem.";
+  // arreglo en un clic: la diferencia se suma (o resta) al pago final
+  const finalNuevo = (parseFloat(pagos?.final?.valor) || 0) + c.diferencia;
+  const puedeAjustar = editable && pagos?.tipoPago !== "contado" && (c.estado === "falta" || c.estado === "sobra") && finalNuevo >= 0;
+  return (
+    <div className={`rounded-lg border p-2.5 space-y-2 ${t.caja}`}>
+      <div className="flex items-start gap-2">
+        <Icono size={16} className={`shrink-0 mt-0.5 ${t.titulo}`} />
+        <div className="min-w-0">
+          <div className={`text-xs font-semibold ${t.titulo}`}>{titulo}</div>
+          <div className="text-[11px] text-slate-600">{explicacion}</div>
+          {confirmado && c.estado !== "cuadra" && c.estado !== "sin_plan" && <div className="text-[11px] text-rose-700 mt-0.5">El total del ítem cambió después de confirmar (por ejemplo, al ajustar el AIU o el precio). Pulsa «Editar de nuevo», corrige y vuelve a confirmar.</div>}
+        </div>
+      </div>
+      {c.hayPlan && (
+        <>
+          <div>
+            <div className="h-2 rounded-full bg-white/80 border border-slate-200 overflow-hidden"><div className={`h-full ${t.barra}`} style={{ width: `${Math.min(100, c.porcentaje)}%` }} /></div>
+            <div className="flex justify-between text-[10px] text-slate-500 mt-0.5"><span>Programado {fmt(c.programado)} ({c.porcentaje}%)</span><span>Valor del ítem {fmt(total)}</span></div>
+          </div>
+          {!compacto && (
+            <table className="w-full text-[11px]">
+              <tbody>
+                {c.tramos.filter((tr) => parseFloat(tr.valor) > 0 || !tr.fecha).map((tr, i) => (
+                  <tr key={i} className="border-t border-slate-200/70">
+                    <td className="py-0.5 text-slate-600">{tr.tipo}</td>
+                    <td className="py-0.5 text-right font-medium text-slate-700">{fmt(parseFloat(tr.valor) || 0)}</td>
+                    <td className={`py-0.5 pl-3 text-right ${tr.fecha ? "text-slate-500" : "text-rose-600 font-medium"}`}>{tr.fecha || "sin fecha"}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-slate-300"><td className="py-0.5 text-slate-600">Suma programada</td><td className="py-0.5 text-right font-semibold text-slate-700">{fmt(c.programado)}</td><td /></tr>
+                <tr><td className="py-0.5 text-slate-600">Valor del ítem</td><td className="py-0.5 text-right font-semibold text-slate-700">{fmt(total)}</td><td /></tr>
+                <tr><td className={`py-0.5 font-semibold ${t.titulo}`}>{c.estado === "cuadra" ? "Diferencia" : c.estado === "falta" ? "Falta" : "Sobra"}</td><td className={`py-0.5 text-right font-bold ${t.titulo}`}>{fmt(dif)}</td><td /></tr>
+              </tbody>
+            </table>
+          )}
+          {c.sinFecha.length > 0 && <div className="text-[11px] text-rose-700 flex items-center gap-1"><AlertTriangle size={12} /> Falta la fecha de: <b>{c.sinFecha.join(", ")}</b>.{editable ? " No se puede confirmar sin fechas." : ""}</div>}
+        </>
+      )}
+      {puedeAjustar && <button type="button" onClick={() => onAjustar({ ...pagos, final: { ...pagos.final, valor: finalNuevo } })} className="text-[11px] bg-white border border-slate-300 hover:border-indigo-400 text-slate-700 px-2 py-1 rounded-md font-medium">{c.estado === "falta" ? "Sumar lo que falta" : "Restar lo que sobra"} al pago final → quedaría en {fmt(finalNuevo)}</button>}
+      {editable && !puedeAjustar && c.estado === "sobra" && pagos?.tipoPago !== "contado" && finalNuevo < 0 && <div className="text-[11px] text-rose-700">El pago final no alcanza para absorber el exceso: reduce el anticipo o el pago intermedio.</div>}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   COTIZACIONES Y COMPARATIVO
+--------------------------------------------------------- */
+// plan de pagos opcional propio de una cotización/proveedor específico — cubre tanto "por cotización"
+// como "por ítem" (ya que cada cotización pertenece a un ítem). Si no se activa, no aplica nada
+// especial: se sigue usando el plan general de la solicitud como siempre.
+// Anticipo en $ o en %: con "%" se escribe el porcentaje (ej. 60) y el sistema calcula el valor sobre el total
+function CampoAnticipo({ anticipo, total, disabled, onChange, pequeno }) {
+  const a = anticipo || {};
+  const modo = a.modo === "pct" ? "pct" : "valor";
+  const base = `border border-slate-200 rounded-md ${pequeno ? "px-1.5 py-1 text-[11px]" : "px-2 py-1 text-xs"} disabled:bg-slate-50`;
+  const cambiarModo = (m) => {
+    if (m === "pct") {
+      const pct = total > 0 && parseFloat(a.valor) > 0 ? String(r2((parseFloat(a.valor) / total) * 100)) : "";
+      onChange({ modo: "pct", pct });
+    } else onChange({ modo: "valor", pct: "" });
+  };
+  const cambiarPct = (v) => {
+    const n = Math.min(100, parseFloat(v) || 0);
+    onChange({ modo: "pct", pct: n >= 100 ? "100" : v, valor: total > 0 && n > 0 ? r2((total * n) / 100) : "" });
+  };
+  return (
+    <div className="mb-1">
+      <div className="flex gap-1">
+        <select aria-label="Anticipo en pesos o porcentaje" value={modo} disabled={disabled} onChange={(e) => cambiarModo(e.target.value)} className={`${base} w-12 shrink-0 px-0.5`}>
+          <option value="valor">$</option>
+          <option value="pct">%</option>
+        </select>
+        {modo === "pct"
+          ? <InputMiles disabled={disabled} placeholder="% del total" value={a.pct ?? ""} onChange={cambiarPct} className={`${base} w-full min-w-0`} />
+          : <InputMiles disabled={disabled} placeholder="Valor" value={a.valor} onChange={(v) => onChange({ valor: v })} className={`${base} w-full min-w-0`} />}
+      </div>
+      {modo === "pct" && parseFloat(a.valor) > 0 && <div className="text-[10px] text-slate-500 mt-0.5">= {fmt(a.valor)} ({a.pct}% de {fmt(total)})</div>}
+    </div>
+  );
+}
+
+function PlanPagoCotizacion({ pagos, total, onChange, etiqueta, titulo, sinPagoUnico: sinUnico, sinFechas, servicio }) {
+  const [abierto, setAbierto] = useState(!!pagos);
+  const p = { ...planPagosVacio(), ...pagos };
+  const restante = total - totalPagado(p);
+  const faltaFecha = planFaltaFechaPlan(p);
+
+  const set = (campo, sub, val) => {
+    if (sub === "fecha" && val) { const error = validarOrdenFechas(p, campo, val); if (error) { alert(error); return; } }
+    onChange(normalizarPlanPago(autoFinalPlanPago({ ...p, [campo]: { ...p[campo], [sub]: val } }, total, campo), total));
+  };
+  const setAnticipo = (parcial) => onChange(normalizarPlanPago(autoFinalPlanPago({ ...p, anticipo: { ...p.anticipo, ...parcial } }, total, "anticipo"), total));
+  const setTipoPago = (tipo) => onChange({ ...p, tipoPago: tipo, pagoUnico: tipo === "contado" ? { ...p.pagoUnico, valor: total } : p.pagoUnico });
+
+  // si cambia el total (Compras digita un descuento, cambia el precio o la cantidad), el plan se ajusta solo:
+  // el pago único siempre vale el total; un plan por etapas que ya cuadraba se reescala en proporción.
+  const totalAnterior = useRef(total);
+  useEffect(() => {
+    const antes = totalAnterior.current;
+    totalAnterior.current = total;
+    if (!pagos || sinUnico || !(total > 0) || !planTieneValores(p)) return;
+    if (p.tipoPago === "contado") {
+      if (Math.abs((parseFloat(p.pagoUnico?.valor) || 0) - total) > 0.5) onChange(reescalarPlanPago(p, total));
+    } else if (antes !== total && Math.abs(totalPagado(p) - antes) <= 0.5) {
+      onChange(reescalarPlanPago(p, total));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total]);
+
+  // pago anticipado obligatorio: no hay plan que armar ni valores que digitar — el sistema toma el valor final negociado
+  if (sinUnico) {
+    return (
+      <div className="border border-amber-200 bg-amber-50/60 rounded-lg p-2 text-[11px] text-amber-800 flex items-start gap-1.5">
+        <Timer size={13} className="shrink-0 mt-0.5" />
+        <div><b>Pago anticipado obligatorio.</b> {servicio ? "El proveedor no inicia hasta recibir el pago" : "El proveedor no despacha hasta recibir el pago"}: se paga el <b>valor final negociado</b> completo, antes de {servicio ? "iniciar" : "despachar"}. El sistema arma ese plan solo; no hay valores que escribir.</div>
+      </div>
+    );
+  }
+  if (!abierto) {
+    return <button type="button" onClick={() => setAbierto(true)} className="text-sm font-medium text-indigo-600 underline">{etiqueta || "+ Definir plan de pagos propio de este proveedor (opcional)"}</button>;
+  }
+
+  return (
+    <div className="border border-indigo-100 bg-indigo-50/30 rounded-lg p-2 space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium text-slate-600">{titulo || "Plan de pagos de este proveedor"}</span>
+        <button type="button" onClick={() => { onChange(null); setAbierto(false); }} className="text-[10px] text-slate-400 hover:text-rose-500">Quitar</button>
+      </div>
+      {(
+          <div className="flex gap-1.5">
+            <button type="button" onClick={() => setTipoPago("plan")} className={`px-2 py-0.5 rounded text-[10px] font-medium border ${p.tipoPago !== "contado" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Por etapas</button>
+            <button type="button" onClick={() => setTipoPago("contado")} className={`px-2 py-0.5 rounded text-[10px] font-medium border ${p.tipoPago === "contado" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Pago único</button>
+          </div>
+        )}
+      {p.tipoPago === "contado" ? (
+        <div className="flex gap-2 items-center">
+          <span className="text-[10px] text-slate-500">Valor (= total): {fmt(total)}</span>
+          {!sinFechas && <InputFecha value={p.pagoUnico.fecha} onChange={(v) => set("pagoUnico", "fecha", v)} className="border border-slate-200 rounded-md px-2 py-1 text-xs" />}
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-1.5">
+          <div><CampoAnticipo pequeno anticipo={p.anticipo} total={total} onChange={setAnticipo} />{!sinFechas && <InputFecha value={p.anticipo.fecha} onChange={(v) => set("anticipo", "fecha", v)} className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-[11px]" />}</div>
+          <div><label className="text-[10px] flex items-center gap-1"><input type="checkbox" checked={p.intermedio.activo} onChange={(e) => set("intermedio", "activo", e.target.checked)} /> Interm.</label><InputMiles placeholder="Valor" disabled={!p.intermedio.activo} value={p.intermedio.valor} onChange={(v) => set("intermedio", "valor", v)} className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-[11px] mb-1 disabled:bg-slate-100" />{!sinFechas && <InputFecha disabled={!p.intermedio.activo} value={p.intermedio.fecha} onChange={(v) => set("intermedio", "fecha", v)} className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-[11px] disabled:bg-slate-100" />}</div>
+          <div><InputMiles placeholder="Final" value={p.final.valor} onChange={(v) => set("final", "valor", v)} className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-[11px] mb-1" />{!sinFechas && <InputFecha value={p.final.fecha} onChange={(v) => set("final", "fecha", v)} className="w-full border border-slate-200 rounded-md px-1.5 py-1 text-[11px]" />}</div>
+        </div>
+      )}
+      {totalPagado(p) > 0 && <PanelCuadre pagos={p} total={total} editable compacto onAjustar={onChange} />}
+    </div>
+  );
+}
+
+function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compacto, opcionalTitulo, sinIva, tinte, registro }) {
+  // en una solicitud duplicada, las cotizaciones copiadas se muestran abiertas para que se vean (y se pueda agregar un proveedor nuevo)
+  const [abierto, setAbierto] = useState(!compacto || (item.cotizaciones || []).some((c) => c.copiadaDe));
+  // el "precio final negociado" ya no se digita (se confundía con el descuento): si una cotización antigua lo traía, se convierte en descuento en $
+  const migrarPrecioFinal = (c) => {
+    const ini = parseFloat(c.precioUnitario) || 0, fin = parseFloat(c.precioFinal) || 0;
+    if (!(fin > 0)) return c.precioFinal ? { ...c, precioFinal: "" } : c;
+    if (parseFloat(c.descuentoValor) > 0 || fin >= ini) return { ...c, precioFinal: "" };
+    return { ...c, precioFinal: "", descuentoTipo: "valor", descuentoValor: String(Math.round((ini - fin) * 100) / 100) };
+  };
+  const [cots, setCots] = useState(() => (item.cotizaciones || []).map((c) => migrarPrecioFinal(c.id ? c : { ...c, id: idCotizacion() })));
+  const [guardadoMsg, setGuardadoMsg] = useState(false);
+  const update = (i, field, val) => setCots((prev) => prev.map((c, idx) => (idx === i ? { ...c, [field]: val } : c)));
+  const updateAiu = (i, campo, val) => setCots((prev) => prev.map((c, idx) => (idx === i ? { ...c, aiu: { ...(c.aiu || {}), [campo]: pctValido(val) } } : c)));
+  const [cargandoTasa, setCargandoTasa] = useState(null);
+  const actualizarTasaAutomatica = async (i, moneda) => {
+    if (!moneda || moneda === "COP") return;
+    setCargandoTasa(i);
+    const tasa = await obtenerTasaCambioCOP(moneda);
+    setCargandoTasa(null);
+    if (tasa) update(i, "tasaCambio", tasa.toFixed(2));
+    else alert("No se pudo obtener la tasa de cambio automática. Ingrésala manualmente.");
+  };
+  const cambiarMoneda = (i, moneda) => { update(i, "moneda", moneda); if (moneda !== "COP") actualizarTasaAutomatica(i, moneda); };
+  const addCot = () => cots.length < 3 && setCots([...cots, { id: idCotizacion(), proveedorId: "", proveedorNombre: "", unidadCotizada: item.unidad, factorConversion: 1, precioUnitario: item.precioEstimado || "", precioFinal: "", moneda: item.moneda || "COP", tasaCambio: item.tasaCambio || 1, descuentoTipo: "porcentaje", descuentoValor: "", diasEntrega: "", condicionesScore: 5, ivaPct: sinIva ? 0 : (item.ivaEstimado ?? 19), aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, pagos: null, archivoNombre: "" }]);
+  const removeCot = (i) => {
+    const c = cots[i];
+    const nombre = c.proveedorId ? "" : (c.proveedorNombre || "");
+    if (c.precioUnitario && !window.confirm(`¿Eliminar esta cotización${nombre ? ` de ${nombre}` : ""}?`)) return;
+    setCots(cots.filter((_, idx) => idx !== i));
+  };
+  // si desde afuera se agregó una cotización a este ítem (p. ej. con «Cotización general») mientras el formulario estaba abierto,
+  // se suma aquí; si no, el formulario quedaría con una copia vieja y podría borrar la nueva al guardar
+  const idsExternos = (item.cotizaciones || []).map((c) => c.id).filter(Boolean).join("|");
+  useEffect(() => {
+    const idsLocales = new Set(cots.map((c) => c.id));
+    const faltan = (item.cotizaciones || []).filter((c) => c.id && !idsLocales.has(c.id));
+    if (faltan.length) setCots((prev) => [...prev, ...faltan.map(migrarPrecioFinal)].slice(0, 3));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsExternos]);
+  // AIU vigente de una cotización: el que está guardado en la solicitud (se edita en el panel de AIU), no la copia local
+  const aiuDe = (c) => {
+    const previas = item.cotizaciones || [];
+    const ext = (c.id && previas.find((x) => x.id === c.id)) || previas.find((x) => !x.id && x.proveedorId === c.proveedorId && x.precioUnitario === c.precioUnitario);
+    return (ext && ext.aiu) || c.aiu || {};
+  };
+
+  // guarda automáticamente lo que ya se alcanzó a escribir (incluido el archivo adjunto), sin depender
+  // de que se le dé clic al botón — así nada se pierde si alguien solo adjunta el archivo y no le da "Guardar"
+  const omitirAuto = useRef(false);
+  // ids de cotizaciones que este formulario ya conoce (las que tiene o tuvo). Una cotización que aparece en la solicitud y NO está aquí
+  // (la agregó «Cotización general» mientras este formulario estaba abierto) no se puede perder al guardar lo que escribió el usuario
+  const conocidas = useRef(new Set((item.cotizaciones || []).map((c) => c.id).filter(Boolean)));
+  const conExternas = (lista) => {
+    const externas = (item.cotizaciones || []).filter((c) => c.id && !conocidas.current.has(c.id) && !lista.some((x) => x.id === c.id));
+    return externas.length ? [...lista, ...externas].slice(0, 3) : lista;
+  };
+  useEffect(() => {
+    cots.forEach((c) => { if (c.id) conocidas.current.add(c.id); });
+    if (omitirAuto.current) { omitirAuto.current = false; return; }
+    const validas = conExternas(cots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario));
+    onGuardar(item.id, validas);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cots]);
+
+  // con "registro", un único botón de la sección guarda todos los ítems de una vez: cada formulario valida lo suyo y devuelve
+  // sus cotizaciones (sin guardarlas por separado, para que un ítem no pise lo del otro)
+  const guardar = async (opciones) => {
+    const retornar = !!opciones?.retornar;
+    if (cots.some((c) => c.precioUnitario && !(c.proveedorId || (c.proveedorNombre || "").trim()))) { alert(`${item.nombre}: toda cotización debe tener el nombre del proveedor. Escríbelo o elimina esa fila.`); return retornar ? null : undefined; }
+    const conPrecioInvalido = cots.find((c) => c.precioUnitario && erroresPrecioCotizacion(item, c).length > 0);
+    if (conPrecioInvalido) { alert(`${item.nombre}: ${erroresPrecioCotizacion(item, conPrecioInvalido)[0].texto} Corrígelo antes de guardar.`); return retornar ? null : undefined; }
+    // una cotización con datos (proveedor y precio) debe llevar su documento; sin datos no hace falta (se puede crear una solicitud sin cotizaciones)
+    const sinArchivo = cots.find((c) => (c.proveedorId || (c.proveedorNombre || "").trim()) && c.precioUnitario && !c.archivoNombre);
+    if (sinArchivo) {
+      const nombreProv = sinArchivo.proveedorId ? (proveedores.find((p) => p.id === sinArchivo.proveedorId)?.nombre || "el proveedor") : sinArchivo.proveedorNombre.trim();
+      alert(`${item.nombre}: falta adjuntar el archivo de la cotización de «${nombreProv}». Para guardar una cotización hay que subir su documento (PDF o foto). Si todavía no la tienes, deja esa fila vacía o elimínala.`);
+      return retornar ? null : undefined;
+    }
+    const validasPrevias = conExternas(cots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario));
+    if (validasPrevias.length === 1 && !(validasPrevias[0].justificacionUnico || "").trim()) { alert(`${item.nombre}: solo hay una cotización para este ítem. Escribe el comentario de por qué solo se cotizó con un proveedor.`); return retornar ? null : undefined; }
+    let listaCots = [...cots];
+    // los proveedores escritos a mano (sin elegirlos del catálogo) también quedan guardados ahí,
+    // y la cotización queda vinculada a su ID real (no solo al nombre) para que el envío de correo no falle
+    if (guardarProveedor) {
+      for (let idx = 0; idx < listaCots.length; idx++) {
+        const c = listaCots[idx];
+        const esValida = (c.proveedorId || c.proveedorNombre) && c.precioUnitario;
+        if (!esValida || c.proveedorId || !c.proveedorNombre?.trim()) continue;
+        const nombreLimpio = c.proveedorNombre.trim();
+        const emailNuevo = (c.proveedorEmailNuevo || "").trim();
+        const nitNuevo = (c.proveedorNitNuevo || "").trim();
+        const existente = proveedores.find((p) => p.nombre.trim().toLowerCase() === nombreLimpio.toLowerCase());
+        if (!existente) {
+          const creado = await guardarProveedor({ nombre: nombreLimpio, nit: nitNuevo, actividadEconomica: "", contacto: "", email: emailNuevo, datosPendientes: (nitNuevo && emailNuevo) ? "no" : "si" });
+          if (creado?.id) listaCots[idx] = { ...c, proveedorId: creado.id, proveedorNombre: "" };
+        } else {
+          if (emailNuevo && !existente.email) await guardarProveedor({ ...existente, email: emailNuevo });
+          listaCots[idx] = { ...c, proveedorId: existente.id, proveedorNombre: "" };
+        }
+      }
+    }
+    if (retornar) omitirAuto.current = true;
+    setCots(listaCots);
+    const validas = conExternas(listaCots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario));
+    if (retornar) return validas;
+    onGuardar(item.id, validas);
+    setGuardadoMsg(true); setTimeout(() => setGuardadoMsg(false), 2500);
+  };
+  const guardarRef = useRef(guardar);
+  guardarRef.current = guardar;
+  useEffect(() => {
+    if (!registro) return undefined;
+    registro.current[item.id] = (o) => guardarRef.current(o);
+    return () => { delete registro.current[item.id]; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registro, item.id]);
+
+  if (compacto && !abierto) return <button onClick={() => setAbierto(true)} className="text-[11px] text-indigo-600 font-medium flex items-center gap-1"><Paperclip size={11} /> {opcionalTitulo || "Adjuntar cotizaciones"}</button>;
+
+  return (
+    <div className={`${tinte?.fondo || "bg-slate-50"} rounded-lg p-3 border ${tinte?.borde || "border-slate-200"}`}>
+      <div className="flex items-center justify-between mb-2">
+        <div className="text-sm font-medium text-slate-700">
+          {item.nombre} <span className="text-slate-400 font-normal">({item.cantidad} {item.unidad})</span>
+          {parseFloat(item.precioEstimado) > 0 && (
+            <span className="text-[11px] text-slate-400 font-normal ml-2">— precio solicitado: {item.moneda && item.moneda !== "COP" ? `${item.moneda} ${Number(item.precioEstimado).toLocaleString("es-CO")}` : fmt(item.precioEstimado)}</span>
+          )}
+        </div>
+        {cots.length < 3 && <button onClick={addCot} className="text-xs text-indigo-600 flex items-center gap-1"><Plus size={12} /> Cotización</button>}
+      </div>
+      <div className="space-y-3">
+        {cots.map((c, i) => { const d = desgloseCotizacion(c, item.cantidad); return (
+          <div key={i} className="space-y-2 border-b border-slate-200 pb-3 last:border-0 last:pb-0">
+            <div className="grid grid-cols-8 gap-1.5 items-end">
+              <div className="col-span-2 flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400 flex items-center gap-1.5">Proveedor
+                  {c.copiadaDe && <span title={`Precio copiado de ${c.copiadaDe}`} className="px-1.5 rounded bg-slate-100 text-slate-500 text-[9px] font-medium">copiado de {String(c.copiadaDe).split(",")[0]}</span>}
+                  {!c.copiadaDe && cots.some((x) => x.copiadaDe) && <span className="px-1.5 rounded bg-emerald-100 text-emerald-700 text-[9px] font-medium">nuevo</span>}
+                </label>
+                <AutocompletarProveedor
+                  proveedores={proveedores}
+                  valorTexto={c.proveedorId ? (proveedores.find((p) => p.id === c.proveedorId)?.nombre || "") : (c.proveedorNombre || "")}
+                  proveedorId={c.proveedorId}
+                  onElegir={(p) => { update(i, "proveedorId", p.id); update(i, "proveedorNombre", ""); }}
+                  onEscribir={(texto) => { update(i, "proveedorNombre", texto); update(i, "proveedorId", ""); }}
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Unidad cotizada</label>
+                <SelectUnidad value={c.unidadCotizada} onChange={(v) => update(i, "unidadCotizada", v)} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs" />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Unidad equivalente: 1 {c.unidadCotizada} equivale a</label>
+                <div className="flex items-center gap-1">
+                  <input type="number" value={c.factorConversion} onChange={(e) => update(i, "factorConversion", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                  <span className="text-[10px] text-slate-400 whitespace-nowrap">{item.unidad}</span>
+                </div>
+                <details className="text-[10px] text-slate-500">
+                  <summary className="cursor-pointer text-indigo-600">¿Qué es la unidad equivalente?</summary>
+                  <div className="mt-0.5 bg-indigo-50 border border-indigo-100 rounded-md px-2 py-1.5 leading-snug">Sirve cuando el proveedor cotiza en una unidad distinta a la que se pidió. Escribe cuántas <b>{item.unidad}</b> trae <b>1 {c.unidadCotizada}</b>, para comparar precios en la misma unidad. Ejemplo: se pidió en libras y el proveedor cotiza en kilos → 1 kilo equivale a 2,2 libras. Si cotiza en la misma unidad, deja 1.</div>
+                </details>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Moneda</label>
+                <select value={c.moneda || "COP"} onChange={(e) => cambiarMoneda(i, e.target.value)} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs">{MONEDAS.map((m) => <option key={m} value={m}>{m}</option>)}</select>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Valor unitario (precio inicial)</label>
+                <InputMiles value={c.precioUnitario} onChange={(v) => update(i, "precioUnitario", v)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+              </div>
+              {!sinIva && (
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">IVA</label>
+                <select value={c.ivaPct} onChange={(e) => update(i, "ivaPct", e.target.value)} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>
+              </div>
+              )}
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Días entrega</label>
+                <div className="flex gap-1"><input type="number" value={c.diasEntrega} onChange={(e) => update(i, "diasEntrega", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs" /><button type="button" onClick={() => removeCot(i)} title="Eliminar esta cotización" className="text-slate-400 hover:text-rose-500 shrink-0"><Trash2 size={13} /></button></div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
+                <input type="checkbox" checked={!!c.anticipoObligatorio} onChange={(e) => update(i, "anticipoObligatorio", e.target.checked)} />
+                ⚠ {sinIva ? "El proveedor exige el pago antes de iniciar (pago anticipado obligatorio)" : "Este proveedor exige el pago antes de despachar (pago anticipado obligatorio)"}
+              </label>
+              {c.anticipoObligatorio && <span className="text-[10px] text-amber-700">Se paga el <b>valor final negociado</b> completo antes de {sinIva ? "iniciar" : "despachar"} — el sistema lo toma como plan de pagos. La fecha de pago es la que sugirió el solicitante en su plan de pagos; si no puso ninguna, Compras o Dirección Financiera deben digitarla (no se inventa una).</span>}
+            </div>
+
+            {erroresPrecioCotizacion(item, c).map((e, k) => (
+              <div key={k} className="text-[11px] text-rose-600 bg-rose-50 border border-rose-200 rounded-md px-2 py-1.5">
+                ⚠ {e.texto}{e.tipo === "estimado" && !compacto ? " Si el precio real es mayor, devuelve la solicitud (Rechazar) con el motivo para que el solicitante actualice el precio estimado." : ""}
+              </div>
+            ))}
+            {!c.proveedorId && c.proveedorNombre?.trim() && (
+              <div className="flex gap-2 max-w-xs">
+                <div className="flex flex-col gap-0.5 w-1/2">
+                  <label className="text-[10px] text-slate-400">NIT / RUT (opcional)</label>
+                  <input type="text" value={c.proveedorNitNuevo || ""} onChange={(e) => update(i, "proveedorNitNuevo", e.target.value)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                </div>
+                <div className="flex flex-col gap-0.5 w-1/2">
+                  <label className="text-[10px] text-slate-400">Correo del proveedor (opcional)</label>
+                  <input type="email" value={c.proveedorEmailNuevo || ""} onChange={(e) => update(i, "proveedorEmailNuevo", e.target.value)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-8 gap-1.5 items-end">
+              {c.moneda && c.moneda !== "COP" && (
+                <div className="col-span-2 flex flex-col gap-0.5">
+                  <label className="text-[10px] text-slate-400" title={`¿Cuántos COP equivalen a 1 ${c.moneda}?`}>Tasa {c.moneda}→COP</label>
+                  <div className="flex items-center gap-1">
+                    <input type="number" value={c.tasaCambio} onChange={(e) => update(i, "tasaCambio", e.target.value)} className="flex-1 border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                    <button type="button" onClick={() => actualizarTasaAutomatica(i, c.moneda)} disabled={cargandoTasa === i} title="Actualizar tasa del día" className="text-slate-400 hover:text-indigo-600 disabled:opacity-50 shrink-0">{cargandoTasa === i ? "..." : "↻"}</button>
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Tipo descuento</label>
+                <select value={c.descuentoTipo || "porcentaje"} onChange={(e) => update(i, "descuentoTipo", e.target.value)} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs">
+                  <option value="porcentaje">Desc. %</option>
+                  <option value="valor">Desc. $</option>
+                </select>
+              </div>
+              <div className="col-span-2 flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">{c.descuentoTipo === "valor" ? "Descuento en $" : "Descuento en %"}</label>
+                {c.descuentoTipo === "valor" ? (
+                  <InputMiles value={c.descuentoValor} onChange={(v) => update(i, "descuentoValor", v)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                ) : (
+                  <input type="number" value={c.descuentoValor} onChange={(e) => update(i, "descuentoValor", e.target.value)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                )}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Cantidad</label>
+                <div className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium whitespace-nowrap">{item.cantidad} {item.unidad}</div>
+              </div>
+              <div className="col-span-2 flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Valor después de descuento</label>
+                <div data-testid={`valor-desc-${i}`} className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium">{(parseFloat(c.precioUnitario) || 0) > 0 ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : "$ "}${Math.round(precioFinalEfectivo(c) * 100) / 100 === Math.round(precioFinalEfectivo(c)) ? Math.round(precioFinalEfectivo(c)).toLocaleString("es-CO") : precioFinalEfectivo(c).toLocaleString("es-CO", { maximumFractionDigits: 2 })}` : "—"}</div>
+              </div>
+              <div className="col-span-2 flex flex-col gap-0.5">
+                <label className="text-[10px] text-slate-400">Total ítem ({item.cantidad} × valor)</label>
+                <div data-testid={`total-item-${i}`} className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium">{(parseFloat(c.precioUnitario) || 0) > 0 ? fmt(sinIva ? d.subtotal : d.total) : "—"}</div>
+              </div>
+            </div>
+
+            {sinIva && !compacto && <div className="text-[11px] text-slate-400">El AIU de este proveedor se digita en el panel «Costos indirectos (AIU) por ítem y por proveedor», más abajo.</div>}
+
+            {sinIva && compacto && (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-slate-400">Admón. % (este proveedor)</label>
+                  <input type="number" min="0" max="100" step="0.1" value={c.aiu?.administracionPct ?? ""} onChange={(e) => update(i, "aiu", { ...(c.aiu || {}), administracionPct: pctValido(e.target.value) })} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-slate-400">Utilidad %</label>
+                  <input type="number" min="0" max="100" step="0.1" value={c.aiu?.utilidadPct ?? ""} onChange={(e) => update(i, "aiu", { ...(c.aiu || {}), utilidadPct: pctValido(e.target.value) })} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <label className="text-[10px] text-slate-400">Imprevistos %</label>
+                  <input type="number" min="0" max="100" step="0.1" value={c.aiu?.imprevistosPct ?? ""} onChange={(e) => update(i, "aiu", { ...(c.aiu || {}), imprevistosPct: pctValido(e.target.value) })} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                </div>
+              </div>
+            )}
+
+            {(c.proveedorId || (c.proveedorNombre || "").trim()) && c.precioUnitario && (() => {
+              const aiuC = compacto ? (c.aiu || {}) : aiuDe(c);
+              const totalCotizacion = sinIva ? aiuYIvaServicio(d.subtotal, { aiu: aiuC }, {}).total : d.total;
+              return <PlanPagoCotizacion servicio={sinIva} etiqueta="+ Definir plan de pagos de este ítem con este proveedor" titulo="Plan de pagos — este ítem con este proveedor" sinPagoUnico={!!c.anticipoObligatorio} pagos={c.pagos} total={totalCotizacion} onChange={(pagos) => update(i, "pagos", pagos)} />;
+            })()}
+
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div className="space-y-0.5">
+                <AdjuntarArchivo small nombre={c.archivoNombre} label="Adjuntar cotización (PDF/foto)" onSeleccionar={(n) => update(i, "archivoNombre", n)} />
+                {(c.proveedorId || (c.proveedorNombre || "").trim()) && c.precioUnitario && !c.archivoNombre && <div className="text-[10px] text-rose-600 font-medium">Falta el archivo de la cotización — es obligatorio para guardarla</div>}
+              </div>
+              {(c.proveedorId || c.proveedorNombre) && c.precioUnitario && (() => {
+                const factor = parseFloat(c.factorConversion) || 1;
+                const precioPorUnidad = precioEquivalente(c);
+                const aiuC = compacto ? (c.aiu || {}) : aiuDe(c);
+                const rAiu = aiuYIvaServicio(d.subtotal, { aiu: aiuC }, {});
+                const admC = rAiu.adm, utilC = rAiu.util, imprevC = rAiu.imprev, ivaUtilC = rAiu.iva;
+                const totalConAiu = rAiu.total;
+                return (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-slate-600 space-y-0.5">
+                    {factor !== 1 && <div>1 {c.unidadCotizada} = {factor} {item.unidad} → {fmt(precioFinalEfectivo(c) * (c.moneda && c.moneda !== "COP" ? (parseFloat(c.tasaCambio) || 1) : 1))} ÷ {factor} = <b>{fmt(precioPorUnidad)}</b> por {item.unidad}</div>}
+                    <div>{item.cantidad} {item.unidad} × {fmt(precioPorUnidad)} = Costo Directo <b>{fmt(d.subtotal)}</b></div>
+                    {!sinIva && <div>+ IVA {c.ivaPct}%: <b>{fmt(d.iva)}</b></div>}
+                    {sinIva && (admC > 0 || utilC > 0 || imprevC > 0 || ivaUtilC > 0) && <div>+ {rAiu.sinAiu ? "IVA 19% (sin AIU)" : "AIU"}: <b>{fmt(admC + utilC + imprevC + ivaUtilC)}</b></div>}
+                    <div className="text-emerald-700 font-semibold text-sm pt-0.5 border-t border-emerald-200 mt-1">= Total: {fmt(sinIva ? totalConAiu : d.total)}</div>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        );})}
+        {!cots.length && <div className="text-[11px] text-slate-400">Sin cotizaciones aún. Usa "+ Cotización" para agregar hasta 3.</div>}
+      </div>
+      {cots.some((c) => c.precioUnitario && !(c.proveedorId || (c.proveedorNombre || "").trim())) && (
+        <div className="text-[11px] text-rose-600 mt-2">⚠ Toda cotización debe tener el nombre del proveedor — las filas sin proveedor no se guardan.</div>
+      )}
+      {(() => {
+        const validas = cots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario);
+        if (validas.length !== 1 || esCotizacionGeneral(validas[0])) return null;
+        return (
+          <div className="mt-2 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+            <label className="text-[11px] font-medium text-amber-700">Solo hay una cotización para este ítem — explica por qué (obligatorio)</label>
+            <textarea value={validas[0].justificacionUnico || ""} onChange={(e) => update(cots.indexOf(validas[0]), "justificacionUnico", e.target.value)} rows={2} className="w-full mt-1 border border-amber-200 rounded-md px-2 py-1.5 text-xs resize-none bg-white" placeholder="Ej. proveedor único en la zona, marca exclusiva, urgencia..." />
+          </div>
+        );
+      })()}
+      <div className="text-[11px] text-slate-400 mt-1">Factor = a cuántas {item.unidad} equivale 1 unidad cotizada por el proveedor. El total se calcula con el valor después de descuento.</div>
+      {!registro ? (
+        <div className="flex items-center gap-2 mt-2">
+          <button onClick={() => guardar()} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium">Guardar cotizaciones</button>
+          {guardadoMsg && <span className="text-[11px] text-emerald-600 flex items-center gap-1"><CheckCircle2 size={12} /> Cotizaciones guardadas correctamente</span>}
+        </div>
+      ) : <div className="text-[11px] text-slate-400 mt-2">Lo que escribes se va guardando solo. El botón «Guardar cotizaciones» de abajo revisa que todo esté completo.</div>}
+    </div>
+  );
+}
+
+function BotonGuardarCotizaciones({ onClick, ocupado }) {
+  return (
+    <div className="flex items-center gap-3 pt-1">
+      <button onClick={onClick} disabled={ocupado} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-50">{ocupado ? "Guardando..." : "Guardar cotizaciones"}</button>
+      <span className="text-[11px] text-slate-400">Guarda y revisa todos los ítems a la vez.</span>
+    </div>
+  );
+}
+
+// ¿hay algún proveedor que cotizó TODOS los ítems? (entonces tiene sentido el cuadro comparativo general)
+function claveProveedorCot(c) { return c.proveedorId || (c.proveedorNombre || "").trim().toLowerCase(); }
+function hayProveedorQueCubreTodos(items) {
+  if (!items.length || items.some((i) => !(i.cotizaciones || []).length)) return false;
+  const conjuntos = items.map((i) => new Set((i.cotizaciones || []).map(claveProveedorCot).filter(Boolean)));
+  return [...conjuntos[0]].some((k) => conjuntos.every((cj) => cj.has(k)));
+}
+// CUADRO COMPARATIVO GENERAL: una fila por proveedor con el total de TODOS los ítems que cotizó; al elegirlo se selecciona en todos a la vez
+function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectura, onSeleccionarGeneral }) {
+  const conCot = items.filter((i) => (i.cotizaciones || []).length > 0);
+  const [pendiente, setPendiente] = useState(null);
+  const [obs, setObs] = useState("");
+  const nombreProv = (c) => proveedores.find((p) => p.id === c.proveedorId)?.nombre || c.proveedorNombre || "—";
+  const scoredPor = Object.fromEntries(conCot.map((it) => [it.id, calcularScores(it.cotizaciones, it.cantidad, sinIva, it.aiu)]));
+  const grupos = {};
+  conCot.forEach((it) => it.cotizaciones.forEach((c, ci) => {
+    const k = claveProveedorCot(c); if (!k) return;
+    const g = grupos[k] || (grupos[k] = { k, nombre: nombreProv(c), filas: [] });
+    if (!g.filas.some((f) => f.it.id === it.id)) g.filas.push({ it, ci, row: scoredPor[it.id][ci] });
+  }));
+  const valorFila = (f) => (sinIva ? (ocultarAiu ? f.row.subtotal : (f.row.totalConAiu ?? f.row.subtotal)) : f.row.total);
+  const lista = Object.values(grupos).map((g) => ({
+    ...g,
+    directo: g.filas.reduce((a, f) => a + (f.row.subtotal || 0), 0),
+    total: g.filas.reduce((a, f) => a + valorFila(f), 0),
+    score: g.filas.reduce((a, f) => a + f.row.score, 0) / g.filas.length,
+    cubreTodos: g.filas.length === items.length,
+    sinCotizar: items.filter((i) => !g.filas.some((f) => f.it.id === i.id)),
+    entrega: Math.max(...g.filas.map((f) => parseFloat(f.row.diasEntrega) || 0)),
+  }));
+  const candidatas = lista.filter((g) => g.cubreTodos);
+  const recomendada = (candidatas.length ? candidatas : lista).reduce((b, g) => (!b || g.score > b.score ? g : b), null);
+  const elegida = (g) => g.filas.length > 0 && g.filas.every((f) => f.it.cotizacionSeleccionada === f.ci);
+  const algunaElegida = lista.some(elegida);
+  const asignar = (g, texto) => onSeleccionarGeneral(g.filas.map((f) => ({ itemId: f.it.id, idx: f.ci })), texto);
+  const clickElegir = (g) => { if (soloLectura) return; if (recomendada && g.k === recomendada.k) { asignar(g, ""); setPendiente(null); return; } setPendiente(g.k); setObs(""); };
+  const gPend = pendiente ? lista.find((g) => g.k === pendiente) : null;
+  return (
+    <div className="border border-slate-200 rounded-lg overflow-hidden">
+      <div className="px-3 py-2 bg-slate-50 text-sm font-medium text-slate-700">Cuadro comparativo general — todos los ítems ({items.length})</div>
+      <table className="w-full text-xs">
+        <thead className="bg-white text-slate-500 border-b border-slate-100"><tr><th className="text-left px-3 py-2">Proveedor</th><th className="text-right px-3 py-2">Ítems que cotizó</th><th className="text-right px-3 py-2">{sinIva ? "Costo Directo" : "Subtotal"}</th><th className="text-right px-3 py-2">{sinIva && !ocultarAiu ? "Total c/AIU" : "Total"}</th><th className="text-right px-3 py-2">Entrega</th><th className="text-right px-3 py-2">Score</th><th className="px-3 py-2"></th></tr></thead>
+        <tbody>
+          {lista.map((g) => {
+            const sel = algunaElegida ? elegida(g) : (recomendada && g.k === recomendada.k);
+            return (
+              <tr key={g.k} className={`border-t border-slate-100 ${sel ? "bg-emerald-50/60" : ""}`}>
+                <td className="px-3 py-2 font-medium text-slate-700">{g.nombre}{recomendada && g.k === recomendada.k && <span className="ml-1.5 text-[10px] text-emerald-700">★ recomendada</span>}</td>
+                <td className="px-3 py-2 text-right">{g.filas.length} de {items.length}{g.sinCotizar.length > 0 && <div className="text-[10px] text-amber-600">sin cotizar: {g.sinCotizar.map((i) => items.findIndex((x) => x.id === i.id) + 1).join(", ")}</div>}</td>
+                <td className="px-3 py-2 text-right">{fmt(g.directo)}</td>
+                <td className="px-3 py-2 text-right font-medium">{fmt(g.total)}</td>
+                <td className="px-3 py-2 text-right">{g.entrega ? `${g.entrega} días` : "días"}</td>
+                <td className="px-3 py-2 text-right">{(g.score * 100).toFixed(0)}%</td>
+                <td className="px-3 py-2 text-right">{soloLectura ? (elegida(g) && <Badge tone="green">Seleccionada</Badge>) : (elegida(g) ? <Badge tone="green">Seleccionada</Badge> : <button type="button" onClick={() => clickElegir(g)} className="text-[11px] border border-slate-200 rounded-md px-2 py-1 hover:bg-slate-50">Elegir para todos</button>)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {gPend && (
+        <div className="px-3 py-2 border-t border-amber-200 bg-amber-50">
+          <div className="text-[11px] font-medium text-amber-700 mb-1">Elegiste a {gPend.nombre}, que no es la recomendada: explica por qué (una sola vez, vale para todos sus ítems)</div>
+          <textarea value={obs} onChange={(e) => setObs(e.target.value)} rows={2} className="w-full border border-amber-200 rounded-md px-2 py-1.5 text-xs resize-none bg-white" />
+          <div className="flex gap-2 mt-1.5">
+            <button type="button" disabled={!obs.trim()} onClick={() => { asignar(gPend, obs.trim()); setPendiente(null); }} className="text-xs bg-indigo-600 text-white px-3 py-1 rounded-md font-medium disabled:opacity-40">Confirmar selección</button>
+            <button type="button" onClick={() => setPendiente(null)} className="text-xs text-slate-500">Cancelar</button>
+          </div>
+        </div>
+      )}
+      {(() => {
+        const elegidoG = lista.find(elegida);
+        if (!elegidoG || !recomendada || elegidoG.k === recomendada.k || gPend) return null;
+        const obsG = elegidoG.filas.map((f) => f.it.observacionSeleccion).find((o) => String(o || "").trim());
+        return (
+          <div className="px-3 py-2 border-t border-amber-200 bg-amber-50 text-[11px] text-amber-700 flex items-center justify-between gap-2 flex-wrap">
+            <span>⚠ Se eligió a <b>{elegidoG.nombre}</b>, que <b>no es la recomendada por el sistema</b>. {obsG ? <>Justificación: <i>"{obsG}"</i></> : "No tiene justificación registrada."}</span>
+            {!soloLectura && !obsG && <button type="button" onClick={() => { setPendiente(elegidoG.k); setObs(""); }} className="text-indigo-600 font-medium underline">Escribir la justificación</button>}
+          </div>
+        );
+      })()}
+      {lista.length > 0 && (() => {
+        // valor unitario FINAL (con descuento) que cada proveedor ofreció por cada ítem; en verde el más bajo (solo entre cotizaciones en COP)
+        const unitario = (g, it) => { const f = g.filas.find((x) => x.it.id === it.id); return f ? it.cotizaciones[f.ci] : null; };
+        const textoUnit = (c) => (c.moneda && c.moneda !== "COP" ? `${c.moneda} ${precioFinalEfectivo(c).toLocaleString("es-CO")}` : fmt(precioFinalEfectivo(c)));
+        return (
+          <div className="border-t border-slate-100">
+            <div className="px-3 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-50">Valor unitario por ítem (precio final por unidad)</div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="text-slate-500 border-b border-slate-100"><tr><th className="text-left px-3 py-2">Ítem</th><th className="text-right px-3 py-2">Cant.</th>{lista.map((g) => <th key={g.k} className="text-right px-3 py-2">{g.nombre}</th>)}</tr></thead>
+                <tbody>{items.map((it, n) => {
+                  const celdas = lista.map((g) => unitario(g, it));
+                  const cop = celdas.filter((c) => c && (!c.moneda || c.moneda === "COP")).map(precioFinalEfectivo);
+                  const minimo = cop.length > 1 ? Math.min(...cop) : null;
+                  return (
+                    <tr key={it.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2 text-slate-700">{n + 1}. {it.nombre}</td>
+                      <td className="px-3 py-2 text-right text-slate-500 whitespace-nowrap">{it.cantidad} {it.unidad}</td>
+                      {celdas.map((c, i) => <td key={i} className={`px-3 py-2 text-right whitespace-nowrap ${c && minimo !== null && (!c.moneda || c.moneda === "COP") && precioFinalEfectivo(c) === minimo ? "text-emerald-700 font-semibold" : "text-slate-700"}`}>{c ? textoUnit(c) : <span className="text-slate-300">—</span>}</td>)}
+                    </tr>
+                  );
+                })}</tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
+      <div className="px-3 py-1.5 text-[10px] text-slate-400 border-t border-slate-100">El puntaje general es el promedio del puntaje de cada ítem. Para elegir proveedores distintos por ítem usa «Cuadro comparativo por ítems».</div>
+    </div>
+  );
+}
+
+function ComparativoTabla({ item, numero, proveedores, onSeleccionar, seleccionada, soloLectura, sinIva, tinte, ocultarAiu, abierto = true, onToggle }) {
+  const scored = calcularScores(item.cotizaciones, item.cantidad, sinIva, item.aiu);
+  const bestIdx = mejorCotizacionIdx(item.cotizaciones, item.cantidad, sinIva, item.aiu);
+  const elegidaIdx = seleccionada ?? bestIdx;
+  const elegida = scored[elegidaIdx];
+  const [pendienteIdx, setPendienteIdx] = useState(null);
+  const [obsTemp, setObsTemp] = useState("");
+  const nombreProv = (c) => proveedores.find((p) => p.id === c.proveedorId)?.nombre || c.proveedorNombre || "—";
+  const tieneAiu = (aiu) => !!aiu && (parseFloat(aiu.administracionPct) || parseFloat(aiu.utilidadPct) || parseFloat(aiu.imprevistosPct));
+  // de dónde sale el AIU que se está aplicando: de esta cotización puntual, o del ítem en general (respaldo)
+  const origenAiu = (c) => (tieneAiu(c.aiu) ? "cotizacion" : tieneAiu(item.aiu) ? "item" : null);
+  const aiuAplicado = (c) => (tieneAiu(c.aiu) ? c.aiu : item.aiu || {});
+  const detalleAiu = (c) => { const a = aiuAplicado(c); return `Admón. ${a.administracionPct || 0}% · Utilidad ${a.utilidadPct || 0}% · Imprevistos ${a.imprevistosPct || 0}%`; };
+  // total incluyendo el AIU propio de esa cotización (cada proveedor puede tener % distintos); si la
+  // cotización no tiene AIU puesto, usa el del ítem como respaldo — igual que en el cálculo real
+  const totalConAiu = (c) => {
+    return aiuYIvaServicio(c.subtotal, c, item.aiu).total;
+  };
+
+  const clickElegir = (i) => {
+    if (soloLectura) return;
+    if (i === bestIdx) { onSeleccionar(item.id, i, ""); setPendienteIdx(null); return; }
+    setPendienteIdx(i); setObsTemp(item.observacionSeleccion || "");
+  };
+  const confirmarNoSugerido = () => { if (!obsTemp.trim()) return; onSeleccionar(item.id, pendienteIdx, obsTemp.trim()); setPendienteIdx(null); };
+
+  return (
+    <div className={`border ${tinte?.borde || "border-slate-200"} rounded-lg overflow-hidden`}>
+      <div className={`px-3 py-2 ${tinte?.fondo || "bg-slate-50"} text-sm font-medium text-slate-700 flex items-center justify-between gap-2`}>
+        <button type="button" onClick={onToggle} aria-expanded={abierto} className="flex items-center gap-2 text-left min-w-0">
+          {onToggle && <ChevronRight size={16} className={`shrink-0 text-slate-400 transition-transform ${abierto ? "rotate-90" : ""}`} />}
+          <span className="truncate">{numero ? `${numero}. ` : ""}{item.nombre} — {item.cantidad} {item.unidad}</span>
+        </button>
+        <span className="flex items-center gap-2 shrink-0 text-xs font-normal text-slate-500">
+          {!abierto && elegida && <span>{nombreProv(elegida)} · {fmt(sinIva ? (ocultarAiu ? elegida.subtotal : totalConAiu(elegida)) : elegida.total)}</span>}
+          {soloLectura && <span className="text-[11px] text-slate-400 flex items-center gap-1"><Lock size={11} /> Bloqueado (orden ya generada)</span>}
+        </span>
+      </div>
+      <div className={abierto ? "" : "hidden"}>
+      <table className="w-full text-xs">
+        <thead className="bg-white text-slate-500 border-b border-slate-100"><tr><th className="text-left px-3 py-2">Proveedor</th><th className="text-right px-3 py-2">Precio inicial</th><th className="text-right px-3 py-2">Descuento</th><th className="text-right px-3 py-2">Precio final</th><th className="text-right px-3 py-2">Cant.</th><th className="text-right px-3 py-2">{sinIva ? "Costo Directo" : "Total (COP)"}</th>{sinIva && !ocultarAiu && <th className="text-right px-3 py-2">Total c/AIU</th>}<th className="text-right px-3 py-2">Entrega</th><th className="text-right px-3 py-2">Score</th><th className="px-3 py-2"></th></tr></thead>
+        <tbody>{scored.map((c, i) => (
+          <tr key={i} className={`border-t border-slate-100 ${i === bestIdx ? "bg-emerald-50/60" : ""}`}>
+            <td className="px-3 py-2 font-medium text-slate-700 flex items-center gap-1">{i === bestIdx && <Award size={13} className="text-emerald-600" />} {nombreProv(c)} {c.anticipoObligatorio && <span title="Este proveedor exige el pago antes de despachar: se paga el valor final negociado completo" className="text-amber-600"><Timer size={13} /></span>} {c.archivoNombre && <EnlacePrivado path={c.archivoNombre} className="text-slate-400 hover:text-indigo-600" title="Ver cotización adjunta"><Paperclip size={11} /></EnlacePrivado>}</td>
+            <td className="px-3 py-2 text-right">{c.precioUnitario ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : ""}${Number(c.precioUnitario).toLocaleString("es-CO")}` : "—"}</td>
+            <td className="px-3 py-2 text-right">{c.descuentoValor ? (c.descuentoTipo === "valor" ? `-${Number(c.descuentoValor).toLocaleString("es-CO")}` : `-${c.descuentoValor}%`) : "—"}</td>
+            <td className="px-3 py-2 text-right">{c.moneda && c.moneda !== "COP" ? `${c.moneda} ${precioFinalEfectivo(c).toLocaleString("es-CO")}` : fmt(precioFinalEfectivo(c))}</td>
+            <td className="px-3 py-2 text-right text-slate-400">× {item.cantidad}</td>
+            <td className="px-3 py-2 text-right font-medium">{fmt(sinIva ? c.subtotal : c.total)}</td>
+            {sinIva && !ocultarAiu && (
+              <td className="px-3 py-2 text-right">
+                <div className="font-semibold text-slate-700">{fmt(totalConAiu(c))}</div>
+                {origenAiu(c) && (
+                  <div title={detalleAiu(c)} className={`inline-block mt-0.5 text-[9px] px-1.5 py-0.5 rounded-full font-medium cursor-help ${origenAiu(c) === "cotizacion" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"}`}>
+                    AIU de {origenAiu(c) === "cotizacion" ? "esta cotización" : "el ítem"}
+                  </div>
+                )}
+              </td>
+            )}
+            <td className="px-3 py-2 text-right">{c.diasEntrega} días</td>
+            <td className="px-3 py-2 text-right font-medium">{(c.score * 100).toFixed(0)}%</td>
+            <td className="px-3 py-2 text-right"><button disabled={soloLectura} onClick={() => clickElegir(i)} className={`text-[11px] px-2 py-1 rounded-md border font-medium disabled:opacity-40 ${elegidaIdx === i ? "bg-indigo-600 text-white border-indigo-600" : "border-slate-200 text-slate-600"}`}>{elegidaIdx === i ? "Seleccionada" : "Elegir"}</button></td>
+          </tr>
+        ))}</tbody>
+      </table>
+      {pendienteIdx !== null && (
+        <div className="px-3 py-2 bg-amber-50 border-t border-amber-200">
+          <div className="text-[11px] text-amber-700 mb-1 flex items-center gap-1"><ShieldCheck size={12} /> Estás eligiendo un proveedor distinto al sugerido por el sistema. Justifica esta decisión (obligatorio):</div>
+          <textarea value={obsTemp} onChange={(e) => setObsTemp(e.target.value)} rows={2} className="w-full border border-amber-300 rounded-md px-2 py-1.5 text-xs resize-none" placeholder="Ej. mejor plazo de pago, relación histórica con el proveedor, disponibilidad inmediata..." />
+          <div className="flex gap-2 justify-end mt-1">
+            <button onClick={() => setPendienteIdx(null)} className="text-[11px] text-slate-500">Cancelar</button>
+            <button onClick={confirmarNoSugerido} disabled={!obsTemp.trim()} className="text-[11px] bg-amber-600 text-white px-2 py-1 rounded-md disabled:opacity-40">Confirmar selección</button>
+          </div>
+        </div>
+      )}
+      {elegida && (
+        <div className="px-3 py-2 bg-slate-50 border-t border-slate-100 text-xs text-slate-600 flex justify-end gap-4">
+          {sinIva && ocultarAiu ? <span>Costo Directo: <b>{fmt(elegida.subtotal)}</b></span> : sinIva ? <><span>Costo Directo: <b>{fmt(elegida.subtotal)}</b></span><span>Total con AIU: <b>{fmt(totalConAiu(elegida))}</b> {origenAiu(elegida) && <span className="text-[10px] text-slate-400">({detalleAiu(elegida)} — de {origenAiu(elegida) === "cotizacion" ? "esta cotización" : "el ítem"})</span>}</span></> : (<><span>Subtotal: <b>{fmt(elegida.subtotal)}</b></span><span>IVA: <b>{fmt(elegida.iva)}</b></span><span>Total: <b>{fmt(elegida.total)}</b></span></>)}
+        </div>
+      )}
+      {elegida?.pagos && !elegida.anticipoObligatorio && (
+        <div className="px-3 py-2 border-t border-slate-100 text-[11px] text-slate-600 bg-indigo-50/30">
+          <span className="font-medium">Plan de pagos propio de {nombreProv(elegida)}: </span>
+          {elegida.pagos.tipoPago === "contado"
+            ? `Pago único ${fmt(elegida.pagos.pagoUnico?.valor)} — ${elegida.pagos.pagoUnico?.fecha || "sin fecha"}`
+            : `Anticipo ${fmt(elegida.pagos.anticipo?.valor)} (${elegida.pagos.anticipo?.fecha || "sin fecha"})${elegida.pagos.intermedio?.activo ? `, Intermedio ${fmt(elegida.pagos.intermedio.valor)} (${elegida.pagos.intermedio.fecha || "sin fecha"})` : ""}, Final ${fmt(elegida.pagos.final?.valor)} (${elegida.pagos.final?.fecha || "sin fecha"})`}
+        </div>
+      )}
+      {item.cotizaciones.length === 1 && item.cotizaciones[0].justificacionUnico && <div className="px-3 py-2 border-t border-slate-100 text-[11px] text-slate-600 bg-slate-50">Cotización única — motivo: "{item.cotizaciones[0].justificacionUnico}"</div>}
+      {item.observacionSeleccion && <div className="px-3 py-2 border-t border-slate-100 text-[11px] text-amber-700 italic bg-amber-50/50">Justificación de selección no sugerida: "{item.observacionSeleccion}"</div>}
+      {seleccionada !== null && seleccionada !== undefined && seleccionada !== bestIdx && !item.observacionSeleccion && pendienteIdx === null && (
+        <div className="px-3 py-2 border-t border-amber-200 bg-amber-50 text-[11px] text-amber-700 flex items-center justify-between gap-2 flex-wrap">
+          <span>⚠ Se eligió un proveedor que <b>no es el recomendado por el sistema</b> y no tiene justificación.</span>
+          {!soloLectura && <button type="button" onClick={() => { setPendienteIdx(seleccionada); setObsTemp(""); }} className="text-indigo-600 font-medium underline">Escribir la justificación</button>}
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}
+
+// Una fila de la tabla de AIU: los tres porcentajes de UN proveedor para UN ítem. Lo que se escribe queda en una copia
+// local (para que el campo no "se coma" lo digitado mientras la solicitud se guarda) y se guarda solo, medio segundo
+// después de dejar de escribir, al salir del campo o al cerrar la pantalla. El total de la fila se recalcula al escribir.
+const CAMPOS_AIU = ["administracionPct", "utilidadPct", "imprevistosPct"];
+function AiuFilaProveedor({ nombre, subtotal, aiuGuardado, aiuItem, usaDelItem, aplicada, eligio, editable, onCommit, onReplicar }) {
+  const g = aiuGuardado || {};
+  const desdeGuardado = () => ({ administracionPct: g.administracionPct ?? "", utilidadPct: g.utilidadPct ?? "", imprevistosPct: g.imprevistosPct ?? "" });
+  const [loc, setLoc] = useState(desdeGuardado);
+  const locRef = useRef(loc); locRef.current = loc;
+  const sucio = useRef(false);
+  const timer = useRef(null);
+  const onCommitRef = useRef(onCommit); onCommitRef.current = onCommit;
+  const claveGuardado = CAMPOS_AIU.map((k) => g[k] ?? "").join("|");
+  // se sincroniza con lo guardado, salvo mientras se está escribiendo
+  useEffect(() => {
+    const coincide = CAMPOS_AIU.every((k) => String(locRef.current[k] ?? "") === String(g[k] ?? ""));
+    if (coincide) sucio.current = false;
+    else if (!sucio.current) setLoc(desdeGuardado());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveGuardado]);
+  const guardar = () => { clearTimeout(timer.current); if (sucio.current) onCommitRef.current(locRef.current); };
+  const cambiar = (campo, v) => {
+    const nuevo = { ...locRef.current, [campo]: pctValido(v) };
+    locRef.current = nuevo; setLoc(nuevo); sucio.current = true;
+    clearTimeout(timer.current); timer.current = setTimeout(guardar, 600);
+  };
+  // si se sale de la pantalla con algo por guardar, se guarda
+  useEffect(() => () => { clearTimeout(timer.current); if (sucio.current) onCommitRef.current(locRef.current); }, []);
+
+  const mostrado = editable ? loc : (tieneAiuValores(g) ? g : (aiuItem || {}));
+  const total = totalConAiuCotizacion({ subtotal }, { aiu: loc }, aiuItem);
+  const ivaUtil = aiuYIvaServicio(subtotal, { aiu: loc }, aiuItem).iva;
+  const celda = (campo) => (
+    <td className="py-1.5 px-2 text-right">
+      {editable
+        ? <input type="number" min="0" max="100" step="0.1" inputMode="decimal" aria-label={`${campo} de ${nombre}`} value={loc[campo]} placeholder={usaDelItem && aiuItem?.[campo] ? String(aiuItem[campo]) : "obligatorio"} onChange={(e) => cambiar(campo, e.target.value)} onBlur={guardar} className="w-16 border border-slate-200 rounded-md px-1.5 py-1 text-xs text-right" />
+        : (mostrado[campo] || 0)}
+    </td>
+  );
+  return (
+    <tr className={`border-t border-slate-100 ${aplicada ? "bg-emerald-50/60" : ""}`}>
+      <td className="py-1.5 px-2 font-medium text-slate-700">{nombre}{usaDelItem && <span className="ml-1 text-[10px] text-slate-400 font-normal">(AIU general del ítem)</span>}</td>
+      <td className="py-1.5 px-2 text-right">{fmt(subtotal)}</td>
+      {celda("administracionPct")}{celda("utilidadPct")}{celda("imprevistosPct")}
+      <td className="py-1.5 px-2 text-right">{fmt(ivaUtil)}</td>
+      <td className="py-1.5 px-2 text-right font-medium">{fmt(total)}</td>
+      <td className="py-1.5 px-2 text-right">
+        {aplicada && <Badge tone="green">{eligio ? "Seleccionada" : "Recomendada"}</Badge>}
+        {editable && onReplicar && aiuCompleto(loc) && <button type="button" onClick={() => { guardar(); onReplicar(loc); }} className="ml-1 text-[11px] text-indigo-600 hover:underline whitespace-nowrap">Usar en todos los ítems</button>}
+      </td>
+    </tr>
+  );
+}
+
+// Panel de los costos indirectos (AIU). El AIU es POR ÍTEM Y POR PROVEEDOR: cada cotización lleva sus propios
+// porcentajes (Administración, Utilidad e Imprevistos) y aquí es donde Compras los digita, ítem por ítem. Para el valor
+// de la solicitud se usa el de la cotización seleccionada de cada ítem — o, mientras Compras no haya elegido, el de la
+// recomendada. Los demás roles lo ven en solo lectura. Solo aplica a órdenes de servicio/trabajo.
+function AiuEditor({ solicitud, onGuardarItems, editable, proveedores = [], abierto, onToggle }) {
+  const ab = useAbiertosItems(solicitud.items);
+  const d = desgloseSolicitud(solicitud);
+  const itemsRef = useRef(solicitud.items); itemsRef.current = solicitud.items;
+  const guardarRef = useRef(onGuardarItems); guardarRef.current = onGuardarItems;
+  const nombreProv = (c) => proveedores.find((pv) => pv.id === c.proveedorId)?.nombre || c.proveedorNombre || "Proveedor";
+  // guarda el AIU de UNA cotización de UN ítem, partiendo de lo último que hay guardado
+  // un proveedor que cotiza varios ítems (con una cotización general o ítem por ítem) → su AIU se define una sola vez para todos sus ítems
+  const claveGeneral = (c) => (c.proveedorId || (c.proveedorNombre || "").trim().toLowerCase() || null);
+  const gruposGenerales = (() => {
+    const m = {};
+    solicitud.items.forEach((it) => (it.cotizaciones || []).forEach((c, ci) => { const k = claveGeneral(c); if (!k) return; (m[k] = m[k] || []).push({ it, c, ci }); }));
+    return Object.entries(m).filter(([, l]) => new Set(l.map((x) => x.it.id)).size > 1).map(([k, l]) => ({ k, miembros: l }));
+  })();
+  // copia el AIU de un proveedor a sus cotizaciones en todos los demás ítems (cuando cada ítem se cotizó por separado)
+  const replicarAiuProveedor = (cRef, aiu) => guardarRef.current?.(itemsRef.current.map((it) => ({ ...it, cotizaciones: (it.cotizaciones || []).map((c) => (mismoProveedor(c, cRef) && !esGeneral(c) ? { ...c, aiu } : c)) })));
+  const esGeneral = (c) => gruposGenerales.some((g) => g.k === claveGeneral(c));
+  const guardarAiuGeneral = (k, aiu) => guardarRef.current?.(itemsRef.current.map((it) => ({ ...it, cotizaciones: (it.cotizaciones || []).map((c) => (claveGeneral(c) === k ? { ...c, aiu } : c)) })));
+  const guardarAiu = (itemId, cotIdx, aiu) => guardarRef.current?.(itemsRef.current.map((it) => (it.id === itemId ? { ...it, cotizaciones: it.cotizaciones.map((c, i) => (i === cotIdx ? { ...c, aiu } : c)) } : it)));
+
+  return (
+    <SeccionColapsable icono={DollarSign} titulo="Costos indirectos (AIU) por ítem y por proveedor" insignia={!editable && <span className="text-[11px] text-slate-400 font-normal">(solo lectura)</span>} descripcion={<>
+        El AIU se define por ítem <b>y por proveedor</b>: cada cotización tiene sus propios porcentajes. Para el valor de la solicitud se usa el de la cotización seleccionada de cada ítem — o el de la recomendada mientras Compras no haya elegido. El IVA (19%) se calcula solo sobre la Utilidad.
+        {editable ? " Escribe los porcentajes de cada proveedor directamente en la tabla: se guardan solos." : ""}
+      </>} resumen={<span>Total {fmt(d.total)}</span>} abierto={abierto} onToggle={onToggle}>
+      <div className="space-y-3">
+        {gruposGenerales.map((g) => {
+          const subtotalGrupo = g.miembros.reduce((a, { it, ci }) => a + (calcularScores(it.cotizaciones, it.cantidad, true, it.aiu)[ci]?.subtotal || 0), 0);
+          const primera = g.miembros[0].c;
+          const itemsDelGrupo = [...new Set(g.miembros.map((x) => solicitud.items.findIndex((i) => i.id === x.it.id) + 1))].sort((a, b) => a - b);
+          return (
+            <div key={g.k} className="border border-indigo-200 bg-indigo-50/40 rounded-lg p-3">
+              <div className="text-xs font-medium text-indigo-700 mb-1">AIU general — {nombreProv(primera)}, cotiza los ítems {itemsDelGrupo.join(", ")}</div>
+              <div className="text-[11px] text-slate-500 mb-2">Es un solo AIU para todos esos ítems: lo que escribas aquí se aplica a cada uno.</div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-slate-400 border-b border-slate-200"><tr><th className="text-left py-1 px-2">Proveedor</th><th className="text-right py-1 px-2">Costo directo</th><th className="text-right py-1 px-2">Admón. %</th><th className="text-right py-1 px-2">Utilidad %</th><th className="text-right py-1 px-2">Imprevistos %</th><th className="text-right py-1 px-2">IVA 19%</th><th className="text-right py-1 px-2">Total con AIU + IVA</th><th className="py-1 px-2"></th></tr></thead>
+                  <tbody>
+                    <AiuFilaProveedor key={g.k} nombre={nombreProv(primera)} subtotal={subtotalGrupo} aiuGuardado={primera.aiu} aiuItem={null} usaDelItem={false} aplicada={false} eligio={false} editable={editable} onCommit={(aiu) => guardarAiuGeneral(g.k, aiu)} />
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })}
+        <ControlExpandirTodo n={solicitud.items.length} onTodos={ab.todos} />
+        {solicitud.items.map((it, idx) => {
+          const cots = it.cotizaciones || [];
+          const idxActiva = idxCotizacionActiva(it, true);
+          const scored = cots.length ? calcularScores(cots, it.cantidad, true, it.aiu) : [];
+          const aiuActivo = idxActiva >= 0 ? (tieneAiuValores(cots[idxActiva]?.aiu) ? cots[idxActiva].aiu : (it.aiu || {})) : {};
+          const eligio = it.cotizacionSeleccionada !== null && it.cotizacionSeleccionada !== undefined;
+          return (
+            <ItemColapsable key={it.id} abierto={ab.abierto(it.id)} onToggle={() => ab.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)}
+              resumen={cots.length ? <span>AIU aplicado {aiuActivo.administracionPct || 0} / {aiuActivo.utilidadPct || 0} / {aiuActivo.imprevistosPct || 0} %</span> : <span>Sin cotizaciones</span>}>
+              {cots.length === 0 ? (
+                <div className="text-[11px] text-slate-400 px-1 py-2">Este ítem todavía no tiene cotizaciones: el AIU se digita por cada proveedor cuando Compras las cargue.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead className="text-slate-400 border-b border-slate-200">
+                      <tr>
+                        <th className="text-left py-1 px-2">Proveedor</th>
+                        <th className="text-right py-1 px-2">Costo directo</th>
+                        <th className="text-right py-1 px-2">Admón. %</th>
+                        <th className="text-right py-1 px-2">Utilidad %</th>
+                        <th className="text-right py-1 px-2">Imprevistos %</th>
+                        <th className="text-right py-1 px-2">IVA 19%</th>
+                        <th className="text-right py-1 px-2">Total con AIU + IVA</th>
+                        <th className="py-1 px-2"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cots.map((c, i) => (
+                        <AiuFilaProveedor
+                          key={c.id || i}
+                          nombre={nombreProv(c) + (esGeneral(c) ? " · AIU general" : "")}
+                          subtotal={scored[i].subtotal}
+                          aiuGuardado={c.aiu}
+                          aiuItem={it.aiu}
+                          usaDelItem={!tieneAiuValores(c.aiu) && tieneAiuValores(it.aiu)}
+                          aplicada={i === idxActiva}
+                          eligio={eligio}
+                          editable={editable && !esGeneral(c)}
+                          onCommit={(aiu) => guardarAiu(it.id, i, aiu)}
+                          onReplicar={solicitud.items.filter((x) => x.id !== it.id && (x.cotizaciones || []).some((o) => mismoProveedor(o, c))).length ? (aiu) => replicarAiuProveedor(c, aiu) : null}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </ItemColapsable>
+          );
+        })}
+      </div>
+      <div className="space-y-0.5 text-xs text-slate-500 max-w-xs">
+        <div className="text-[11px] text-slate-400 mb-1">Total de la solicitud (con el AIU aplicado en cada ítem)</div>
+        <div className="flex justify-between"><span>Costo Directo</span><span>{fmt(d.costoDirecto)}</span></div>
+        <div className="flex justify-between"><span>Administración</span><span>{fmt(d.administracion)}</span></div>
+        <div className="flex justify-between"><span>Utilidad</span><span>{fmt(d.utilidad)}</span></div>
+        <div className="flex justify-between"><span>Imprevistos</span><span>{fmt(d.imprevistos)}</span></div>
+        <div className="flex justify-between"><span>IVA (19%)</span><span>{fmt(d.ivaUtilidad)}</span></div>
+        <div className="flex justify-between font-medium text-slate-700 border-t border-slate-100 pt-1 mt-1"><span>Total</span><span>{fmt(d.total)}</span></div>
+      </div>
+    </SeccionColapsable>
+  );
+}
+
+function ResumenTotales({ solicitud, abierto, onToggle }) {
+  const d = desgloseSolicitud(solicitud);
+  // los costos indirectos (AIU) aparecen solo cuando ya hay cotizaciones cargadas
+  if (solicitud.tipo === "servicio" && !aiuVisible(solicitud)) {
+    return (
+      <SeccionColapsable titulo="Totales de la solicitud" resumen={<span>Total {fmt(d.total)}</span>} abierto={abierto} onToggle={onToggle}>
+        <div className="flex flex-col items-end gap-1 text-sm max-w-xs ml-auto">
+          <div className="flex justify-between w-full"><span className="text-slate-500">Costo Directo</span><span className="text-slate-700">{fmt(d.costoDirecto)}</span></div>
+          <div className="text-[11px] text-slate-400 w-full text-right">Los costos indirectos (AIU) se calculan cuando Compras ingrese las cotizaciones.</div>
+        </div>
+      </SeccionColapsable>
+    );
+  }
+  if (solicitud.tipo === "servicio") {
+    return (
+      <SeccionColapsable titulo="Totales de la solicitud (Costo Directo + AIU)" resumen={<span>Total {fmt(d.total)}</span>} abierto={abierto} onToggle={onToggle}>
+        <div className="flex flex-col items-end gap-1 text-sm max-w-xs ml-auto">
+          <div className="flex justify-between w-full"><span className="text-slate-500">Costo Directo</span><span className="text-slate-700">{fmt(d.costoDirecto)}</span></div>
+          <div className="flex justify-between w-full"><span className="text-slate-500">Administración ({solicitud.aiu?.administracionPct || 0}%)</span><span className="text-slate-700">{fmt(d.administracion)}</span></div>
+          <div className="flex justify-between w-full"><span className="text-slate-500">Utilidad ({solicitud.aiu?.utilidadPct || 0}%)</span><span className="text-slate-700">{fmt(d.utilidad)}</span></div>
+          <div className="flex justify-between w-full"><span className="text-slate-500">Imprevistos ({solicitud.aiu?.imprevistosPct || 0}%)</span><span className="text-slate-700">{fmt(d.imprevistos)}</span></div>
+          <div className="flex justify-between w-full"><span className="text-slate-500">IVA (19%)</span><span className="text-slate-700">{fmt(d.ivaUtilidad)}</span></div>
+          <div className="flex justify-between w-full border-t border-slate-200 pt-1 mt-1"><span className="font-medium text-slate-800">Total solicitud</span><span className="font-semibold text-slate-900">{fmt(d.total)}</span></div>
+        </div>
+      </SeccionColapsable>
+    );
+  }
+  return (
+    <SeccionColapsable titulo="Totales de la solicitud" resumen={<span>Total {fmt(d.total)}</span>} abierto={abierto} onToggle={onToggle}>
+      <div className="flex flex-col items-end gap-1 text-sm max-w-xs ml-auto">
+        <div className="flex justify-between w-full"><span className="text-slate-500">Subtotal</span><span className="text-slate-700">{fmt(d.subtotal)}</span></div>
+        <div className="flex justify-between w-full"><span className="text-slate-500">Total IVA</span><span className="text-slate-700">{fmt(d.iva)}</span></div>
+        <div className="flex justify-between w-full border-t border-slate-200 pt-1 mt-1"><span className="font-medium text-slate-800">Total solicitud</span><span className="font-semibold text-slate-900">{fmt(d.total)}</span></div>
+      </div>
+    </SeccionColapsable>
+  );
+}
+
+/* ---------------------------------------------------------
+   REVISIÓN DE COMPRAS (solo compra) — histórico + aprobar/rechazar/modificar
+--------------------------------------------------------- */
+function RevisionCompras({ solicitud, historico, setHistorico, currentUser, onGuardarItems, onDecision, abierto, onToggle }) {
+  const [observacion, setObservacion] = useState("");
+  const esCompras = currentUser.rol === "Compras" || currentUser.rol === "Administrador";
+  if (solicitud.tipo !== "compra" || solicitud.revisionCompras.estado === "no_aplica") return null;
+
+  if (solicitud.revisionCompras.estado !== "pendiente") {
+    return (
+      <SeccionColapsable icono={CheckSquare} titulo="Revisión de Compras" abierto={abierto} onToggle={onToggle}>
+        <Badge tone={solicitud.revisionCompras.estado === "aprobada" ? "green" : "red"}>{solicitud.revisionCompras.estado === "aprobada" ? "Aprobada" : "Rechazada"} por {solicitud.revisionCompras.usuario} · {solicitud.revisionCompras.fecha}</Badge>
+        {solicitud.revisionCompras.observacion && <div className="text-xs text-slate-500 italic mt-2">"{solicitud.revisionCompras.observacion}"</div>}
+      </SeccionColapsable>
+    );
+  }
+
+  if (!esCompras) return (
+    <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Pendiente de revisión por el área de Compras (validación de cantidades e histórico) antes de solicitar cotizaciones.</div>
+  );
+
+  return (
+    <SeccionColapsable icono={CheckSquare} titulo="Revisión de Compras" descripcion="Solo visible para Compras: histórico de precios y opción de ajustar cantidades antes de continuar." abierto={abierto} onToggle={onToggle}>
+      {solicitud.items.map((it) => (
+        <div key={it.id} className="border border-slate-200 rounded-lg p-2.5">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-sm font-medium text-slate-700">{it.nombre}</span>
+            <input type="number" step="any" value={it.cantidad} onChange={(e) => onGuardarItems(solicitud.items.map((x) => (x.id === it.id ? { ...x, cantidad: e.target.value } : x)))} className="w-20 border border-slate-200 rounded-md px-2 py-1 text-xs" />
+            <span className="text-xs text-slate-400">{it.unidad}</span>
+          </div>
+          <HistoricoCompras nombreItem={it.nombre} historico={historico} setHistorico={setHistorico} />
+        </div>
+      ))}
+      <div><label className="text-xs font-medium text-slate-500">Observación (obligatoria si rechaza)</label><textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none" /></div>
+      <div className="flex gap-2 justify-end">
+        <button onClick={() => observacion.trim() && onDecision("rechazada", observacion)} className="px-3 py-1.5 rounded-lg text-xs text-rose-600 border border-rose-200">Rechazar</button>
+        <button onClick={() => onDecision("aprobada", observacion)} className="px-3 py-1.5 rounded-lg text-xs bg-indigo-600 text-white font-medium">Aprobar y continuar a cotización</button>
+      </div>
+    </SeccionColapsable>
+  );
+}
+
+/* ---------------------------------------------------------
+   PAGOS: sugeridos por solicitante + confirmados por Dirección Financiera
+--------------------------------------------------------- */
+/* ---------------------------------------------------------
+   PLAN DE PAGOS POR ÍTEM — compras y servicios. Cada ítem tiene su propio
+   plan y su propia confirmación (o se confirman todos a la vez). Quién puede
+   editar y confirmar lo define el permiso "editar_pagos" (Catálogo → Permisos).
+   Si el solicitante sugirió un plan para el ítem, entra como valor inicial.
+--------------------------------------------------------- */
+function planFaltaFecha(p) {
+  return planFaltaFechaPlan(p);
+}
+// plan con el que arranca un ítem: el oficial si ya existe; si no, lo que sugirió el solicitante (reescalado al
+// total actual del ítem, por si cambió con el AIU); si tampoco hay sugerencia, vacío
+function planInicialItem(s, it, totalItem) {
+  const hayOficial = planTieneValores(it.pagos) || (s.items.length === 1 && planTieneValores(s.pagos));
+  // proveedor con pago anticipado obligatorio: el plan lo arma el sistema (en un plan ya confirmado no se toca nada)
+  if (exigeAnticipoPago(it) && !planConfirmadoItem(s, it)) return planPagoAnticipado(hayOficial ? planOficialItem(s, it) : planSugeridoItem(s, it), totalItem);
+  if (hayOficial) {
+    const of = planOficialItem(s, it);
+    // el plan quedó armado como anticipo obligatorio pero el proveedor que aplica ya no lo exige (se agregó o eligió otra cotización): el plan vuelve a ser editable
+    return of.anticipado && !planConfirmadoItem(s, it) ? { ...of, anticipado: false } : of;
+  }
+  // plan propio del proveedor que aplica a este ítem (se define en su cotización)
+  const cotAct = (it.cotizaciones || [])[idxCotizacionActiva(it, s.tipo === "servicio")];
+  if (cotAct && planTieneValores(cotAct.pagos)) return reescalarPlanPago({ ...planPagosVacio(), ...cotAct.pagos }, totalItem);
+  const sug = planSugeridoItem(s, it);
+  if (planTieneValores(sug)) return reescalarPlanPago(sug, totalItem);
+  return planPagosVacio();
+}
+
+function ItemPlanPago({ servicio, item, numero, totalItem, planInicial, esSugerido, confirmado, opcional, editable, puedeReabrirPlan, onGuardar, onConfirmar, onEditarDeNuevo, abierto = true, onToggle }) {
+  const [pagos, setPagos] = useState(planInicial);
+  const editadoLocal = useRef(false);
+  const claveInicial = JSON.stringify(planInicial);
+  // si el solicitante cambia su sugerencia mientras nadie ha tocado el plan oficial, se refresca el valor inicial
+  useEffect(() => { if (!editadoLocal.current) setPagos(planInicial); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, esSugerido ? claveInicial : "oficial"]);
+  const guardar = (copy0) => { const copy = normalizarPlanPago(copy0, totalItem); editadoLocal.current = true; setPagos(copy); onGuardar(copy); };
+  const pagado = totalPagado(pagos);
+  const restante = totalItem - pagado;
+  const hayPlan = planTieneValores(pagos);
+  const descuadrado = confirmado && Math.abs(restante) > 0.5;
+  const faltaFecha = planFaltaFecha(pagos);
+  // ¿el proveedor exige el pago antes de despachar? (el elegido; si todavía no hay elegido, cualquiera de los cotizados)
+  const cotAnticipo = exigeAnticipoPago(item);
+  const cuadre = estadoCuadre(pagos, totalItem);
+
+  const set = (campo, sub, val) => {
+    if (sub === "fecha" && val) { const error = validarOrdenFechas(pagos, campo, val); if (error) { alert(error); return; } }
+    guardar(autoFinalPlanPago({ ...pagos, [campo]: { ...pagos[campo], [sub]: val } }, totalItem, campo));
+  };
+  const setAnticipo = (parcial) => guardar(autoFinalPlanPago({ ...pagos, anticipo: { ...pagos.anticipo, ...parcial } }, totalItem, "anticipo"));
+  const setTipoPago = (tipo) => guardar({ ...pagos, tipoPago: tipo, pagoUnico: tipo === "contado" ? { ...pagos.pagoUnico, valor: totalItem } : pagos.pagoUnico });
+
+  // si cambia el total del ítem (ej. se ajustó el AIU) el plan se reescala solo para seguir cuadrando —
+  // solo lo hace quien puede editar: mirar un plan nunca debe modificar nada
+  useEffect(() => {
+    if (!editable || !hayPlan) return;
+    if (Math.abs(totalItem - totalPagado(pagos)) < 0.5) return;
+    guardar(reescalarPlanPago(pagos, totalItem));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [totalItem]);
+
+  const confirmar = () => {
+    if (!hayPlan) { alert("Este ítem todavía no tiene plan de pagos."); return; }
+    if (Math.abs(restante) > 0.5) { alert(restante > 0 ? `No se puede confirmar «${item.nombre}»: faltan ${fmt(restante)} por programar (el plan suma ${fmt(pagado)} y el ítem vale ${fmt(totalItem)}). Súmalos al pago final con el botón «Sumar lo que falta» o repártelos entre los pagos.` : `No se puede confirmar «${item.nombre}»: el plan se pasa por ${fmt(-restante)} (suma ${fmt(pagado)} y el ítem solo vale ${fmt(totalItem)}). Réstalos de alguno de los pagos.`); return; }
+    if (faltaFecha) { alert(`No se puede confirmar «${item.nombre}»: falta la fecha de ${cuadre.sinFecha.join(", ") || "uno o más pagos"}.`); return; }
+    onConfirmar(pagos);
+  };
+
+  return (
+    <div className={`border ${tinteItem(numero - 1).borde} ${tinteItem(numero - 1).fondo} rounded-lg p-3`}>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <button type="button" onClick={onToggle} aria-expanded={abierto} className="flex items-center gap-2 text-sm font-medium text-slate-700 text-left min-w-0">
+          <ChevronRight size={16} className={`shrink-0 text-slate-400 transition-transform ${abierto ? "rotate-90" : ""}`} />
+          <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${tinteItem(numero - 1).punto}`} />
+          <span className="truncate">{numero}. {item.nombre}</span>
+        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {cotAnticipo && (
+            <span title={servicio ? "El proveedor exige el pago antes de iniciar: se paga el valor final negociado completo" : "Este proveedor exige el pago antes de despachar: se paga el valor final negociado completo"} className="text-amber-600 flex items-center gap-0.5">
+              <Timer size={13} /><span className="text-[10px] font-medium hidden sm:inline">Pago anticipado</span>
+            </span>
+          )}
+          {cuadre.hayPlan && (cuadre.estado === "falta" || cuadre.estado === "sobra") && <Badge tone={cuadre.estado === "sobra" ? "red" : "amber"}>No cuadra · {cuadre.estado === "sobra" ? "sobran" : "faltan"} {fmt(Math.abs(cuadre.diferencia))}</Badge>}
+          <span className="text-xs text-slate-500">{fmt(totalItem)}</span>
+          {confirmado
+            ? <Badge tone={descuadrado ? "red" : "green"}>Confirmado{descuadrado ? " — ya no cuadra" : ""}{item.pagosConfirmadosPor ? ` por ${item.pagosConfirmadosPor.nombre}` : ""}</Badge>
+            : <Badge tone={opcional ? "slate" : "amber"}>{opcional ? "Sin confirmar (opcional)" : "Pendiente"}</Badge>}
+        </div>
+      </div>
+      <div className={abierto ? "mt-2" : "hidden"}>
+      {confirmado && puedeReabrirPlan && <button onClick={onEditarDeNuevo} className="text-[11px] text-indigo-600 underline mb-2 block">Editar de nuevo</button>}
+      {esSugerido && !confirmado && hayPlan && !cotAnticipo && <div className="text-[11px] text-indigo-600 mb-2">Valores iniciales tomados del plan que sugirió el solicitante.</div>}
+      {!hayPlan && !editable ? (
+        <div className="text-[11px] text-slate-400">Sin plan de pagos definido para este ítem.</div>
+      ) : (
+        <>
+          {/* tipo de pago: si el proveedor exige PAGO ANTICIPADO es lo único que se muestra (no aplica "pago único");
+              quien edita elige entre las dos formas, y quien solo mira ve un único rótulo, no dos botones */}
+          {!cotAnticipo && (editable
+            ? (
+          <div className="flex gap-1.5 mb-2">
+            <button type="button" onClick={() => setTipoPago("plan")} className={`px-2 py-1 rounded text-[11px] font-medium border ${pagos.tipoPago !== "contado" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Por etapas</button>
+            <button type="button" onClick={() => setTipoPago("contado")} className={`px-2 py-1 rounded text-[11px] font-medium border ${pagos.tipoPago === "contado" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Pago único</button>
+          </div>
+
+            )
+            : <div className="mb-2"><Badge tone="slate">{pagos.tipoPago === "contado" ? (pagos.anticipado ? "Pago anticipado" : "Pago único") : "Pago por etapas"}</Badge></div>)}
+          {pagos.tipoPago === "contado" ? (
+            <div className="max-w-xs">
+              {cotAnticipo && <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5 mb-2">Pago anticipado obligatorio: el proveedor no {servicio ? "inicia" : "despacha"} hasta recibir el pago. El sistema toma el <b>valor final negociado</b> como único pago{faltaFecha ? "; solo falta la fecha." : "."}</div>}
+              <div className="text-[11px] text-slate-400 mb-1">{cotAnticipo ? `Valor a pagar antes de ${servicio ? "iniciar" : "despachar"} (= valor final negociado)` : "Valor (= total del ítem)"}</div>
+              <div className="w-full border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-sm mb-1 text-slate-600">{fmt(totalItem)}</div>
+              <InputFecha disabled={!editable} value={pagos.pagoUnico.fecha} onChange={(v) => set("pagoUnico", "fecha", v)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-sm disabled:bg-slate-50" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <div><label className="text-[10px] text-slate-400 block mb-0.5">Anticipo</label><CampoAnticipo anticipo={pagos.anticipo} total={totalItem} disabled={!editable || cotAnticipo} onChange={setAnticipo} /><InputFecha disabled={!editable} value={pagos.anticipo.fecha} onChange={(v) => set("anticipo", "fecha", v)} className="w-full border border-slate-200 rounded-md px-2 py-1 text-xs disabled:bg-slate-50" /></div>
+              <div><label className="text-[10px] text-slate-400 flex items-center gap-1 mb-0.5"><input disabled={!editable} type="checkbox" checked={pagos.intermedio.activo} onChange={(e) => set("intermedio", "activo", e.target.checked)} /> Intermedio</label><InputMiles disabled={!editable || !pagos.intermedio.activo} placeholder="Valor" value={pagos.intermedio.valor} onChange={(v) => set("intermedio", "valor", v)} className="w-full mb-1 border border-slate-200 rounded-md px-2 py-1 text-xs disabled:bg-slate-50" /><InputFecha disabled={!editable || !pagos.intermedio.activo} value={pagos.intermedio.fecha} onChange={(v) => set("intermedio", "fecha", v)} className="w-full border border-slate-200 rounded-md px-2 py-1 text-xs disabled:bg-slate-50" /></div>
+              <div><label className="text-[10px] text-slate-400 block mb-0.5">Pago final</label><InputMiles disabled={!editable || cotAnticipo} placeholder="Valor" value={pagos.final.valor} onChange={(v) => set("final", "valor", v)} className="w-full mb-1 border border-slate-200 rounded-md px-2 py-1 text-xs disabled:bg-slate-50" /><InputFecha disabled={!editable} value={pagos.final.fecha} onChange={(v) => set("final", "fecha", v)} className="w-full border border-slate-200 rounded-md px-2 py-1 text-xs disabled:bg-slate-50" /></div>
+            </div>
+          )}
+          <div className="mt-2 space-y-2">
+            {cotAnticipo && pagos.tipoPago === "contado" && cuadre.estado === "cuadra"
+              ? (faltaFecha
+                ? <div className="text-[11px] text-rose-700 flex items-center gap-1"><AlertTriangle size={12} /> Falta la fecha del pago anticipado.{editable ? " No se puede confirmar sin ella." : ""}</div>
+                : <div className="text-[11px] text-emerald-700 flex items-center gap-1"><CheckCircle2 size={12} /> Pago anticipado programado: {fmt(totalItem)} el {pagos.pagoUnico.fecha}.</div>)
+              : <PanelCuadre pagos={pagos} total={totalItem} editable={editable} confirmado={confirmado} onAjustar={(np) => guardar(np)} />}
+            {editable && !confirmado && <div className="flex justify-end"><button onClick={confirmar} className="text-[11px] bg-emerald-600 text-white px-2 py-1 rounded-md font-medium">Confirmar este ítem</button></div>}
+          </div>
+        </>
+      )}
+      </div>
+    </div>
+  );
+}
+
+// reparte un plan único entre los ítems: cada ítem recibe su parte proporcional (misma forma y mismas fechas),
+// ajustando el último centavo para que cada ítem cuadre exacto con su propio valor
+function repartirPlanEnItem(plan, totalItem, totalGeneral) {
+  if (!plan) return plan;
+  if (plan.tipoPago === "contado") return { ...plan, pagoUnico: { ...plan.pagoUnico, valor: totalItem } };
+  const factor = totalGeneral > 0 ? totalItem / totalGeneral : 1;
+  const esc = (x) => (x && parseFloat(x.valor) > 0 ? { ...x, valor: r2(parseFloat(x.valor) * factor) } : x);
+  const r = { ...plan, anticipo: esc(plan.anticipo), intermedio: plan.intermedio?.activo ? esc(plan.intermedio) : plan.intermedio, final: esc(plan.final) };
+  const dif = r2(totalItem - totalPagado(r));
+  if (dif !== 0) {
+    if (parseFloat(r.final?.valor) > 0) r.final = { ...r.final, valor: r2(parseFloat(r.final.valor) + dif) };
+    else if (parseFloat(r.anticipo?.valor) > 0) r.anticipo = { ...r.anticipo, valor: r2(parseFloat(r.anticipo.valor) + dif) };
+  }
+  return r;
+}
+// ¿los planes de estos ítems tienen la misma forma (tipo, fechas y proporciones)? Sirve para saber si ya se manejan como un plan único
+function planesEquivalentes(lista) {
+  const conPlan = lista.filter((f) => planTieneValores(f.plan));
+  if (conPlan.length !== lista.length || !lista.length) return false;
+  const firma = (f) => {
+    const p = f.plan; const t = totalPagado(p) || 1;
+    if (p.tipoPago === "contado") return `c|${p.pagoUnico?.fecha || ""}`;
+    const part = (x) => (parseFloat(x?.valor) > 0 ? `${Math.round((parseFloat(x.valor) / t) * 100)}@${x.fecha || ""}` : "-");
+    return `e|${part(p.anticipo)}|${p.intermedio?.activo ? part(p.intermedio) : "-"}|${part(p.final)}`;
+  };
+  const f0 = firma(conPlan[0]);
+  return conPlan.every((f) => firma(f) === f0);
+}
+
+function PagosPorItem({ solicitud, currentUser, onGuardarItems, onTodosConfirmados, onIrAccion, abierto, onToggle }) {
+  const { mostrar: mostrarToast } = useToast();
+  const ab = useAbiertosItems(solicitud.items);
+  const sinIva = solicitud.tipo === "servicio";
+  const opcional = solicitud.tipo === "compra"; // en solicitudes de compra el plan no bloquea la aprobación
+  const [modoPlan, setModoPlan] = useState(null); // null = según el caso; "unico" = un solo plan para todos los ítems; "items" = uno por ítem
+  const ocYaEnviada = ["orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status);
+  const sinPrecio = !(totalSolicitud(solicitud) > 0);
+  // en órdenes de servicio el director de área solo consulta el plan de pagos (no lo edita)
+  const soloLecturaDirector = solicitud.tipo === "servicio" && ["Director de Área", "Jefe de Área y Director"].includes(currentUser.rol);
+  const tienePermiso = puedeEditarPagos(currentUser) && !soloLecturaDirector;
+  const puedeEditarRol = tienePermiso && !sinPrecio;
+
+  const filas = solicitud.items.map((it) => {
+    const totalItem = totalItemConAiu(it, sinIva);
+    const conf = planConfirmadoItem(solicitud, it);
+    const inicial = planInicialItem(solicitud, it, totalItem);
+    const hayOficial = planTieneValores(it.pagos) || (solicitud.items.length === 1 && planTieneValores(solicitud.pagos));
+    return { it, totalItem, conf, inicial, esSugerido: !hayOficial && planTieneValores(inicial), descuadrado: conf && Math.abs(totalItem - totalPagado(planOficialItem(solicitud, it))) > 0.5 };
+  });
+  // una vez generada la orden el plan queda fijo, salvo un plan confirmado que no cuadra (válvula de corrección)
+  const puedeAjustarPostOrden = puedeEditarPagosFinales(currentUser);
+  const puedeTocar = (f) => puedeEditarRol && (!ocYaEnviada || f.descuadrado || puedeAjustarPostOrden);
+  const conPlan = filas.filter((f) => f.conf || planTieneValores(f.inicial));
+  const todosConfirmados = opcional ? (conPlan.length > 0 && conPlan.every((f) => f.conf)) : filas.every((f) => f.conf);
+  const hayAlgoPorConfirmar = filas.some((f) => !f.conf && (!opcional || planTieneValores(f.inicial)));
+  // PLAN ÚNICO: un solo plan de pagos para toda la solicitud, repartido en proporción entre los ítems. En OT/OS es lo normal;
+  // en compras es opcional. Por defecto se usa si es OT/OS (y los ítems no tienen planes distintos) o si los planes ya son iguales.
+  const varios = solicitud.items.length > 1;
+  const hayPlanDistinto = filas.some((f) => planTieneValores(f.inicial)) && !planesEquivalentes(filas.map((f) => ({ plan: f.inicial })));
+  const modoPorDefecto = varios && ((solicitud.tipo === "servicio" && !hayPlanDistinto) || (planesEquivalentes(filas.map((f) => ({ plan: f.inicial }))) && filas.some((f) => f.conf)) ) ? "unico" : "items";
+  const modo = varios ? (modoPlan || modoPorDefecto) : "items";
+  const totalGeneralPlan = filas.reduce((a, f) => a + f.totalItem, 0);
+  const todosConf = filas.every((f) => f.conf);
+  const planUnicoInicial = (() => {
+    const base = filas.find((f) => planTieneValores(f.inicial));
+    return base ? (totalGeneralPlan > 0 && base.totalItem > 0 ? repartirPlanEnItem(base.inicial, totalGeneralPlan, base.totalItem) : base.inicial) : planPagosVacio();
+  })();
+  const itemSintetico = { id: "__todos__", nombre: `Todos los ítems (${solicitud.items.length})`, cotizaciones: filas.some((f) => exigeAnticipoPago(f.it)) ? [{ anticipoObligatorio: true }] : [], cotizacionSeleccionada: 0 };
+  const guardarUnico = (plan) => onGuardarItems(solicitud.items.map((it) => ({ ...it, pagos: repartirPlanEnItem(plan, totalItemConAiu(it, sinIva), totalGeneralPlan) })));
+  const confirmarUnico = (plan) => guardarYAvisar(solicitud.items.map((it) => ({ ...it, pagos: repartirPlanEnItem(plan, totalItemConAiu(it, sinIva), totalGeneralPlan), pagosConfirmados: true, pagosConfirmadosPor: { nombre: currentUser.nombre, rol: currentUser.rol } })), "Plan de pagos confirmado para todos los ítems");
+  const reabrirUnico = () => { onGuardarItems(solicitud.items.map((it) => ({ ...it, pagosConfirmados: false }))); mostrarToast("Plan de pagos reabierto para editarlo"); };
+  const puedeTocarUnico = puedeEditarRol && (!ocYaEnviada || filas.some((f) => f.descuadrado) || puedeAjustarPostOrden);
+  // en plan único todos los ítems comparten las mismas fechas: si alguno quedó con el valor pero sin la fecha
+  // (p. ej. el plan se definió antes de poner la fecha), se completa con la de los demás para que ninguno quede sin fecha
+  const huboCompletarFechas = useRef("");
+  useEffect(() => {
+    if (modo !== "unico" || todosConf || !puedeTocarUnico) return;
+    const conValores = filas.filter((f) => planTieneValores(f.inicial));
+    const sinFecha = conValores.filter((f) => planFaltaFechaPlan(f.inicial));
+    const conFecha = conValores.find((f) => !planFaltaFechaPlan(f.inicial));
+    if (!sinFecha.length || !conFecha || conValores.length !== filas.length) return;
+    const clave = JSON.stringify(filas.map((f) => [f.it.id, f.inicial?.pagoUnico?.fecha, f.inicial?.anticipo?.fecha, f.inicial?.final?.fecha]));
+    if (huboCompletarFechas.current === clave) return;
+    huboCompletarFechas.current = clave;
+    const plan = repartirPlanEnItem(conFecha.inicial, totalGeneralPlan, conFecha.totalItem);
+    onGuardarItems(solicitud.items.map((it) => ({ ...it, pagos: repartirPlanEnItem(plan, totalItemConAiu(it, sinIva), totalGeneralPlan) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
+  const guardarItem = (itemId, pagos) => onGuardarItems(solicitud.items.map((it) => (it.id === itemId ? { ...it, pagos } : it)));
+  // ¿con estos ítems quedarían confirmados todos los planes? (misma regla que el aviso "Todos los ítems confirmados")
+  const todosConfirmadosCon = (items) => {
+    const sol = { ...solicitud, items };
+    const fs = items.map((it) => ({ conf: planConfirmadoItem(sol, it), tiene: planTieneValores(planInicialItem(sol, it, totalItemConAiu(it, sinIva))) }));
+    const conP = fs.filter((f) => f.conf || f.tiene);
+    return opcional ? (conP.length > 0 && conP.every((f) => f.conf)) : fs.every((f) => f.conf);
+  };
+  // guarda; si con eso ya están confirmados todos los planes, avisa el siguiente paso (la solicitud lo hace en un solo guardado)
+  const guardarYAvisar = (items, mensajeSiNoSonTodos) => {
+    if (!todosConfirmados && onTodosConfirmados && todosConfirmadosCon(items)) { onTodosConfirmados(items); return; }
+    onGuardarItems(items); mostrarToast(mensajeSiNoSonTodos);
+  };
+  const confirmarItem = (itemId, pagos) => guardarYAvisar(solicitud.items.map((it) => (it.id === itemId ? { ...it, pagos, pagosConfirmados: true, pagosConfirmadosPor: { nombre: currentUser.nombre, rol: currentUser.rol } } : it)), "Plan de pagos del ítem confirmado");
+  const editarDeNuevoItem = (itemId) => { onGuardarItems(solicitud.items.map((it) => (it.id === itemId ? { ...it, pagosConfirmados: false } : it))); mostrarToast("Plan de pagos reabierto para editarlo"); };
+
+  const confirmarTodos = () => {
+    const porConfirmar = filas.filter((f) => !f.conf && (!opcional || planTieneValores(f.inicial)));
+    const problema = porConfirmar.find((f) => !planTieneValores(f.inicial) || Math.abs(f.totalItem - totalPagado(f.inicial)) > 0.5 || planFaltaFecha(f.inicial));
+    if (problema) { alert(`El ítem "${problema.it.nombre}" todavía no está listo para confirmar (revisa el valor y las fechas).`); return; }
+    if (!porConfirmar.length) return;
+    guardarYAvisar(solicitud.items.map((it) => {
+      const f = porConfirmar.find((x) => x.it.id === it.id);
+      return f ? { ...it, pagos: f.inicial, pagosConfirmados: true, pagosConfirmadosPor: { nombre: currentUser.nombre, rol: currentUser.rol } } : it;
+    }), porConfirmar.length === 1 ? "Plan de pagos confirmado" : `Planes de pago confirmados (${porConfirmar.length} ítems)`);
+  };
+
+  return (
+    <SeccionColapsable icono={CalendarClock} titulo="Plan de pagos" descripcion={opcional ? "En las solicitudes de compra el plan de pagos es opcional: no bloquea la aprobación." : undefined} acciones={todosConfirmados ? <Badge tone="green">Todos los ítems confirmados</Badge> : (puedeEditarRol && !ocYaEnviada && hayAlgoPorConfirmar && modo !== "unico" && <button onClick={confirmarTodos} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium">Confirmar todos los ítems</button>)} abierto={abierto} onToggle={onToggle}>
+      {ocYaEnviada && (puedeAjustarPostOrden
+        ? <div className="text-[11px] text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2">La orden ya fue generada, pero tienes permiso para ajustar las fechas y los montos finales de pago (factura parcial, cambio de fecha, etc.).</div>
+        : <div className="text-[11px] text-slate-400 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">🔒 La orden ya fue generada — las condiciones de pago quedaron fijas. Dirección Financiera o Contabilidad pueden ajustarlas si es necesario.</div>)}
+      {sinPrecio && !ocYaEnviada && <div className="text-[11px] text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">⚠ Todavía no hay precios cargados — se habilita en cuanto Compras cotice.</div>}
+      {soloLecturaDirector && <div className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">👁 Plan de pagos en modo lectura: puedes consultarlo, pero lo edita y confirma Compras / Dirección Financiera.</div>}
+      {!tienePermiso && !soloLecturaDirector && !ocYaEnviada && !sinPrecio && <div className="text-[11px] text-slate-400">Tu rol no tiene el permiso para editar y confirmar el plan de pagos. El administrador puede activarlo en Catálogo → Permisos.</div>}
+      {/* qué ítems necesitan atención antes de confirmar: cada uno con su problema en una frase y un botón para ir a él */}
+      {(() => {
+        const problemas = filas.map((f, idx) => {
+          const c = estadoCuadre(f.inicial, f.totalItem);
+          const lista = [];
+          if (c.hayPlan && c.estado === "falta") lista.push(`${f.conf ? "el plan confirmado ya no cuadra: " : ""}faltan ${fmt(c.diferencia)} por programar`);
+          if (c.hayPlan && c.estado === "sobra") lista.push(`${f.conf ? "el plan confirmado ya no cuadra: " : ""}se pasa por ${fmt(-c.diferencia)}`);
+          if (c.hayPlan && c.sinFecha.length && !f.conf) lista.push(`falta la fecha de ${c.sinFecha.join(", ")}`);
+          if (!opcional && !c.hayPlan && !f.conf) lista.push("todavía no tiene plan de pagos");
+          return { f, idx, lista };
+        }).filter((x) => x.lista.length);
+        if (!problemas.length || !puedeEditarRol || modo === "unico") return null; // en plan único el aviso lo da el propio plan; quien solo mira (p. ej. el director) no necesita este aviso
+        return (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-1.5">
+            <div className="text-xs font-semibold text-amber-800 flex items-center gap-1.5"><AlertTriangle size={14} /> {problemas.length === 1 ? "1 ítem necesita atención" : `${problemas.length} ítems necesitan atención`} antes de confirmar</div>
+            {problemas.map(({ f, idx, lista }) => (
+              <div key={f.it.id} className="flex items-center justify-between gap-2 text-[11px] text-slate-700">
+                <span><b>Ítem {idx + 1} · {f.it.nombre || "sin nombre"}:</b> {lista.join(" · ")}</span>
+                <button type="button" onClick={() => ab.abrir(f.it.id)} className="shrink-0 text-indigo-600 underline">Ver ítem</button>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+      {/* todos confirmados: se dice qué sigue y a quién le toca */}
+      {todosConfirmados && (() => {
+        const sig = siguientePasoPlanes(solicitud, currentUser);
+        return (
+          <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-[11px] text-emerald-800 flex items-start gap-2">
+            <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
+            <div>
+              <div className="font-semibold text-xs">Todos los ítems tienen su plan de pagos confirmado</div>
+              {sig.accion
+                ? (
+                  <div>
+                    Siguiente paso: <b>«{sig.accion}»</b> — {sig.yo ? "ese botón está al final de esta pantalla." : `le corresponde a ${sig.responsable}.`}
+                    {sig.yo && onIrAccion && <button type="button" onClick={onIrAccion} className="ml-2 inline-flex items-center gap-1 bg-emerald-600 text-white px-2 py-0.5 rounded-md font-medium">Ir al botón ↓</button>}
+                  </div>
+                )
+                : <div>Las fechas y los montos confirmados ya aparecen en el Cronograma de pagos.</div>}
+            </div>
+          </div>
+        );
+      })()}
+      {varios && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-[11px] text-slate-500 mr-1">Forma de programar los pagos:</span>
+          <button type="button" disabled={!puedeTocarUnico && modo !== "unico"} onClick={() => { if (modo !== "unico" && hayPlanDistinto && !window.confirm("Los ítems tienen planes de pago distintos. Al editar el plan único se reemplazarán por uno solo para todos. ¿Continuar?")) return; setModoPlan("unico"); }} className={`px-2 py-1 rounded text-[11px] font-medium border ${modo === "unico" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Un solo plan para todos los ítems</button>
+          <button type="button" onClick={() => setModoPlan("items")} className={`px-2 py-1 rounded text-[11px] font-medium border ${modo === "items" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Un plan por ítem</button>
+        </div>
+      )}
+      {modo === "unico" && (
+        <>
+          <div className="text-[11px] text-slate-500">El plan se arma una sola vez sobre el total de la solicitud ({fmt(totalGeneralPlan)}) y el sistema lo reparte en proporción entre los {solicitud.items.length} ítems.</div>
+          <ItemPlanPago
+            servicio={sinIva}
+            key={`unico-${todosConf}`}
+            abierto
+            onToggle={() => {}}
+            item={itemSintetico}
+            numero={1}
+            totalItem={totalGeneralPlan}
+            planInicial={planUnicoInicial}
+            esSugerido={false}
+            confirmado={todosConf}
+            opcional={opcional}
+            editable={puedeTocarUnico && !todosConf}
+            puedeReabrirPlan={puedeTocarUnico}
+            onGuardar={guardarUnico}
+            onConfirmar={confirmarUnico}
+            onEditarDeNuevo={reabrirUnico}
+          />
+        </>
+      )}
+      {modo !== "unico" && <ControlExpandirTodo n={solicitud.items.length} onTodos={ab.todos} />}
+      <div className="space-y-3">
+        {modo !== "unico" && filas.map((f, idx) => (
+          <ItemPlanPago
+            servicio={sinIva}
+            key={f.it.id}
+            abierto={ab.abierto(f.it.id)}
+            onToggle={() => ab.alternar(f.it.id)}
+            item={f.it}
+            numero={idx + 1}
+            totalItem={f.totalItem}
+            planInicial={f.inicial}
+            esSugerido={f.esSugerido}
+            confirmado={f.conf}
+            opcional={opcional}
+            editable={puedeTocar(f) && !f.conf}
+            puedeReabrirPlan={puedeTocar(f)}
+            onGuardar={(pagos) => guardarItem(f.it.id, pagos)}
+            onConfirmar={(pagos) => confirmarItem(f.it.id, pagos)}
+            onEditarDeNuevo={() => editarDeNuevoItem(f.it.id)}
+          />
+        ))}
+      </div>
+    </SeccionColapsable>
+  );
+}
+
+/* ---------------------------------------------------------
+   ORDEN ENVIADA AL PROVEEDOR
+--------------------------------------------------------- */
+// Avisa un cambio de estado: aviso verde para quien lo ejecuta + campana para él y para el siguiente responsable.
+// Las notificaciones propias empiezan con "✓ " para que no vuelvan a salir como aviso emergente.
+function anunciarCambio({ mostrar, crearNotificacion, currentUser, solicitud, texto, tipo = "ok", opciones, para = [], mensajePara }) {
+  mostrar?.(texto, tipo, opciones);
+  const limpio = String(texto).replace(/^✓\s*/, "");
+  if (currentUser?.id) crearNotificacion?.(currentUser.id, `✓ ${limpio}`, solicitud?.id);
+  const vistos = new Set([currentUser?.id]);
+  (para || []).forEach((u) => { if (u && !vistos.has(u.id)) { vistos.add(u.id); crearNotificacion?.(u.id, mensajePara || `${currentUser?.nombre || "Alguien"}: ${limpio}`, solicitud?.id); } });
+}
+
+// Historial de cambios de la orden: quién la marcó como cambiada y por qué, y cada ajuste de cantidad o precio posterior.
+// Se queda visible durante el resto del proceso (como el registro del rechazo inicial).
+function HistorialCambiosOrden({ solicitud }) {
+  const log = solicitud.ocEnviada?.cambiosLog || [];
+  // solicitudes marcadas como cambiadas antes de existir este registro: se reconstruyen desde las órdenes archivadas
+  const sinRegistro = (solicitud.ocEnviada?.historialOrdenes || []).filter((o) => o.estadoOrden === "cambiada" && !log.some((l) => l.tipo === "orden" && l.proveedor === o.proveedorNombre));
+  const entradas = [
+    ...sinRegistro.map((o) => ({ id: `h-${o.proveedorNombre}-${o.estadoOrdenFecha}`, tipo: "orden", fecha: o.estadoOrdenFecha || "", usuario: o.estadoOrdenPor || "—", texto: `Orden de ${o.proveedorNombre} marcada como cambiada${o.notaEstadoOrden ? `: "${o.notaEstadoOrden}"` : ""}` })),
+    ...log,
+  ];
+  if (!entradas.length) return null;
+  const cuando = (f) => (f && f.length > 10 ? new Date(f).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }) : f || "");
+  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio" };
+  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue" };
+  return (
+    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="historial-cambios-orden">
+      <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> Historial de cambios de la orden</div>
+      <ul className="space-y-1.5">
+        {entradas.map((e) => (
+          <li key={e.id} className="text-xs text-amber-900 flex items-start gap-2">
+            <Badge tone={TONO_[e.tipo] || "amber"}>{ETIQ[e.tipo] || "Cambio"}</Badge>
+            <span className="flex-1">{e.texto}<span className="text-amber-700"> — {e.usuario}{cuando(e.fecha) ? `, ${cuando(e.fecha)}` : ""}</span></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function OcEnviadaPanel({ solicitud, proveedores, empresa, currentUser, onGuardar, area, solicitante, usuarios, crearNotificacion, abierto, onToggle }) {
+  const [firmandoIdx, setFirmandoIdx] = useState(null);
+  const [generandoIdx, setGenerandoIdx] = useState(null);
+  const { mostrar: mostrarToast } = useToast();
+  if (solicitud.status !== "orden") return null;
+  // gestionar/generar la orden es tarea de Compras; firmarla es tarea de Dirección Financiera —
+  // ambos roles necesitan ver este panel (cada quien solo puede tocar lo que le corresponde)
+  if (!puedeGestionarCotizaciones(currentUser) && !puedeAprobarFinanciera(currentUser)) return null;
+  const puedeGenerar = puedeGestionarCotizaciones(currentUser);
+
+  const necesarios = proveedoresAdjudicadosDetalle(solicitud, proveedores);
+  const ordenes = necesarios.map((n) => {
+    const existente = (solicitud.ocEnviada.ordenesProveedor || []).find((o) => mismoProveedor(o, n));
+    return existente || { ...n, archivoOriginalUrl: "", archivoFirmadoUrl: "", fecha: "", usuario: "" };
+  });
+
+  const avisarOrdenCargada = (proveedorNombre) => {
+    anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud,
+      texto: `Orden de ${proveedorNombre} cargada para ${solicitud.folio} — enviada a Dirección Financiera para su firma`,
+      opciones: { duracion: 6000 },
+      para: (usuarios || []).filter((u) => puedeAprobarFinanciera(u)),
+      mensajePara: `Se cargó la orden de ${solicitud.folio} para ${proveedorNombre} — queda pendiente de tu firma.` });
+  };
+  const actualizarOrden = (idx, cambios) => {
+    const copia = ordenes.map((o, i) => (i === idx ? { ...o, ...cambios } : o));
+    onGuardar({ ordenesProveedor: copia });
+  };
+
+  // el sistema contable (Zeus) no genera órdenes de servicio/trabajo, así que para ese tipo
+  // el propio sistema arma el PDF a partir de los ítems adjudicados a este proveedor.
+  const generarOrdenAutomatica = async (idx) => {
+    const orden = ordenes[idx];
+    if (orden.archivoFirmadoUrl) return; // ya firmada — no se puede regenerar (invalidaría la firma)
+    setGenerandoIdx(idx);
+    try {
+      const itemsDelProveedor = solicitud.items.filter((it) => {
+        if (!it.cotizaciones.length) return false;
+        const sel = idxCotizacionActiva(it, true);
+        const cot = it.cotizaciones[sel];
+        return cot && mismoProveedor({ proveedorId: cot.proveedorId, proveedorNombre: cot.proveedorNombre }, orden);
+      });
+      const baseItems = itemsDelProveedor.length ? itemsDelProveedor : solicitud.items;
+      const pct = (v) => parseFloat(v) || 0;
+      // cada ítem con su propio AIU: el de la cotización seleccionada (o recomendada) de ESTE proveedor
+      const itemsParaPdf = baseItems.map((it) => {
+        const d = desgloseItem(it, true);
+        const cant = parseFloat(it.cantidad) || 0;
+        const cotSel = it.cotizaciones?.[idxCotizacionActiva(it, true)];
+        const rAiu = aiuYIvaServicio(d.subtotal, cotSel || { aiu: it.aiu || solicitud.aiu || {} }, it.aiu || solicitud.aiu || {});
+        const aiu = rAiu.aiu;
+        const admin = rAiu.adm, util = rAiu.util, imprev = rAiu.imprev, ivaUtil = rAiu.iva;
+        return { numero: solicitud.items.findIndex((x) => x.id === it.id) + 1, nombre: it.nombre, cantidad: it.cantidad, unidad: it.unidad, valorUnitario: cant > 0 ? d.subtotal / cant : 0, total: d.subtotal, aiuPct: { a: pct(aiu.administracionPct), u: pct(aiu.utilidadPct), i: pct(aiu.imprevistosPct) }, admin, util, imprev, ivaUtil, totalItem: d.subtotal + admin + util + imprev + ivaUtil };
+      });
+      const suma = (k) => itemsParaPdf.reduce((acc, x) => acc + x[k], 0);
+      const totales = { costoDirecto: suma("total"), administracion: suma("admin"), utilidad: suma("util"), imprevistos: suma("imprev"), ivaUtilidad: suma("ivaUtil"), total: suma("totalItem") };
+      const planesPago = baseItems.map((it) => ({ numero: solicitud.items.findIndex((x) => x.id === it.id) + 1, nombre: it.nombre, pagos: planEfectivoItem(solicitud, it, it.cotizaciones?.[idxCotizacionActiva(it, true)]) })).filter((pl) => planTieneValores(pl.pagos));
+      // OT/OS con plan único: en la orden sale un solo valor por tramo, no uno por ítem
+      const planesPagoFinal = planesPago.length > 1 && planesEquivalentes(planesPago.map((pl) => ({ plan: pl.pagos }))) ? [{ numero: 0, nombre: "", pagos: unirPlanesPago(planesPago.map((pl) => pl.pagos)) }] : planesPago;
+      // logo de la empresa (público en Storage): si no se puede descargar, la orden se genera igual, sin logo
+      let logoBytes = null;
+      if (empresa?.logoUrl) { try { const rl = await fetch(empresa.logoUrl); if (rl.ok) logoBytes = new Uint8Array(await rl.arrayBuffer()); } catch { /* sin logo */ } }
+      const bytes = await generarOrdenServicioPDF({ logoBytes, solicitud, empresa, proveedor: buscarProveedorDeOrden(orden, proveedores), proveedorNombre: orden.proveedorNombre, area: area?.nombre, solicitanteNombre: solicitante?.nombre, items: itemsParaPdf, planesPago: planesPagoFinal, ...totales });
+      const ruta = await subirBytes(bytes, `Orden_Servicio_${solicitud.folio}_${orden.proveedorNombre.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`, "ordenes-originales");
+      if (ruta) { actualizarOrden(idx, { archivoOriginalUrl: ruta, archivoFirmadoUrl: "", fecha: "", usuario: "", cargadaPor: currentUser.nombre, cargadaEn: ahoraISO() }); avisarOrdenCargada(orden.proveedorNombre); }
+      else alert("No se pudo generar el documento. Intenta de nuevo.");
+    } catch (e) {
+      console.error("Error generando la orden de servicio:", e);
+      alert("No se pudo generar el documento.");
+    }
+    setGenerandoIdx(null);
+  };
+
+  const firmarOrden = async (idx) => {
+    const orden = ordenes[idx];
+    if (!orden.archivoOriginalUrl) return;
+    setFirmandoIdx(idx);
+    try {
+      const urlOriginalFirmada = await obtenerUrlFirmada(orden.archivoOriginalUrl);
+      const urlFirmaFotoFirmada = currentUser.firmaFotoUrl ? await obtenerUrlFirmada(currentUser.firmaFotoUrl) : null;
+      if (!urlOriginalFirmada) throw new Error("No se pudo acceder al documento original.");
+      const blob = await firmarPDF(urlOriginalFirmada, urlFirmaFotoFirmada, currentUser.nombre, currentUser.cargo, empresa?.nombre);
+      const archivo = new File([blob], `OC_${solicitud.folio}_${orden.proveedorNombre.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`, { type: "application/pdf" });
+      const ruta = await subirArchivo(archivo, "ordenes-firmadas");
+      if (ruta) {
+        actualizarOrden(idx, { archivoFirmadoUrl: ruta, fecha: hoy(), usuario: currentUser.nombre });
+        anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto: `Orden de ${orden.proveedorNombre} firmada — Compras ya puede enviarla al proveedor`,
+          para: (usuarios || []).filter((u) => ["Compras", "Administrador"].includes(u.rol)), mensajePara: `La orden de ${solicitud.folio} para ${orden.proveedorNombre} fue firmada por ${currentUser.nombre}: ya puedes enviarla al proveedor.` });
+      }
+      else alert("No se pudo guardar el documento firmado. Intenta de nuevo.");
+    } catch (e) {
+      console.error("Error firmando el PDF:", e);
+      alert("No se pudo firmar el documento. Verifica que el archivo cargado sea un PDF válido (no una imagen).");
+    }
+    setFirmandoIdx(null);
+  };
+
+  if (!necesarios.length) return (
+    <div className="bg-white rounded-xl border border-slate-200 p-5 text-xs text-amber-600">No se detectó ningún proveedor adjudicado todavía — revisa el cuadro comparativo antes de continuar.</div>
+  );
+
+  return (
+    <SeccionColapsable icono={Send} titulo="Firma y envío de la orden al proveedor" descripcion={<>Se detectaron <b>{ordenes.length}</b> proveedor(es) adjudicado(s) en esta solicitud. {solicitud.tipo === "servicio" ? <>Como el sistema contable no genera órdenes de servicio/trabajo, el propio sistema arma el documento por ti.</> : <>Sube aquí la orden generada en el sistema contable de cada uno.</>} El documento se envía a <b>Dirección Financiera</b> para su firma digital. Al marcar como "Enviada al proveedor", el documento ya firmado se envía automáticamente por correo a cada proveedor <b>que tenga correo registrado en el Catálogo</b> — si alguno no lo tiene, tendrás que enviársela tú manualmente.</>} abierto={abierto} onToggle={onToggle}>
+
+      {ordenes.map((o, i) => (
+        <div key={i} className="border border-slate-200 rounded-lg p-3 space-y-2">
+          <div className="text-sm font-medium text-slate-700 flex items-center gap-2 flex-wrap"><Truck size={13} /> {o.proveedorNombre} {!o.archivoOriginalUrl ? <Badge tone="slate">Sin orden cargada</Badge> : !o.archivoFirmadoUrl ? <Badge tone="amber">Pendiente de firma Dirección Financiera</Badge> : <Badge tone="green">Firmada</Badge>}</div>
+          {solicitud.tipo === "servicio" ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              {o.archivoFirmadoUrl ? (
+                <span className="text-[11px] text-slate-400 flex items-center gap-1"><Lock size={12} /> Ya firmada — no se puede volver a generar.</span>
+              ) : puedeGenerar ? (
+                <>
+                  <button onClick={() => generarOrdenAutomatica(i)} disabled={generandoIdx === i} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-50 flex items-center gap-1"><FileText size={12} /> {generandoIdx === i ? "Generando..." : o.archivoOriginalUrl ? "Volver a generar la orden" : "Generar orden de servicio (automático)"}</button>
+                </>
+              ) : (
+                <span className="text-[11px] text-amber-600">Pendiente de que Compras genere el documento.</span>
+              )}
+            </div>
+          ) : puedeGenerar ? (
+            <AdjuntarArchivo nombre={o.archivoOriginalUrl} label={`Adjuntar orden de compra de Zeus para ${o.proveedorNombre} (solo PDF)`} onSeleccionar={(url) => { actualizarOrden(i, { archivoOriginalUrl: url, archivoFirmadoUrl: "", fecha: "", usuario: "", cargadaPor: currentUser.nombre, cargadaEn: ahoraISO() }); avisarOrdenCargada(o.proveedorNombre); }} carpeta="ordenes-originales" soloPdf />
+          ) : (
+            !o.archivoOriginalUrl && <span className="text-[11px] text-amber-600">Pendiente de que Compras adjunte la orden de compra de Zeus.</span>
+          )}
+          <PlanPagoAnexoProveedor solicitud={solicitud} orden={o} />
+          {o.archivoOriginalUrl && !o.archivoFirmadoUrl && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-emerald-700 flex items-start gap-2">
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-medium">Transacción registrada: {solicitud.tipo === "servicio" ? "orden de servicio generada" : "orden de compra de Zeus cargada"} correctamente{o.cargadaPor ? ` por ${o.cargadaPor}` : ""}{o.cargadaEn ? ` el ${new Date(o.cargadaEn).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}` : ""}.</div>
+                <div className="text-emerald-600">Queda pendiente de la firma de Dirección Financiera. <EnlacePrivado path={o.archivoOriginalUrl} className="underline">Ver documento</EnlacePrivado></div>
+              </div>
+            </div>
+          )}
+          {o.archivoOriginalUrl && (
+            o.archivoFirmadoUrl ? (
+              <div className="text-xs text-emerald-700 flex items-center gap-2"><CheckCircle2 size={13} /> Firmada por {o.usuario} el {o.fecha}. <EnlacePrivado path={o.archivoFirmadoUrl} className="underline">Ver PDF firmado</EnlacePrivado></div>
+            ) : puedeAprobarFinanciera(currentUser) ? (
+              <div>
+                <div className="text-[11px] text-slate-500 mb-1">{currentUser.firmaFotoUrl ? "Se estampará tu firma guardada en \"Mi perfil\" en cada hoja del documento, junto a tu nombre, cargo y empresa." : "Sin foto de firma guardada — se firmará cada hoja solo con nombre, cargo y empresa."}</div>
+                <button onClick={() => firmarOrden(i)} disabled={firmandoIdx === i} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-50 flex items-center gap-1"><PenTool size={12} /> {firmandoIdx === i ? "Firmando..." : "Firmar como Dirección Financiera"}</button>
+              </div>
+            ) : (
+              <div className="text-xs text-amber-600">Pendiente de firma de Dirección Financiera.</div>
+            )
+          )}
+        </div>
+      ))}
+    </SeccionColapsable>
+  );
+}
+
+// permite a Compras reenviar por correo una orden ya firmada (ej. si el proveedor la perdió o no llegó)
+function ReenviarOrdenesPanel({ solicitud, proveedores, guardarProveedor, empresa, currentUser, abierto, onToggle }) {
+  const [seleccionadas, setSeleccionadas] = useState([]);
+  const [correosManual, setCorreosManual] = useState({}); // { idx: { c1: "", c2: "" } }
+  const [enviando, setEnviando] = useState(false);
+  const [mensaje, setMensaje] = useState("");
+  if (!puedeGestionarCotizaciones(currentUser)) return null;
+  if (!["oc_enviada", "recepcion", "completada"].includes(solicitud.status)) return null;
+
+  const ordenesFirmadas = (solicitud.ocEnviada.ordenesProveedor || []).filter((o) => o.archivoFirmadoUrl);
+  if (!ordenesFirmadas.length) return null;
+
+  const alternar = (idx) => setSeleccionadas((prev) => prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]);
+  const setManual = (idx, campo, val) => setCorreosManual((prev) => ({ ...prev, [idx]: { ...prev[idx], [campo]: val } }));
+
+  const reenviar = async () => {
+    setEnviando(true);
+    let enviados = 0, sinCorreo = 0;
+    for (const idx of seleccionadas) {
+      const orden = ordenesFirmadas[idx];
+      const prov = buscarProveedorDeOrden(orden, proveedores);
+      const manual1 = (correosManual[idx]?.c1 || "").trim();
+      const manual2 = (correosManual[idx]?.c2 || "").trim();
+      const correos = correosDe(prov).length ? correosDe(prov) : [manual1, manual2].filter(Boolean);
+      if (!correos.length) { sinCorreo++; continue; }
+      const url = await obtenerUrlFirmada(orden.archivoFirmadoUrl, 604800);
+      if (url) {
+        await enviarCorreo(
+          correos,
+          `Reenvío — Solicitud de compra / orden de servicio ${solicitud.folio}`,
+          `<p>Hola ${prov?.nombre || orden.proveedorNombre},</p><p>Te reenviamos el enlace de la solicitud de compra / orden de servicio <b>${solicitud.folio}</b> a nombre de ${empresa?.nombre || ""}.</p><p><a href="${url}">Ver / descargar la orden firmada</a></p><p>Este enlace estará disponible por 7 días.</p>`
+        );
+        enviados++;
+        // si los correos se escribieron a mano y el proveedor existe sin correo, los guardamos para la próxima vez
+        if (!correosDe(prov).length && guardarProveedor && prov) {
+          await guardarProveedor({ ...prov, email: manual1, email2: manual2 });
+        }
+      }
+    }
+    setEnviando(false);
+    setSeleccionadas([]);
+    setMensaje(`${enviados} correo(s) reenviado(s)${sinCorreo ? `. ${sinCorreo} sin correo (escríbelo abajo para poder enviarlo).` : "."}`);
+    setTimeout(() => setMensaje(""), 5000);
+  };
+
+  return (
+    <SeccionColapsable icono={Send} titulo="Reenviar orden(es) firmada(s) al proveedor" descripcion="Solo visible para Compras. Útil si el proveedor no recibió el correo o lo perdió." abierto={abierto} onToggle={onToggle}>
+      {ordenesFirmadas.map((o, idx) => {
+        const prov = buscarProveedorDeOrden(o, proveedores);
+        return (
+          <div key={idx} className="flex items-center gap-2 text-sm text-slate-700 border border-slate-200 rounded-md px-3 py-2">
+            <input type="checkbox" checked={seleccionadas.includes(idx)} onChange={() => alternar(idx)} />
+            <span>{o.proveedorNombre}</span>
+            {correosDe(prov).length ? (
+              <span className="text-[11px] text-slate-400 ml-auto">{correosDe(prov).join(" · ")}</span>
+            ) : (
+              <div className="ml-auto flex gap-1.5">
+                <input
+                  type="email"
+                  placeholder="Correo del proveedor"
+                  value={correosManual[idx]?.c1 || ""}
+                  onChange={(e) => setManual(idx, "c1", e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="border border-slate-200 rounded-md px-2 py-1 text-xs w-48"
+                />
+                <input
+                  type="email"
+                  placeholder="Correo adicional (opcional)"
+                  value={correosManual[idx]?.c2 || ""}
+                  onChange={(e) => setManual(idx, "c2", e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="border border-slate-200 rounded-md px-2 py-1 text-xs w-48"
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <button onClick={reenviar} disabled={!seleccionadas.length || enviando} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-40">{enviando ? "Enviando..." : `Reenviar (${seleccionadas.length})`}</button>
+      {mensaje && <div className="text-[11px] text-emerald-600">{mensaje}</div>}
+    </SeccionColapsable>
+  );
+}
+
+
+// permite registrar que una orden ya enviada se CANCELÓ o se CAMBIÓ (precio, cantidades, alcance...) — para que quede
+// visible tanto en la solicitud como en el reporte de "Órdenes enviadas" y no se pierda de vista en la contabilidad
+function EstadoOrdenPanel({ solicitud, proveedores, currentUser, onGuardar, onReabrirPorCambio, abierto, onToggle }) {
+  const [editando, setEditando] = useState(null); // idx de la orden que se está editando, o null
+  const [motivo, setMotivo] = useState("");
+  if (!puedeGestionarCotizaciones(currentUser) && !puedeAprobarFinanciera(currentUser)) return null;
+  if (!["oc_enviada", "recepcion"].includes(solicitud.status)) return null;
+
+  const ordenesFirmadas = (solicitud.ocEnviada.ordenesProveedor || []).filter((o) => o.archivoFirmadoUrl);
+  if (!ordenesFirmadas.length) return null;
+
+  // "Cancelada" solo deja una marca informativa (la orden con este proveedor no sigue, sin más trámite).
+  // "Cambiada" sí es consecuente: implica que el precio, la cantidad o el alcance cambiaron, así que la solicitud
+  // se REABRE a Revisión y cotizaciones — Compras vuelve a cotizar y hay que volver a aprobar y generar la orden.
+  const marcarCancelada = (idx) => {
+    if (!motivo.trim()) { alert("Escribe brevemente qué pasó (motivo de la cancelación)."); return; }
+    const copia = solicitud.ocEnviada.ordenesProveedor.map((o) => (o === ordenesFirmadas[idx] ? { ...o, estadoOrden: "cancelada", notaEstadoOrden: motivo.trim(), estadoOrdenPor: currentUser.nombre, estadoOrdenFecha: hoy() } : o));
+    onGuardar({ ordenesProveedor: copia });
+    setEditando(null); setMotivo("");
+  };
+  const volverAEnviada = (idx) => {
+    const copia = solicitud.ocEnviada.ordenesProveedor.map((o) => (o === ordenesFirmadas[idx] ? { ...o, estadoOrden: "enviada", notaEstadoOrden: "" } : o));
+    onGuardar({ ordenesProveedor: copia });
+  };
+  const marcarCambiada = (idx) => {
+    if (!motivo.trim()) { alert("Escribe brevemente qué cambió (motivo)."); return; }
+    if (!confirm(`Esto REABRE la solicitud ${solicitud.folio}: vuelve a "Revisión y cotizaciones" y Dirección Financiera / Gerencia deberán volver a aprobar antes de generar una nueva orden. ¿Continuar?`)) return;
+    onReabrirPorCambio(ordenesFirmadas[idx], motivo.trim());
+    setEditando(null); setMotivo("");
+  };
+
+  const ETIQUETA = { cancelada: "Cancelada", cambiada: "Cambiada" };
+  const TONO = { cancelada: "red", cambiada: "amber" };
+
+  return (
+    <SeccionColapsable icono={XCircle} titulo="Estado de la orden" descripcion="Si una orden ya enviada se cancela, se registra aquí (nota informativa). Si cambia (precio, cantidades, alcance...), la solicitud se reabre para rehacer cotización, aprobaciones y orden." abierto={abierto} onToggle={onToggle}>
+      {ordenesFirmadas.map((o, idx) => (
+        <div key={idx} className="border border-slate-200 rounded-lg p-3 space-y-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <span className="text-sm font-medium text-slate-700 flex items-center gap-2"><Truck size={13} /> {o.proveedorNombre}</span>
+            {o.estadoOrden && o.estadoOrden !== "enviada" ? (
+              <Badge tone={TONO[o.estadoOrden]}>{ETIQUETA[o.estadoOrden]}</Badge>
+            ) : (
+              <Badge tone="green">Enviada</Badge>
+            )}
+          </div>
+          {o.estadoOrden && o.estadoOrden !== "enviada" && (
+            <div className="text-[11px] text-slate-500">{o.notaEstadoOrden}{o.estadoOrdenPor ? ` — ${o.estadoOrdenPor}, ${o.estadoOrdenFecha}` : ""}</div>
+          )}
+          {editando === idx ? (
+            <div className="space-y-1.5">
+              <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} placeholder="¿Qué pasó? (ej. el proveedor no tenía stock, cambió el precio acordado...)" className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+              <div className="flex gap-2 flex-wrap">
+                <button onClick={() => marcarCancelada(idx)} className="text-xs bg-rose-600 text-white px-2.5 py-1 rounded-md font-medium">Marcar como cancelada</button>
+                <button onClick={() => marcarCambiada(idx)} className="text-xs bg-amber-600 text-white px-2.5 py-1 rounded-md font-medium">Marcar como cambiada (reabre la solicitud)</button>
+                <button onClick={() => { setEditando(null); setMotivo(""); }} className="text-xs text-slate-500 px-2.5 py-1">Cancelar</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <button onClick={() => { setEditando(idx); setMotivo(o.notaEstadoOrden || ""); }} className="text-xs text-slate-500 underline">{o.estadoOrden === "cancelada" ? "Editar" : "Registrar cancelación o cambio"}</button>
+              {o.estadoOrden === "cancelada" && <button onClick={() => volverAEnviada(idx)} className="text-xs text-slate-500 underline">Volver a “Enviada”</button>}
+            </div>
+          )}
+        </div>
+      ))}
+    </SeccionColapsable>
+  );
+}
+
+/* ---------------------------------------------------------
+   RECEPCIÓN
+--------------------------------------------------------- */
+/* ---------------------------------------------------------
+   EVALUACIÓN POSTERIOR A LA RECEPCIÓN (obligatoria para completar)
+--------------------------------------------------------- */
+function CalificacionSelect({ value, onChange, disabled }) {
+  const val = value || 1;
+  const pct = ((val - 1) / 9) * 100;
+  return (
+    <div className="flex items-center gap-2 w-full max-w-[190px] shrink-0">
+      <input
+        type="range"
+        min="1"
+        max="10"
+        step="1"
+        value={val}
+        disabled={disabled}
+        onChange={(e) => onChange(Number(e.target.value))}
+        title={value ? `Calificación: ${value}` : "Desliza para calificar"}
+        className="flex-1 h-1.5 rounded-full appearance-none cursor-pointer disabled:cursor-not-allowed accent-indigo-600"
+        style={{ background: `linear-gradient(to right, var(--color-indigo-600) ${value ? pct : 0}%, #e2e8f0 ${value ? pct : 0}%)` }}
+      />
+      <span className={`text-xs font-semibold w-4 text-center shrink-0 ${value ? "text-indigo-600" : "text-slate-300"}`}>{value || "—"}</span>
+    </div>
+  );
+}
+
+
+// filas de la matriz de resultados de una evaluación (formato nuevo o anterior), para el PDF y el correo
+function filasMatrizEvaluacion(ev) {
+  if (esEvaluacionV2(ev.criterios)) {
+    return CRITERIOS_EVAL_V2.map((c) => {
+      const v = ev.criterios?.[c.key];
+      return { grupo: c.sistema, criterio: `${c.key} - ${c.texto}`, calificacion: ETIQUETA_CALIFICACION_V2[v] || "", peso: `${Math.round(c.peso * 100)}%`, aporte: `${((FACTOR_CALIFICACION_V2[v] ?? 0) * c.peso * 100).toFixed(1)}%` };
+    });
+  }
+  return CRITERIOS_EVALUACION.map((c) => {
+    const cal = parseFloat(ev.criterios?.[c.key]) || 0;
+    return { grupo: c.componente, criterio: c.texto, calificacion: cal ? `${cal} / 10` : "", peso: `${Math.round(c.peso * 100)}%`, aporte: `${cal ? ((cal / 10) * c.peso * 100).toFixed(1) : "0.0"}%` };
+  });
+}
+const escHtml = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function htmlResultadoEvaluacion({ ev, solicitud, empresa, evaluador, pct, clas, urlPdf }) {
+  const filas = filasMatrizEvaluacion(ev);
+  const colorRes = clas.tone === "green" ? "#0f7a3d" : clas.tone === "amber" ? "#b7740a" : "#bf2626";
+  const celda = "border:1px solid #d4d4d8;padding:6px 8px;font-size:13px;";
+  const tabla = `<table style="border-collapse:collapse;width:100%;margin:12px 0"><tr style="background:#f4f4f5"><th style="${celda}text-align:left">Grupo</th><th style="${celda}text-align:left">Criterio</th><th style="${celda}text-align:left">Calificación</th><th style="${celda}">Peso</th><th style="${celda}">Aporte</th></tr>${filas.map((f) => `<tr><td style="${celda}">${escHtml(f.grupo)}</td><td style="${celda}">${escHtml(f.criterio)}</td><td style="${celda}">${escHtml(f.calificacion)}</td><td style="${celda}text-align:center">${f.peso}</td><td style="${celda}text-align:center">${f.aporte}</td></tr>`).join("")}</table>`;
+  return `<p>Cordial saludo,</p><p>Se completó la evaluación de <b>${escHtml(ev.proveedorNombre)}</b> correspondiente a la solicitud <b>${escHtml(solicitud.folio)}</b> de ${escHtml(empresa?.nombre || "")}.</p>`
+    + `<p style="font-size:16px"><b>Resultado final: <span style="color:${colorRes}">${pct.toFixed(1)}% — ${escHtml(clas.texto)}</span></b></p>`
+    + tabla
+    + (ESCALA_CONFIABILIDAD[clas.texto] ? `<p><b>Acción:</b> ${escHtml(ESCALA_CONFIABILIDAD[clas.texto].accion)}</p>` : "")
+    + (ev.observaciones ? `<p><b>Observaciones:</b> ${escHtml(ev.observaciones)}</p>` : "")
+    + (urlPdf ? `<p><a href="${urlPdf}">Descargar el resultado en PDF</a> (el enlace estará disponible por 7 días)</p>` : "")
+    + `<p>Evaluación realizada por ${escHtml(evaluador)}.</p>`;
+}
+
+// genera y descarga el Excel del "Registro Selección y Evaluación de Proveedores" con los datos ya diligenciados
+function descargarExcelEvaluacion(ev, solicitud) {
+  const filas = [];
+  filas.push(["REGISTRO SELECCIÓN Y EVALUACIÓN DE PROVEEDORES"]);
+  filas.push([]);
+  filas.push(["PROVEEDOR (Razón Social):", ev.proveedorNombre]);
+  filas.push(["TIPO DE PROVEEDOR:", ev.tipoProveedor === "compra" ? "Compra" : ev.tipoProveedor === "servicio" ? "Servicio" : "Trabajo"]);
+  filas.push(["FECHA DE SELECCIÓN:", ev.fechaSeleccion, "NIT:", ev.nit, "CC:", ev.cc]);
+  filas.push(["FECHA DE EVALUACIÓN:", ev.fechaEvaluacion]);
+  filas.push(["CIUDAD:", ev.ciudad, "DIRECCIÓN:", ev.direccion]);
+  filas.push(["REPRESENTANTE LEGAL:", ev.representanteLegal, "TELÉFONO:", ev.telefono]);
+  filas.push(["FAX:", ev.fax, "EMAIL:", ev.email]);
+  filas.push([]);
+  filas.push(["SERVICIOS QUE PRESTA", ev.serviciosPresta]);
+  filas.push(["DESCRIPCIÓN", ev.descripcion]);
+  filas.push(["MARCA", ev.marca]);
+  filas.push([]);
+  filas.push([]);
+  if (esEvaluacionV2(ev.criterios)) {
+    filas.push(["N.º", "SISTEMA", "CRITERIO", "CALIFICACIÓN", "PESO", "%"]);
+    CRITERIOS_EVAL_V2.forEach((c) => {
+      const v = ev.criterios?.[c.key];
+      filas.push([c.key, c.sistema, c.texto, ETIQUETA_CALIFICACION_V2[v] || "", c.peso, (FACTOR_CALIFICACION_V2[v] ?? 0) * c.peso]);
+    });
+    filas.push(["", "Peso del sistema: Calidad 40% · SST 30% · Ambiental 30%"]);
+  } else {
+  filas.push(["COMPONENTE", "SUBCOMPONENTE", "CRITERIO", "CALIFICACIÓN (1-10)", "PONDERACIÓN", "%"]);
+  CRITERIOS_EVALUACION.forEach((c) => {
+    const cal = parseFloat(ev.criterios?.[c.key]) || 0;
+    filas.push([c.componente, c.subcomponente, c.texto, cal, c.peso, cal ? ((cal / 10) * c.peso) : 0]);
+  });
+  }
+  const pct = puntajeEvaluacion(ev.criterios) * 100;
+  const clas = clasificacionConfianza(pct);
+  filas.push([]);
+  filas.push(["RESULTADO (%)", pct.toFixed(1)]);
+  filas.push(["CLASIFICACIÓN", clas.texto]);
+  filas.push(["Rangos:", "Poco Confiable ≤ 50%", "Medio Confiable 51%-79%", "Confiable ≥ 80%"]);
+  if (esEvaluacionV2(ev.criterios)) {
+    filas.push(["Acción:", ESCALA_CONFIABILIDAD[clas.texto].accion]);
+    filas.push(["Seguimiento:", ESCALA_CONFIABILIDAD[clas.texto].seguimiento]);
+  }
+  filas.push([]);
+  filas.push(["OBSERVACIONES:", ev.observaciones || ""]);
+  filas.push([]);
+  filas.push(["Aprobado por (cargo):", ev.aprobadoPorCargo || ""]);
+  filas.push(["Realizado por:", ev.firmaRealizada?.nombre || ""]);
+  filas.push(["Cargo:", ev.firmaRealizada?.cargo || ""]);
+  filas.push(["Empresa:", ev.firmaRealizada?.empresa || ""]);
+  filas.push(["Fecha firma:", ev.firmaRealizada?.fecha || ""]);
+  filas.push(["Solicitud:", solicitud.folio]);
+
+  const hoja = XLSX.utils.aoa_to_sheet(filas);
+  hoja["!cols"] = [{ wch: 32 }, { wch: 30 }, { wch: 45 }, { wch: 16 }, { wch: 12 }, { wch: 10 }];
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, hoja, "Evaluación");
+  XLSX.writeFile(libro, `Evaluacion_Proveedor_${(ev.proveedorNombre || "").replace(/[^a-zA-Z0-9]/g, "_")}_${solicitud.folio}.xlsx`);
+}
+
+// permite corregir/agregar el plan de pagos sugerido después de reabrir una solicitud rechazada
+// (el mismo Sí/No y campos que existen al crearla, pero editable desde el detalle)
+function EvaluacionPanel({ solicitud, empresa, proveedores, usuarios = [], currentUser, onGuardar, abierto, onToggle }) {
+  const { mostrar: mostrarToast } = useToast();
+  const [reevaluando, setReevaluando] = useState(false);
+  const [ev, setEv] = useState({ ...evaluacionProveedorVacia(), ...solicitud.evaluacionProveedor });
+  // si la solicitud cambia por fuera (ej. otra persona la actualizó), se resincroniza el estado local
+  useEffect(() => { setEv({ ...evaluacionProveedorVacia(), ...solicitud.evaluacionProveedor }); }, [solicitud.id, solicitud.evaluacionProveedor?.completada, solicitud.evaluacionProveedor?.fechaCompletado]);
+
+  const esCompras = currentUser.rol === "Compras" || currentUser.rol === "Administrador";
+  const yaFinalizada = solicitud.status !== "recepcion";
+
+  // primera vez que se abre: se pre-llena automáticamente con los datos del proveedor adjudicado y de la solicitud
+  const proveedorSugerido = proveedores.find((p) => p.id === ev.proveedorId) || proveedores.find((p) => proveedoresAdjudicadosDetalle(solicitud, proveedores).some((n) => mismoProveedor({ proveedorId: p.id }, n)));
+  // escribe local al instante (fluido) y guarda en segundo plano, sin bloquear la escritura
+  const set = (campo, val) => { const copy = { ...ev, [campo]: val }; setEv(copy); onGuardar(copy); };
+  const setCriterio = (key, val) => { const copy = { ...ev, criterios: { ...ev.criterios, [key]: val } }; setEv(copy); onGuardar(copy); };
+
+  // rellena todos los campos con los datos de un proveedor del catálogo — se usa tanto en la
+  // detección automática como cuando Compras lo elige manualmente (respaldo si la detección falla)
+  const aplicarProveedor = (proveedor) => {
+    const fechaComparativo = solicitud.historialEstados?.find((h) => h.status === "comparativo")?.fecha;
+    const copy = {
+      ...ev,
+      proveedorId: proveedor.id,
+      proveedorNombre: proveedor.nombre,
+      tipoProveedor: proveedor.tipoProveedor || solicitud.tipo,
+      nit: proveedor.nit || "",
+      ciudad: proveedor.ciudad || "",
+      direccion: proveedor.direccion || "",
+      telefono: proveedor.telefono || "",
+      representanteLegal: proveedor.representanteLegal || "",
+      email: proveedor.email || "",
+      fechaSeleccion: ev.fechaSeleccion || (fechaComparativo ? fechaComparativo.slice(0, 10) : solicitud.fechaCreacion) || "",
+      fechaEvaluacion: ev.fechaEvaluacion || hoy(),
+      serviciosPresta: ev.serviciosPresta || proveedor.actividadEconomica || "",
+      descripcion: ev.descripcion || solicitud.items.map((it) => it.nombre).join(", "),
+    };
+    setEv(copy);
+    onGuardar(copy);
+  };
+
+  useEffect(() => {
+    if (esCompras && !ev.completada && !ev.proveedorId && proveedorSugerido) aplicarProveedor(proveedorSugerido);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proveedorSugerido?.id, esCompras]);
+
+  // la evaluación es responsabilidad exclusiva de Compras — nadie más la ve, ni en solo lectura
+  if (!esCompras) return null;
+
+  const pct = puntajeEvaluacion(ev.criterios) * 100;
+  const clas = clasificacionConfianza(pct);
+  // ya completada (solicitud finalizada) y sin haber pedido reevaluar → solo lectura
+  const disabled = !esCompras || (yaFinalizada && !reevaluando);
+  const esRegistroViejoVacio = yaFinalizada && !ev.completada; // solicitudes completadas antes de este formato, sin diligenciar
+
+  const guardarEvaluacion = async () => {
+    const firma = { nombre: currentUser.nombre, cargo: currentUser.cargo || "", empresa: empresa?.nombre || "", fecha: hoy(), fotoUrl: currentUser.firmaFotoUrl || null };
+    const evFinal = { ...ev, completada: true, fechaCompletado: hoy(), fechaEvaluacion: ev.fechaEvaluacion || hoy(), firmaRealizada: firma };
+    const pctF = puntajeEvaluacion(evFinal.criterios) * 100;
+    const clasF = clasificacionConfianza(pctF);
+    // PDF con la matriz de resultados y el resultado final: se guarda en la solicitud y se envía por correo
+    let rutaPdf = "";
+    try {
+      let logoBytes = null;
+      if (empresa?.logoUrl) { try { const rl = await fetch(empresa.logoUrl); if (rl.ok) logoBytes = new Uint8Array(await rl.arrayBuffer()); } catch { /* sin logo */ } }
+      const bytes = await generarEvaluacionPDF({
+        empresa: empresa?.nombre, proveedor: evFinal.proveedorNombre, nit: evFinal.nit, folio: solicitud.folio,
+        tipo: evFinal.tipoProveedor === "compra" ? "Compra" : evFinal.tipoProveedor === "servicio" ? "Servicio" : "Trabajo",
+        fechaEvaluacion: evFinal.fechaEvaluacion, evaluador: currentUser.nombre, cargoEvaluador: currentUser.cargo || "",
+        filas: filasMatrizEvaluacion(evFinal), resultado: `${pctF.toFixed(1)}%`, clasificacion: clasF.texto,
+        accion: ESCALA_CONFIABILIDAD[clasF.texto]?.accion || "", seguimiento: ESCALA_CONFIABILIDAD[clasF.texto]?.seguimiento || "", observaciones: evFinal.observaciones, logoBytes,
+      });
+      rutaPdf = (await subirBytes(bytes, `Evaluacion_${(evFinal.proveedorNombre || "Proveedor").replace(/[^a-zA-Z0-9]/g, "_")}_${solicitud.folio}.pdf`, "evaluaciones")) || "";
+    } catch (e) { console.error("Error generando el PDF de la evaluación:", e); }
+    onGuardar(rutaPdf ? { ...evFinal, pdfResultadoUrl: rutaPdf } : evFinal);
+    setReevaluando(false);
+    // correo automático con la matriz y el resultado final (PDF por enlace): al proveedor, con copia al solicitante y a quien evaluó
+    const prov = proveedores.find((p) => p.id === evFinal.proveedorId);
+    const correosProv = correosDe(prov).length ? correosDe(prov) : [(evFinal.email || "").trim()].filter(Boolean);
+    const copias = [usuarios.find((u) => u.id === solicitud.solicitanteId)?.email, currentUser.email].map((e) => (e || "").trim()).filter(Boolean);
+    const destinatarios = [...new Set([...correosProv, ...copias])];
+    if (destinatarios.length) {
+      const urlPdf = rutaPdf ? await obtenerUrlFirmada(rutaPdf, 604800) : null;
+      enviarCorreo(destinatarios, `Resultado de la evaluación de proveedor — ${evFinal.proveedorNombre} (${solicitud.folio})`, htmlResultadoEvaluacion({ ev: evFinal, solicitud, empresa, evaluador: currentUser.nombre, pct: pctF, clas: clasF, urlPdf }));
+    }
+    mostrarToast(correosProv.length ? `Evaluación guardada y resultado enviado por correo a ${correosProv.join(", ")}` : "Evaluación guardada. El proveedor no tiene correo registrado: el resultado solo se envió al solicitante y a ti.", correosProv.length ? "ok" : "alerta", correosProv.length ? undefined : { duracion: 9000 });
+  };
+
+  const grupos = [];
+  CRITERIOS_EVALUACION.forEach((c) => {
+    let g = grupos.find((x) => x.componente === c.componente && x.subcomponente === c.subcomponente);
+    if (!g) { g = { componente: c.componente, subcomponente: c.subcomponente, items: [] }; grupos.push(g); }
+    g.items.push(c);
+  });
+
+  return (
+    <SeccionColapsable icono={Award} titulo="Evaluación de proveedor" descripcion={!yaFinalizada ? <span className="text-amber-600">Obligatoria para completar — la hace Compras.</span> : undefined} insignia={yaFinalizada && ev.completada && !reevaluando ? <Badge tone="green">Diligenciada</Badge> : null} acciones={<div className="flex items-center gap-2">
+          {ev.completada && <button onClick={() => descargarExcelEvaluacion(ev, solicitud)} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><FileText size={13} /> Descargar Excel</button>}
+          {yaFinalizada && esCompras && !reevaluando && <button onClick={() => setReevaluando(true)} className="text-xs text-indigo-600 underline">{ev.completada ? "Reevaluar" : "Diligenciar ahora"}</button>}
+        </div>} abierto={abierto} onToggle={onToggle}>
+
+      {esRegistroViejoVacio && !reevaluando && (
+        <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          Esta solicitud se completó antes de este formato de evaluación, así que quedó sin diligenciar. Usa "Diligenciar ahora" para llenarla con la información disponible.
+        </div>
+      )}
+
+      {!disabled && (
+        <div>
+          <label className="text-xs text-slate-500 block mb-1">Proveedor a evaluar (elígelo si no se detectó solo)</label>
+          <select disabled={disabled} value={ev.proveedorId || ""} onChange={(e) => { const p = proveedores.find((x) => x.id === e.target.value); if (p) aplicarProveedor(p); }} className="w-full max-w-sm border border-slate-200 rounded-md px-2 py-1.5 text-sm">
+            <option value="">— Elegir del catálogo —</option>
+            {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+          </select>
+        </div>
+      )}
+
+      {/* DATOS DEL PROVEEDOR */}
+      <div className="border border-slate-200 rounded-lg p-3 space-y-2">
+        <div className="text-sm font-medium text-slate-700">Datos del proveedor</div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+          <div><label className="text-slate-500 block mb-0.5">Razón social</label><input disabled={disabled} value={ev.proveedorNombre} onChange={(e) => set("proveedorNombre", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Tipo de proveedor</label><select disabled={disabled} value={ev.tipoProveedor} onChange={(e) => set("tipoProveedor", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50"><option value="">—</option><option value="compra">Compra</option><option value="servicio">Servicio</option><option value="trabajo">Trabajo</option></select></div>
+          <div><label className="text-slate-500 block mb-0.5">NIT</label><input disabled={disabled} value={ev.nit} onChange={(e) => set("nit", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Fecha de selección</label><InputFecha disabled={disabled} value={ev.fechaSeleccion} onChange={(v) => set("fechaSeleccion", v)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Fecha de evaluación</label><InputFecha disabled={disabled} value={ev.fechaEvaluacion} onChange={(v) => set("fechaEvaluacion", v)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Ciudad</label><input disabled={disabled} value={ev.ciudad} onChange={(e) => set("ciudad", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div className="col-span-2"><label className="text-slate-500 block mb-0.5">Dirección</label><input disabled={disabled} value={ev.direccion} onChange={(e) => set("direccion", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Representante legal</label><input disabled={disabled} value={ev.representanteLegal} onChange={(e) => set("representanteLegal", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Teléfono</label><input disabled={disabled} value={ev.telefono} onChange={(e) => set("telefono", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div><label className="text-slate-500 block mb-0.5">Email</label><input disabled={disabled} value={ev.email} onChange={(e) => set("email", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+          <div className="col-span-2 md:col-span-3"><label className="text-slate-500 block mb-0.5">Servicios que presta / descripción</label><input disabled={disabled} value={ev.serviciosPresta} onChange={(e) => set("serviciosPresta", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 disabled:bg-slate-50" /></div>
+        </div>
+      </div>
+
+      {/* CRITERIOS PONDERADOS */}
+      {esEvaluacionV2(ev.criterios) ? (
+      <div className="border border-slate-200 rounded-lg p-3 space-y-3">
+        <div>
+          <div className="text-sm font-medium text-slate-700">Criterios de reevaluación (Calidad · SST · Ambiental)</div>
+          <div className="text-[11px] text-slate-400">Elige para cada criterio si el proveedor Cumple (100%), cumple Parcialmente (50%) o No cumple (0%). Cada opción dice qué significa.</div>
+        </div>
+        {["Calidad", "SST", "Ambiental"].map((sis) => (
+          <div key={sis} className="space-y-2">
+            <div className="text-[11px] font-semibold text-slate-600 uppercase tracking-wide">{sis} <span className="font-normal text-slate-400 normal-case">— peso del sistema {(PESO_SISTEMA_EVAL[sis] * 100).toFixed(0)}%</span></div>
+            {CRITERIOS_EVAL_V2.filter((c) => c.sistema === sis).map((c) => (
+              <div key={c.key} className="border border-slate-200 rounded-md p-2.5 bg-white">
+                <div className="text-xs font-medium text-slate-700 mb-1.5"><span className="text-slate-400 mr-1">{c.key}</span>{c.texto} <span className="text-slate-400 font-normal">(peso {(c.peso * 100).toFixed(0)}%)</span></div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
+                  {[["cumple", c.cumple, "emerald"], ["parcial", c.parcial, "amber"], ["no_cumple", c.noCumple, "rose"]].map(([val, desc, tono]) => {
+                    const sel = ev.criterios?.[c.key] === val;
+                    const clasesSel = { emerald: "border-emerald-400 bg-emerald-50", amber: "border-amber-400 bg-amber-50", rose: "border-rose-400 bg-rose-50" }[tono];
+                    return (
+                      <button key={val} type="button" disabled={disabled} onClick={() => setCriterio(c.key, val)} className={`text-left rounded-md border px-2 py-1.5 text-[11px] leading-snug disabled:cursor-default ${sel ? clasesSel : "border-slate-200 hover:bg-slate-50"}`}>
+                        <div className={`font-semibold mb-0.5 ${sel ? "text-slate-800" : "text-slate-500"}`}>{sel ? "● " : "○ "}{ETIQUETA_CALIFICACION_V2[val]}</div>
+                        <div className="text-slate-500">{desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+        <div className="border-t border-slate-200 pt-2 flex items-center justify-between">
+          <div className="text-sm text-slate-600">Resultado: <b className="text-slate-800">{pct.toFixed(1)}%</b></div>
+          <Badge tone={clas.tone}>{clas.texto}</Badge>
+        </div>
+        {evaluacionProveedorCompleta(ev) && (
+          <div className="text-[11px] bg-slate-50 border border-slate-200 rounded-md p-2 space-y-0.5">
+            <div><b>Acción:</b> {ESCALA_CONFIABILIDAD[clas.texto].accion}</div>
+            <div><b>Seguimiento:</b> {ESCALA_CONFIABILIDAD[clas.texto].seguimiento}</div>
+            {CRITERIOS_EVAL_V2.some((c) => ev.criterios?.[c.key] === "no_cumple") && <div className="text-rose-600">Hay criterios en «No cumple»: infórmalo al proveedor y registra la novedad en las observaciones.</div>}
+          </div>
+        )}
+        <div className="text-[10px] text-slate-400">Poco Confiable ≤ 50% · Medio Confiable 51%-79% · Confiable ≥ 80%</div>
+      </div>
+      ) : (
+      <div className="border border-slate-200 rounded-lg p-3 space-y-3">
+        <div className="text-sm font-medium text-slate-700">Criterios de selección y evaluación (1-10) <span className="text-[11px] text-slate-400 font-normal">— evaluación en el formato anterior</span></div>
+        {grupos.map((g, gi) => (
+          <div key={gi}>
+            <div className="text-[11px] font-medium text-slate-500 mb-1">{g.componente} — {g.subcomponente}</div>
+            <div className="space-y-1">
+              {g.items.map((c) => (
+                <div key={c.key} className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600 flex-1">{c.texto} <span className="text-slate-400">(peso {(c.peso * 100).toFixed(0)}%)</span></span>
+                  <CalificacionSelect value={ev.criterios?.[c.key]} onChange={(v) => setCriterio(c.key, v)} disabled={disabled} />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className="border-t border-slate-200 pt-2 flex items-center justify-between">
+          <div className="text-sm text-slate-600">Resultado: <b className="text-slate-800">{pct.toFixed(1)}%</b></div>
+          <Badge tone={clas.tone}>{clas.texto}</Badge>
+        </div>
+        <div className="text-[10px] text-slate-400">Poco Confiable ≤ 50% · Medio Confiable 51%-79% · Confiable ≥ 80%</div>
+      </div>
+      )}
+
+      <div>
+        <label className="text-xs text-slate-500 block mb-1">Observaciones (opcional)</label>
+        <textarea value={ev.observaciones} onChange={(e) => set("observaciones", e.target.value)} disabled={disabled} rows={2} className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none disabled:bg-slate-50" />
+      </div>
+
+      <div>
+        <label className="text-xs text-slate-500 block mb-0.5">Aprobado por (cargo)</label>
+        <input disabled={disabled} value={ev.aprobadoPorCargo} onChange={(e) => set("aprobadoPorCargo", e.target.value)} className="w-full max-w-xs border border-slate-200 rounded-md px-2 py-1 text-xs disabled:bg-slate-50" />
+      </div>
+
+      <div>
+        <div className="text-xs text-slate-500 mb-1">Firma de quien realiza la evaluación</div>
+        <FirmaBlock rol="evaluación" firma={ev.firmaRealizada} />
+        {!disabled && <div className="text-[10px] text-slate-400 mt-1">Se registra automáticamente con tu nombre, cargo y firma guardada en "Mi perfil" al guardar.</div>}
+      </div>
+
+      {!disabled && !evaluacionProveedorCompleta(ev) && <div className="text-[11px] text-amber-600">Falta calificar todos los criterios para poder {yaFinalizada ? "guardar" : "completar la solicitud"}.</div>}
+      {!disabled && evaluacionProveedorCompleta(ev) && (
+        <div className="flex items-center gap-2">
+          <button onClick={guardarEvaluacion} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium">Guardar evaluación</button>
+          {reevaluando && <button onClick={() => setReevaluando(false)} className="text-xs text-slate-500">Cancelar</button>}
+        </div>
+      )}
+    </SeccionColapsable>
+  );
+}
+
+
+function RecepcionPanel({ solicitud, currentUser, usuarios, proveedores = [], onGuardar, crearNotificacion, abierto, onToggle }) {
+  const { mostrar: mostrarToast } = useToast();
+  const [r, setR] = useState({
+    ...solicitud.recepcion,
+    archivos: solicitud.recepcion.archivos || (solicitud.recepcion.archivoNombre ? [solicitud.recepcion.archivoNombre] : []),
+    // las solicitudes de antes de este cambio traían una sola factura (facturaUrl) — se migra a la lista automáticamente
+    facturas: solicitud.recepcion.facturas || (solicitud.recepcion.facturaUrl ? [{ id: nextId(), numero: "", url: solicitud.recepcion.facturaUrl }] : []),
+    actas: solicitud.recepcion.actas || [],
+  });
+  const set = (fields) => { const copy = { ...r, ...fields, usuario: currentUser.nombre, fecha: hoy() }; setR(copy); onGuardar(copy); };
+  const agregarArchivo = (url) => set({ archivos: [...r.archivos, url] });
+  const quitarArchivo = (i) => set({ archivos: r.archivos.filter((_, idx) => idx !== i) });
+  const agregarActa = (url, itemId) => {
+    set({ actas: [...r.actas, { id: nextId(), url, ...(itemId ? { itemId } : {}) }] });
+    anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto: `Acta de recibo guardada en ${solicitud.folio}`,
+      para: usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol)), mensajePara: `${currentUser.nombre} registró un acta de recibo en ${solicitud.folio}.` });
+  };
+  const quitarActa = (a) => set({ actas: r.actas.filter((x) => x !== a) });
+  // facturas parciales: a medida que el proveedor va despachando, puede llegar más de una (2, 3...).
+  // si el proveedor adjudicado es persona natural, lo que entrega es una cuenta de cobro, no una factura.
+  const adjudicados = proveedoresAdjudicadosDetalle(solicitud, proveedores).map((n) => buscarProveedorDeOrden(n, proveedores));
+  const esPersonaNatural = adjudicados.length > 0 && adjudicados.every((p) => p?.personaNatural === "si");
+  const etiquetaDoc = esPersonaNatural ? "cuenta de cobro" : "factura";
+  const agregarFactura = (url, itemId) => set({ facturas: [...r.facturas, { id: nextId(), numero: "", url, ...(itemId ? { itemId } : {}) }] });
+  const quitarFactura = (id) => set({ facturas: r.facturas.filter((f) => f.id !== id) });
+  const editarNumeroFactura = (id, numero) => set({ facturas: r.facturas.map((f) => (f.id === id ? { ...f, numero } : f)) });
+  const editarComentarioFactura = (id, comentario) => set({ facturas: r.facturas.map((f) => (f.id === id ? { ...f, comentario } : f)) });
+  // fecha de vencimiento de la factura: Contabilidad la usa para programar el pago
+  const editarVencimientoFactura = (id, vencimiento) => set({ facturas: r.facturas.map((f) => (f.id === id ? { ...f, vencimiento } : f)) });
+  const filaFactura = (f) => (
+    <div key={f.id} className="flex items-center gap-1.5">
+      <input value={f.numero} onChange={(e) => editarNumeroFactura(f.id, e.target.value)} placeholder="N.° (opcional)" className="w-24 border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+      <AdjuntarArchivo nombre={f.url} onSeleccionar={() => {}} />
+      <span className="flex items-center gap-1 text-[11px] text-slate-500 shrink-0" title="Fecha de vencimiento: Contabilidad la tiene en cuenta para programar el pago">Vence <InputFecha value={f.vencimiento || ""} onChange={(v) => editarVencimientoFactura(f.id, v)} className="w-32 border border-slate-200 rounded-md px-2 py-1.5 text-xs" /></span>
+      <input defaultValue={f.comentario || ""} onBlur={(e) => { if (e.target.value !== (f.comentario || "")) editarComentarioFactura(f.id, e.target.value); }} placeholder="Comentario de la factura" className="flex-1 min-w-[120px] border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+      <button onClick={() => quitarFactura(f.id)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button>
+    </div>
+  );
+  const variosItems = (solicitud.items || []).length > 1;
+  // OT/OS: se puede recibir con UNA sola factura y/o UNA sola acta para todos los ítems; si se marca, lo que va por ítem se oculta
+  const esServ = solicitud.tipo === "servicio";
+  const facturaUnica = esServ && variosItems && !!r.facturaUnica;
+  const actaUnica = esServ && variosItems && !!r.actaUnica;
+  const ocultasFact = facturaUnica ? r.facturas.filter((f) => f.itemId).length : 0;
+  const ocultasActa = actaUnica ? r.actas.filter((a) => itemIdActa(a)).length : 0;
+  const facturasGenerales = variosItems ? r.facturas.filter((f) => !f.itemId) : r.facturas;
+  const actasGenerales = variosItems ? r.actas.filter((a) => !itemIdActa(a)) : r.actas;
+  // estadoRecepcion: null (pendiente) | "satisfaccion" | "observaciones" — cualquiera de las dos últimas cuenta
+  // como "recibido" para el resto del flujo (avanzar, evaluación); solo cambia si quedó con observaciones o no.
+  const estado = r.recibidoSatisfaccion ? (r.tipoRecepcion || "satisfaccion") : null;
+  const elegir = (tipo) => {
+    // si cambia la forma de recepción, el envío anterior a Compras ya no aplica y se puede volver a enviar
+    set({ recibidoSatisfaccion: true, tipoRecepcion: tipo, ...(tipo !== estado ? { enviadoACompras: null } : {}) });
+    anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto: tipo === "observaciones" ? `Recepción de ${solicitud.folio} registrada con observaciones` : `Recepción de ${solicitud.folio} registrada a satisfacción`,
+      para: usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol)), mensajePara: `${currentUser.nombre} registró la recepción de ${solicitud.folio} ${tipo === "observaciones" ? "con observaciones" : "a satisfacción"}: ya puedes evaluar al proveedor y completar la solicitud.` });
+  };
+
+  const enviarACompras = () => {
+    const textoTipo = estado === "observaciones" ? "con observaciones" : "a satisfacción";
+    const coment = (r.comentario || "").trim();
+    const equipoCompras = usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol) && u.email);
+    if (equipoCompras.length) {
+      enviarCorreo(
+        equipoCompras.map((u) => u.email),
+        `Recepción ${textoTipo}: ${solicitud.folio}`,
+        `<p>Hola,</p><p>${currentUser.nombre} registró la recepción de la solicitud <b>${solicitud.folio}</b> ${textoTipo}${coment ? ":</p><p><i>\"" + coment + "\"</i></p>" : ".</p>"}<p>${estado === "observaciones" ? "Queda pendiente de revisión." : "Ya puedes evaluar al proveedor y completar la solicitud."}</p>`
+      );
+    }
+    usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol)).forEach((u) => crearNotificacion?.(u.id, `${currentUser.nombre} registró la recepción de ${solicitud.folio} ${textoTipo}${coment ? `: "${coment}"` : ""}`, solicitud.id));
+    // queda guardado en la solicitud: cualquier usuario que entre después ve que ya se envió, y no el botón
+    set({ enviadoACompras: { por: currentUser.nombre, fecha: hoy(), tipo: estado } });
+    mostrarToast("Enviado a Compras");
+  };
+
+  return (
+    <SeccionColapsable icono={PackageCheck} titulo="Recepción" insignia={<>{estado === "satisfaccion" && <Badge tone="green">Recibida a satisfacción</Badge>}{estado === "observaciones" && <Badge tone="amber">Recibida con observaciones</Badge>}{!estado && <Badge tone="amber">Pendiente de recepción</Badge>}</>} abierto={abierto} onToggle={onToggle}>
+      <div>
+        <label className="text-xs font-medium text-slate-500 mb-1 block">Soportes de recepción (puedes adjuntar varios)</label>
+        <div className="space-y-1.5">
+          {r.archivos.map((url, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <AdjuntarArchivo nombre={url} onSeleccionar={() => {}} />
+              <button onClick={() => quitarArchivo(i)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button>
+            </div>
+          ))}
+          <AdjuntarArchivo nombre={null} label={r.archivos.length ? "Adjuntar otro archivo (PDF/foto)" : "Adjuntar soporte de recepción (PDF/foto)"} onSeleccionar={agregarArchivo} />
+        </div>
+      </div>
+      {(solicitud.items || []).length > 1 && (() => {
+        const rec = r.itemsRecibidos || {};
+        const n = solicitud.items.filter((it) => rec[it.id]?.recibido).length;
+        const marcar = (it, v) => set({ itemsRecibidos: { ...rec, [it.id]: v ? { recibido: true, fecha: hoy(), por: currentUser.nombre, nota: rec[it.id]?.nota || "" } : { recibido: false, nota: rec[it.id]?.nota || "" } } });
+        const nota = (it, t) => set({ itemsRecibidos: { ...rec, [it.id]: { ...(rec[it.id] || {}), nota: t } } });
+        return (
+          <div>
+            <label className="text-xs font-medium text-slate-500 mb-1 flex items-center gap-2">Recepción por ítem <span className="text-slate-400 font-normal">({n} de {solicitud.items.length} recibidos)</span></label>
+            <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+              {solicitud.items.map((it, i) => (
+                <div key={it.id} className="px-3 py-1.5 text-xs space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <label className="flex items-center gap-2 text-slate-700 min-w-[200px]"><input type="checkbox" checked={!!rec[it.id]?.recibido} onChange={(e) => marcar(it, e.target.checked)} /> {i + 1}. {it.nombre} <span className="text-slate-400">({it.cantidad} {it.unidad})</span></label>
+                    {rec[it.id]?.recibido && <span className="text-emerald-600">✓ {rec[it.id].fecha}</span>}
+                    <input defaultValue={rec[it.id]?.nota || ""} onBlur={(e) => { if (e.target.value !== (rec[it.id]?.nota || "")) nota(it, e.target.value); }} placeholder="Nota (opcional)" className="flex-1 min-w-[140px] border border-slate-200 rounded-md px-2 py-1 text-xs" />
+                    {!facturaUnica && <AdjuntarArchivo small nombre={null} label={`+ ${esPersonaNatural ? "Cuenta de cobro" : "Factura"}`} carpeta="facturas" onSeleccionar={(url) => agregarFactura(url, it.id)} />}
+                    {!actaUnica && <AdjuntarArchivo small nombre={null} label="+ Acta de recibo" carpeta="actas-trabajo" onSeleccionar={(url) => agregarActa(url, it.id)} />}
+                  </div>
+                  {((!facturaUnica && r.facturas.some((f) => f.itemId === it.id)) || (!actaUnica && r.actas.some((a) => itemIdActa(a) === it.id))) && (
+                    <div className="pl-6 space-y-1.5">
+                      {!facturaUnica && r.facturas.filter((f) => f.itemId === it.id).map(filaFactura)}
+                      {!actaUnica && r.actas.filter((a) => itemIdActa(a) === it.id).map((a) => (
+                        <div key={a.id} className="flex items-center gap-2"><span className="text-[11px] text-slate-500 w-24">Acta de recibo</span><AdjuntarArchivo nombre={urlActa(a)} onSeleccionar={() => {}} /><button onClick={() => quitarActa(a)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button></div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+      <div className="grid sm:grid-cols-2 gap-3">
+        <div>
+          {esServ && variosItems && (
+            <label className="flex items-center gap-2 text-xs text-slate-700 mb-1.5 cursor-pointer"><input type="checkbox" checked={facturaUnica} onChange={(e) => set({ facturaUnica: e.target.checked })} /> {esPersonaNatural ? "Una sola cuenta de cobro para todos los ítems" : "Una sola factura para todos los ítems"}</label>
+          )}
+          <label className="text-xs font-medium text-slate-500 mb-1 block">{esPersonaNatural ? "Cuenta(s) de cobro del proveedor" : "Factura(s) del proveedor"} <span className="text-slate-400 font-normal">{facturaUnica ? "(única, para todos los ítems)" : variosItems ? "(generales; las de cada ítem se adjuntan arriba, junto a su nota)" : "(pueden ser varias, a medida que despache)"}</span></label>
+          <div className="space-y-1.5">
+            {facturasGenerales.map(filaFactura)}
+            <AdjuntarArchivo nombre={null} label={facturasGenerales.length ? `Adjuntar otra ${etiquetaDoc} (parcial)` : variosItems ? `Adjuntar ${etiquetaDoc} general (varios ítems)` : `Adjuntar ${etiquetaDoc} del proveedor (PDF)`} carpeta="facturas" onSeleccionar={agregarFactura} />
+          </div>
+        </div>
+        <div>
+          {esServ && variosItems && (
+            <label className="flex items-center gap-2 text-xs text-slate-700 mb-1.5 cursor-pointer"><input type="checkbox" checked={actaUnica} onChange={(e) => set({ actaUnica: e.target.checked })} /> Una sola acta para todos los ítems</label>
+          )}
+          {ocultasFact > 0 && <div className="text-[10px] text-amber-600 mb-1">Hay {ocultasFact} {etiquetaDoc}(s) cargadas por ítem que no se muestran mientras esté marcada «una sola {etiquetaDoc}».</div>}
+          {ocultasActa > 0 && <div className="text-[10px] text-amber-600 mb-1">Hay {ocultasActa} acta(s) cargadas por ítem que no se muestran mientras esté marcada «una sola acta».</div>}
+          <label className="text-xs font-medium text-slate-500 mb-1 block">{actaUnica ? "Acta de recibo única (para todos los ítems)" : "Acta de recibo (opcional, puedes adjuntar varias)"}</label>
+          <div className="space-y-1.5">
+            {actasGenerales.map((a, i) => (
+              <div key={a.id || i} className="flex items-center gap-2">
+                <AdjuntarArchivo nombre={urlActa(a)} onSeleccionar={() => {}} />
+                <button onClick={() => quitarActa(a)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button>
+              </div>
+            ))}
+            <AdjuntarArchivo nombre={null} label={actasGenerales.length ? "Adjuntar otra acta" : variosItems ? "Adjuntar acta general (varios ítems)" : "Adjuntar acta de recibo (PDF/foto)"} carpeta="actas-trabajo" onSeleccionar={agregarActa} />
+          </div>
+          <label htmlFor={`variaciones-${solicitud.id}`} className="text-xs font-medium text-slate-500 mt-3 mb-1 block">{`En caso de variaciones en la ${solicitud.tipo === "servicio" ? "OT/OS" : "OC"} inicial, favor registrar aquí los detalles:`}</label>
+          <textarea id={`variaciones-${solicitud.id}`} value={r.variacionesOT || ""} onChange={(e) => setR({ ...r, variacionesOT: e.target.value })} onBlur={() => { if ((r.variacionesOT || "") !== (solicitud.recepcion?.variacionesOT || "")) { set({ variacionesOT: r.variacionesOT || "" }); anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto: `Variaciones de la OT/OS de ${solicitud.folio} registradas`, para: usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol)), mensajePara: `${currentUser.nombre} registró variaciones en la OT/OS de ${solicitud.folio}: "${(r.variacionesOT || "").slice(0, 160)}"` }); } }} rows={3} placeholder="Detalla qué varió frente a la orden inicial (cantidades, alcance, fechas, valores...)" className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs bg-white" />
+        </div>
+      </div>
+      <div className="flex gap-4">
+        <label className="flex items-center gap-2 text-sm text-slate-700"><input type="radio" name={`recepcion-${solicitud.id}`} checked={estado === "satisfaccion"} onChange={() => elegir("satisfaccion")} /> Recibido a satisfacción</label>
+        <label className="flex items-center gap-2 text-sm text-slate-700"><input type="radio" name={`recepcion-${solicitud.id}`} checked={estado === "observaciones"} onChange={() => elegir("observaciones")} /> Recibido con observaciones</label>
+      </div>
+      <div><label className="text-xs font-medium text-slate-500 flex items-center gap-1"><MessageSquare size={12} /> Observaciones {estado === "observaciones" ? "(describe las observaciones)" : "(opcional)"}</label><textarea value={r.comentario} onChange={(e) => set({ comentario: e.target.value })} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none" /></div>
+      {estado === "observaciones" && !r.comentario.trim() && <div className="text-[11px] text-amber-600">Describe en las observaciones qué fue lo que pasó.</div>}
+      {estado && (estado !== "observaciones" || r.comentario.trim()) && (
+        r.enviadoACompras
+          ? <div className="text-[11px] text-emerald-600 flex items-center gap-1"><CheckCircle2 size={12} /> Enviado a Compras por {r.enviadoACompras.por} · {r.enviadoACompras.fecha}</div>
+          : <div className="flex items-center gap-2">
+              <button onClick={enviarACompras} className={`text-xs text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1 ${estado === "observaciones" ? "bg-amber-600" : "bg-emerald-600"}`}><Send size={13} /> Enviar a Compras</button>
+            </div>
+      )}
+      {!estado && <div className="text-[11px] text-amber-600">Marca cómo se recibió para que Compras pueda hacer la evaluación y finalizar la solicitud.</div>}
+      {estado === "satisfaccion" && <div className="text-[11px] text-emerald-600">✓ Recibida a satisfacción — falta que Compras complete la evaluación del proveedor para finalizar.</div>}
+      {estado === "observaciones" && <div className="text-[11px] text-amber-600">✓ Recibida con observaciones — falta que Compras complete la evaluación del proveedor para finalizar.</div>}
+    </SeccionColapsable>
+  );
+}
+
+/* ---------------------------------------------------------
+   ORDEN DE COMPRA / TRABAJO — documento consolidado
+--------------------------------------------------------- */
+function OrdenDocumento({ solicitud, empresa, area, departamento, solicitante, proveedores, conceptosGasto }) {
+  const d = desgloseSolicitud(solicitud);
+  const exportarPDF = () => window.print();
+  const conceptoGasto = conceptosGasto.find((c) => c.id === solicitud.conceptoGastoId);
+  const nombreProv = (c) => proveedores.find((p) => p.id === c.proveedorId)?.nombre || c.proveedorNombre || "—";
+  const pagoActivo = solicitud.tipo === "servicio";
+  const mostrarAiu = aiuVisible(solicitud);
+  // proveedor principal para el encabezado tipo "orden de trabajo" — si hay más de uno adjudicado,
+  // se usa el primero y se listan los demás dentro de la tabla de ítems más abajo
+  const proveedoresPrincipales = proveedoresAdjudicadosDetalle(solicitud, proveedores);
+  const proveedorPrincipalCat = proveedoresPrincipales[0] ? proveedores.find((p) => p.id === proveedoresPrincipales[0].proveedorId) : null;
+  const nombreProveedorPrincipal = proveedoresPrincipales.length > 1 ? proveedoresPrincipales.map((p) => p.proveedorNombre).join(" / ") : (proveedoresPrincipales[0]?.proveedorNombre || "—");
+  const nitProveedorPrincipal = proveedorPrincipalCat?.nit || "—";
+  const direccionProveedorPrincipal = proveedorPrincipalCat?.direccion || "—";
+  const telefonoProveedorPrincipal = proveedorPrincipalCat?.telefono || "—";
+
+  return (
+    <div>
+      <style>{`
+        @media print {
+          .print-wrapper-oculto { display: block !important; }
+          body * { visibility: hidden; }
+          #orden-imprimible, #orden-imprimible * { visibility: visible; }
+          #orden-imprimible { position: absolute; left: 0; top: 0; width: 100%; border: none !important; }
+          #orden-imprimible .no-print { display: none !important; }
+          #orden-imprimible .salto-pagina { page-break-before: always; }
+        }
+      `}</style>
+    <div id="orden-imprimible" style={estiloDocumento()} className="bg-white border-2 border-slate-800 p-6 space-y-4 text-sm">
+      {/* ENCABEZADO ESTILO CARTA MEMBRETADA */}
+      <div className="flex justify-between items-start gap-4 pb-2">
+        <div className="flex items-start gap-3">
+          {empresa?.logoUrl && <img src={empresa.logoUrl} alt={empresa.nombre} className="h-14 max-w-[120px] object-contain" />}
+          <div>
+            <div className="text-lg font-bold text-slate-800 uppercase">{empresa?.nombre}</div>
+            <div className="text-xs text-slate-600">Nit: {empresa?.nit || "—"}</div>
+          </div>
+        </div>
+        <div className="border-2 border-slate-800 text-center shrink-0">
+          <div className="px-3 py-1 border-b-2 border-slate-800 text-xs font-semibold uppercase">{solicitud.tipo === "compra" ? "Solicitud de Compra" : "Orden de Trabajo"}</div>
+          <div className="px-3 py-1 text-sm font-bold">No {solicitud.folio}</div>
+        </div>
+      </div>
+
+      {/* DATOS EN RECUADRO, ESTILO FORMULARIO */}
+      <table className="w-full text-xs border-collapse border border-slate-400">
+        <tbody>
+          <tr>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50 w-32">FECHA:</td>
+            <td className="border border-slate-400 px-2 py-1" colSpan={3}>{solicitud.fechaCreacion}</td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50">Proveedor:</td>
+            <td className="border border-slate-400 px-2 py-1">{nombreProveedorPrincipal}</td>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50 w-24">NIT:</td>
+            <td className="border border-slate-400 px-2 py-1">{nitProveedorPrincipal}</td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50">Dirección:</td>
+            <td className="border border-slate-400 px-2 py-1">{direccionProveedorPrincipal}</td>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50">Teléfono:</td>
+            <td className="border border-slate-400 px-2 py-1">{telefonoProveedorPrincipal}</td>
+          </tr>
+          <tr>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50">Oficina Solicitante:</td>
+            <td className="border border-slate-400 px-2 py-1">{area?.nombre}{departamento && ` — ${departamento.nombre}`}</td>
+            <td className="border border-slate-400 px-2 py-1 font-semibold bg-slate-50">Responsable:</td>
+            <td className="border border-slate-400 px-2 py-1">{solicitante?.nombre}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div className="border border-slate-400 p-2">
+        <div className="text-xs font-semibold mb-1">DETALLE {solicitud.tipo === "compra" ? "DE LA COMPRA AUTORIZADA" : "DEL TRABAJO AUTORIZADO"}:</div>
+        <div className="text-xs text-slate-700">{solicitud.objetivo}</div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 text-xs text-slate-600">
+        <div><b>Centro de costo:</b> {solicitud.centroCosto || conceptoGasto?.centroCosto || "—"}</div><div><b>Concepto de gasto:</b> {conceptoGasto ? labelConcepto(conceptoGasto) : "—"}</div>
+      </div>
+
+      {/* ÍTEMS Y PROVEEDOR ADJUDICADO */}
+      <div>
+        <div className="text-xs font-medium text-slate-500 mb-1">Ítems adjudicados</div>
+        <table className="w-full text-xs">
+          <thead className="text-slate-400 border-b border-slate-200">
+            <tr>
+              <th className="text-left py-1 px-2 w-8">#</th>
+              <th className="text-left py-1 px-2">Ítem</th>
+              <th className="text-right py-1 px-2">Cant.</th>
+              <th className="text-left py-1 px-2">Proveedor</th>
+              {mostrarAiu ? (
+                <>
+                  <th className="text-right py-1 px-2">Costo Directo</th>
+                  <th className="text-right py-1 px-2">AIU</th>
+                  <th className="text-right py-1 px-2">Total</th>
+                </>
+              ) : (
+                <th className="text-right py-1 px-2">Total</th>
+              )}
+            </tr>
+          </thead>
+          <tbody>{solicitud.items.map((it) => { const idx = idxCotizacionActiva(it, pagoActivo); const cot = it.cotizaciones[idx]; const dd = desgloseItem(it, pagoActivo);
+            const aiuUsado = tieneAiuValores(cot?.aiu) ? cot.aiu : (it.aiu || {});
+            const aiuTexto = `A${aiuUsado.administracionPct || 0} U${aiuUsado.utilidadPct || 0} I${aiuUsado.imprevistosPct || 0}`;
+            return (
+              <tr key={it.id} className="border-t border-slate-100">
+                <td className="py-1.5 px-2 text-slate-500">{solicitud.items.findIndex((x) => x.id === it.id) + 1}</td>
+                <td className="py-1.5 px-2">{it.nombre}</td>
+                <td className="py-1.5 px-2 text-right whitespace-nowrap">{it.cantidad} {it.unidad}</td>
+                <td className="py-1.5 px-2">{cot ? nombreProv(cot) : "—"}</td>
+                {mostrarAiu ? (
+                  <>
+                    <td className="py-1.5 px-2 text-right">{fmt(dd.subtotal)}</td>
+                    <td className="py-1.5 px-2 text-right whitespace-nowrap">{aiuTexto}%</td>
+                    <td className="py-1.5 px-2 text-right">{fmt(totalConAiuCotizacion(dd, cot, it.aiu))}</td>
+                  </>
+                ) : (
+                  <td className="py-1.5 px-2 text-right">{fmt(dd.total)}</td>
+                )}
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+
+      {/* HISTÓRICO DE COTIZACIONES POR ÍTEM — en compra se ven las hasta 3 recibidas; en servicio
+          solo el proveedor adjudicado (sin precio inicial ni score, que no aportan al documento final) */}
+      {solicitud.items.some((it) => it.cotizaciones.length > 0) && (
+        <div>
+          <div className="text-xs font-medium text-slate-500 mb-1">{pagoActivo ? "Proveedor adjudicado por ítem" : "Histórico de cotizaciones recibidas"}</div>
+          {solicitud.items.filter((it) => it.cotizaciones.length > 0).map((it) => {
+            const scored = calcularScores(it.cotizaciones, it.cantidad, pagoActivo, it.aiu);
+            const bestIdx = mejorCotizacionIdx(it.cotizaciones, it.cantidad, pagoActivo, it.aiu);
+            const elegidaIdx = it.cotizacionSeleccionada ?? bestIdx;
+            const filas = pagoActivo ? [scored[elegidaIdx]].filter(Boolean) : scored;
+            return (
+              <div key={it.id} className="mb-2">
+                <div className="text-[11px] font-medium text-slate-600">{it.nombre} ({it.cantidad} {it.unidad})</div>
+                <table className="w-full text-[11px] mb-1">
+                  <thead className="text-slate-400 border-b border-slate-100">
+                    <tr>
+                      <th className="text-left py-0.5 px-1.5">Proveedor</th>
+                      {!pagoActivo && <th className="text-right py-0.5 px-1.5">Precio inicial</th>}
+                      <th className="text-right py-0.5 px-1.5">Valor después de descuento</th>
+                      <th className="text-right py-0.5 px-1.5">Total</th>
+                      <th className="text-right py-0.5 px-1.5">Entrega</th>
+                      {!pagoActivo && <th className="text-right py-0.5 px-1.5">Score</th>}
+                      {!pagoActivo && <th className="text-center py-0.5 px-1.5">Elegida</th>}
+                    </tr>
+                  </thead>
+                  <tbody>{filas.map((c, i) => (
+                    <tr key={i} className="border-t border-slate-50">
+                      <td className="py-0.5 px-1.5">{nombreProv(c)}</td>
+                      {!pagoActivo && <td className="py-0.5 px-1.5 text-right">{fmt(c.precioUnitario)}</td>}
+                      <td className="py-0.5 px-1.5 text-right">{parseFloat(c.precioUnitario) > 0 ? fmt(precioFinalEfectivo(c)) : "—"}</td>
+                      <td className="py-0.5 px-1.5 text-right">{fmt(pagoActivo ? totalConAiuCotizacion(c, c, it.aiu) : c.total)}</td>
+                      <td className="py-0.5 px-1.5 text-right">{c.diasEntrega} días</td>
+                      {!pagoActivo && <td className="py-0.5 px-1.5 text-right">{(c.score * 100).toFixed(0)}%</td>}
+                      {!pagoActivo && <td className="py-0.5 px-1.5 text-center">{i === elegidaIdx ? "✓" : ""}</td>}
+                    </tr>
+                  ))}</tbody>
+                </table>
+                {!pagoActivo && it.observacionSeleccion && <div className="text-[11px] text-amber-700 italic">Justificación de selección no sugerida: "{it.observacionSeleccion}"</div>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TOTALES */}
+      {mostrarAiu ? (
+        <div className="flex justify-end text-sm border-t border-slate-200 pt-2">
+          <div className="text-right space-y-0.5">
+            <div className="text-xs text-slate-500">Costo Directo: {fmt(d.costoDirecto)}</div>
+            <div className="text-xs text-slate-500">Administración ({solicitud.aiu?.administracionPct || 0}%): {fmt(d.administracion)} · Utilidad ({solicitud.aiu?.utilidadPct || 0}%): {fmt(d.utilidad)}</div>
+            <div className="text-xs text-slate-500">Imprevistos ({solicitud.aiu?.imprevistosPct || 0}%): {fmt(d.imprevistos)} · IVA (19%): {fmt(d.ivaUtilidad)}</div>
+            <div><span className="text-slate-500">Total: </span><b className="text-slate-800">{fmt(d.total)}</b></div>
+          </div>
+        </div>
+      ) : solicitud.tipo === "servicio" ? (
+        <div className="flex justify-end text-sm border-t border-slate-200 pt-2">
+          <div className="text-right">
+            <div className="text-xs text-slate-500">Costo Directo: {fmt(d.costoDirecto)}</div>
+            <div><span className="text-slate-500">Total: </span><b className="text-slate-800">{fmt(d.total)}</b></div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex justify-end text-sm border-t border-slate-200 pt-2">
+          <div className="text-right">
+            <div className="text-xs text-slate-500">Subtotal: {fmt(d.subtotal)} · IVA: {fmt(d.iva)}</div>
+            <div><span className="text-slate-500">Total: </span><b className="text-slate-800">{fmt(d.total)}</b></div>
+          </div>
+        </div>
+      )}
+
+      {/* SON: (monto en letras) */}
+      <div className="text-xs font-semibold border-t border-b border-slate-300 py-1.5">SON: {numeroALetras(d.total)}</div>
+
+      {/* FORMA DE PAGO Y PLAZO DE ENTREGA */}
+      <table className="w-full text-xs border-collapse border border-slate-400">
+        <tbody>
+          <tr>
+            <td className="border border-slate-400 px-2 py-2 align-top w-1/2">
+              <div className="font-semibold mb-1">FORMA / FECHA ESTIMADA DE PAGO:</div>
+              <div className="text-slate-600">{(() => { const tr = tramosDePagoSolicitud(solicitud).filter((t) => parseFloat(t.valor) > 0); return tr.length ? tr.map((t) => `${t.tipo}${t.itemNombre ? ` (${t.itemNombre})` : ""}: ${fmt(t.valor)} — ${t.fecha || "sin fecha"}`).join(" · ") : "Sin definir"; })()}</div>
+            </td>
+            <td className="border border-slate-400 px-2 py-2 align-top w-1/2">
+              <div className="font-semibold mb-1">PLAZO ENTREGA {solicitud.tipo === "compra" ? "MATERIALES" : "TRABAJOS"}:</div>
+              <div className="text-slate-600">{solicitud.folio}{solicitud.fechaEstimada && ` — ${solicitud.fechaEstimada}`}</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* AUTORIZA / ACEPTADO */}
+      <table className="w-full text-xs border-collapse border border-slate-400 mt-6">
+        <tbody>
+          <tr>
+            <td className="border border-slate-400 px-2 pt-8 pb-2 text-center w-1/2">
+              <div className="border-t border-slate-800 pt-1 mx-4">AUTORIZA</div>
+            </td>
+            <td className="border border-slate-400 px-2 pt-8 pb-2 text-center w-1/2">
+              <div className="border-t border-slate-800 pt-1 mx-4">ACEPTADO</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div className="border border-slate-400 p-2">
+        <div className="text-xs font-semibold mb-1">OBSERVACIONES:</div>
+        <div className="text-xs text-slate-600 min-h-[24px]">{solicitud.recepcion?.comentario || ""}</div>
+      </div>
+
+      {/* REVISIÓN DE COMPRAS */}
+      {solicitud.tipo === "compra" && solicitud.revisionCompras.estado !== "no_aplica" && (
+        <div className="text-xs"><b className="text-slate-500">Revisión de Compras:</b> {solicitud.revisionCompras.estado} — {solicitud.revisionCompras.usuario || "—"} ({solicitud.revisionCompras.fecha || "—"}){solicitud.revisionCompras.observacion && ` · "${solicitud.revisionCompras.observacion}"`}</div>
+      )}
+
+      {/* FIRMAS */}
+      <div className="salto-pagina">
+        <div className="text-xs font-medium text-slate-500 mb-2">Historial de firmas y aprobaciones (registro digital interno)</div>
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          {[["Solicitante", solicitud.firmas.solicitante], ...(solicitud.firmas.jefe?.nombre ? [["Jefe de área (flujo anterior)", solicitud.firmas.jefe]] : []), ["Director de área", solicitud.firmas.director], ["Dirección financiera", solicitud.firmas.financiera], ["Gerencia", solicitud.firmas.gerencia]].map(([rol, f]) => (
+            <div key={rol} className="border border-slate-200 rounded-md p-2">
+              <div className="text-[11px] text-slate-400">{rol}</div>
+              {f?.nombre ? (
+                <>
+                  {f.fotoUrl && <ImagenPrivada path={f.fotoUrl} className="h-8 object-contain my-1" alt="" />}
+                  <div className="font-medium text-slate-700">{f.nombre}</div>
+                  <div className="text-[11px] text-slate-400">{f.fecha}{f.aprobado === false ? " · Rechazado" : f.aprobado ? " · Aprobado" : ""}</div>
+                  {f.observacion && <div className="text-[11px] text-slate-500 italic mt-0.5">"{f.observacion}"</div>}
+                </>
+              ) : <div className="text-slate-400">Pendiente</div>}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* PLAN DE PAGOS (por ítem) */}
+      {(() => {
+        const filas = solicitud.items.map((it, idx) => {
+          const conf = planConfirmadoItem(solicitud, it);
+          // el plan vigente de cada ítem — igual que en "Plan de pagos por ítem": si el proveedor exige pago anticipado, nunca se lista
+          // como "Pago único" (se reparte en anticipo y saldo)
+          const plan = conf ? planOficialItem(solicitud, it) : planInicialItem(solicitud, it, totalItemConAiu(it, solicitud.tipo === "servicio"));
+          return { it, idx, conf, tramos: tramosDePago(plan).filter((t) => parseFloat(t.valor) > 0) };
+        }).filter((f) => f.tramos.length);
+        if (!filas.length) return null;
+        return (
+          <div>
+            <div className="text-xs font-medium text-slate-500 mb-1">Plan de pagos por ítem</div>
+            {filas.map((f) => (
+              <div key={f.it.id} className="mb-1.5">
+                <div className="text-[11px] font-medium text-slate-600">{f.idx + 1}. {f.it.nombre} {f.conf ? "(confirmado)" : "(sugerido por el solicitante — sin confirmar)"}</div>
+                <table className="w-full text-[11px]">
+                  <tbody>{f.tramos.map((t, i) => (
+                    <tr key={i} className="border-t border-slate-50"><td className="py-0.5 px-1.5">{t.tipo}</td><td className="py-0.5 px-1.5 text-right">{fmt(t.valor)}</td><td className="py-0.5 px-1.5 text-right">{t.fecha || "—"}</td><td className="py-0.5 px-1.5 text-center">{t.pagado ? "✓" : ""}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* OC ENVIADA Y RECEPCIÓN */}
+      {((solicitud.ocEnviada.ordenesProveedor && solicitud.ocEnviada.ordenesProveedor.length) || (solicitud.recepcion.archivos && solicitud.recepcion.archivos.length) || solicitud.recepcion.comentario) && (
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div><div className="font-medium text-slate-500 mb-0.5">Órdenes enviadas al proveedor</div>
+            {(solicitud.ocEnviada.ordenesProveedor || []).length ? (solicitud.ocEnviada.ordenesProveedor || []).map((o, i) => (
+              <div key={i} className="text-slate-600">{o.proveedorNombre}: {o.archivoFirmadoUrl ? `firmada por ${o.usuario} · ${o.fecha}` : "sin firmar"}</div>
+            )) : <div className="text-slate-600">—</div>}
+          </div>
+          <div><div className="font-medium text-slate-500 mb-0.5">Recepción</div><div className="text-slate-600">{solicitud.recepcion.recibidoSatisfaccion ? (solicitud.recepcion.tipoRecepcion === "observaciones" ? "Recibido con observaciones" : "Recibido a satisfacción") : "Pendiente"}{solicitud.recepcion.archivos?.length > 0 && ` · ${solicitud.recepcion.archivos.length} archivo(s) adjunto(s)`}{solicitud.recepcion.comentario && <div className="italic">"{solicitud.recepcion.comentario}"</div>}</div></div>
+        </div>
+      )}
+
+      {/* EVALUACIÓN */}
+      {solicitud.evaluacionProveedor && Object.keys(solicitud.evaluacionProveedor.criterios || {}).length > 0 && (
+        <div>
+          <div className="text-xs font-medium text-slate-500 mb-1">Evaluación de proveedor{solicitud.evaluacionProveedor.proveedorNombre ? ` — ${solicitud.evaluacionProveedor.proveedorNombre}` : ""}</div>
+          <div className="text-xs text-slate-600">
+            Resultado: <b>{(puntajeEvaluacion(solicitud.evaluacionProveedor.criterios) * 100).toFixed(1)}%</b> — {clasificacionConfianza(puntajeEvaluacion(solicitud.evaluacionProveedor.criterios) * 100).texto}
+            {solicitud.evaluacionProveedor.observaciones && <div className="italic mt-0.5">"{solicitud.evaluacionProveedor.observaciones}"</div>}
+          </div>
+        </div>
+      )}
+
+      {/* HISTORIAL DE ESTADOS / LEAD TIME */}
+      <div>
+        <div className="text-xs font-medium text-slate-500 mb-1">Historial del proceso (lead time)</div>
+        <table className="w-full text-[11px]">
+          <thead className="text-slate-400 border-b border-slate-100"><tr><th className="text-left py-0.5">Etapa</th><th className="text-left py-0.5">Fecha/hora</th><th className="text-right py-0.5">Duración</th></tr></thead>
+          <tbody>{solicitud.historialEstados.map((h, i) => (
+            <tr key={i} className="border-t border-slate-50"><td className="py-0.5">{PASOS.find((p) => p.key === h.status)?.label || h.status}</td><td className="py-0.5">{new Date(h.fecha).toLocaleString("es-CO")}</td><td className="py-0.5 text-right">{i === 0 ? "—" : duracion(solicitud.historialEstados[i - 1].fecha, h.fecha)}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+
+      {/* NOTIFICACIONES */}
+      {solicitud.notificaciones.length > 0 && (
+        <div>
+          <div className="text-xs font-medium text-slate-500 mb-1">Notificaciones enviadas</div>
+          {solicitud.notificaciones.map((n, i) => <div key={i} className="text-[11px] text-slate-500 border-t border-slate-50 pt-0.5">{new Date(n.fecha).toLocaleString("es-CO")} — {n.mensaje}</div>)}
+        </div>
+      )}
+
+      <div className="text-[11px] text-slate-400 border-t border-slate-200 pt-2">Documento generado automáticamente por el sistema de Gestión de Compras, incluye el histórico completo de cotizaciones, aprobaciones y transacciones de la solicitud.</div>
+    </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   TIEMPO DEL PROCESO (lead time)
+--------------------------------------------------------- */
+function TiempoProceso({ historial }) {
+  if (!historial?.length) return null;
+  const inicio = historial[0].fecha, ultimo = historial[historial.length - 1].fecha;
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-5">
+      <div className="font-medium text-slate-700 mb-2 flex items-center gap-2"><Timer size={16} /> Lead Time</div>
+      <table className="w-full text-xs mb-2">
+        <thead className="text-slate-400"><tr><th className="text-left py-1">Etapa</th><th className="text-left py-1">Fecha/hora</th><th className="text-right py-1">Duración desde etapa anterior</th></tr></thead>
+        <tbody>{historial.map((h, i) => (
+          <tr key={i} className="border-t border-slate-100"><td className="py-1">{PASOS.find((p) => p.key === h.status)?.label || h.status}</td><td className="py-1">{new Date(h.fecha).toLocaleString("es-CO")}</td><td className="py-1 text-right">{i === 0 ? "—" : duracion(historial[i - 1].fecha, h.fecha)}</td></tr>
+        ))}</tbody>
+      </table>
+      <div className="text-xs text-slate-500">Tiempo total transcurrido: <b className="text-slate-700">{duracion(inicio, ultimo)}</b></div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   NOTIFICACIONES (simuladas — requieren backend real en producción)
+--------------------------------------------------------- */
+function NotificacionesPanel({ notificaciones }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-4">
+      <button onClick={() => setAbierto(!abierto)} className="w-full flex items-center justify-between text-sm font-medium text-slate-700">
+        <span className="flex items-center gap-2"><Mail size={15} /> Notificaciones por correo ({notificaciones.length})</span>
+        <ChevronRight size={15} className={`transition-transform ${abierto ? "rotate-90" : ""}`} />
+      </button>
+      {abierto && (
+        <div className="mt-2 space-y-1.5">
+          <div className="text-[11px] text-slate-400">Simulación dentro del prototipo — en producción esto se envía con un servicio real (ej. Supabase Edge Function + Resend/SendGrid).</div>
+          {notificaciones.map((n, i) => <div key={i} className="text-xs text-slate-600 border-t border-slate-100 pt-1.5">{new Date(n.fecha).toLocaleString("es-CO")} — {n.mensaje}</div>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   DETALLE DE SOLICITUD
+--------------------------------------------------------- */
+function accionLabel(solicitud, total) {
+  switch (solicitud.status) {
+    case "aprobacion_director": return "Aprobar como director de área";
+    case "cotizando": return "Generar cuadro comparativo";
+    case "comparativo": return requiereDireccion(total) ? "Enviar a Dirección Financiera" : requiereGerencia(total) ? "Enviar a Gerencia" : "Generar orden";
+    case "aprobacion_financiera": return "Aprobar como Dirección Financiera";
+    case "aprobacion_gerencia": return "Aprobar como Gerencia";
+    case "orden": return "Marcar como enviada al proveedor";
+    case "oc_enviada": return "Confirmar recepción / iniciar ejecución";
+    case "recepcion": return "Marcar como completada";
+    default: return "Avanzar";
+  }
+}
+
+// formulario corto para agregar un ítem que faltaba a una solicitud ya creada (al corregirla o mientras está en aprobación)
+function AgregarItemForm({ tipo, itemsCatalogo, onAgregar }) {
+  const vacio = { itemCatalogoId: "", nombre: "", cantidad: 1, unidad: "unidad", precioEstimado: "", ivaEstimado: tipo === "servicio" ? 0 : 19, detalles: "" };
+  const [abierto, setAbierto] = useState(false);
+  const [f, setF] = useState(vacio);
+  const guardar = () => {
+    if (!f.nombre.trim()) { alert("Escribe o elige el nombre del ítem."); return; }
+    if (!(parseFloat(f.cantidad) > 0)) { alert("La cantidad debe ser mayor que cero."); return; }
+    onAgregar({ id: nextId(), itemCatalogoId: f.itemCatalogoId, nombre: f.nombre.trim(), detalles: f.detalles.trim(), cantidad: parseFloat(f.cantidad), unidad: f.unidad, precioEstimado: f.precioEstimado, moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: f.ivaEstimado, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, cotizaciones: [], cotizacionSeleccionada: null, observacionSeleccion: "" });
+    setF(vacio); setAbierto(false);
+  };
+  if (!abierto) return <button type="button" onClick={() => setAbierto(true)} className="text-xs text-indigo-600 font-medium flex items-center gap-1 border border-dashed border-indigo-300 rounded-md px-3 py-1.5 hover:bg-indigo-50"><Plus size={13} /> Agregar un ítem que faltaba</button>;
+  return (
+    <div className="border border-indigo-200 bg-indigo-50/40 rounded-lg p-3 space-y-2">
+      <div className="text-xs font-medium text-indigo-700">Nuevo ítem</div>
+      <AutocompletarItem itemsCatalogo={itemsCatalogo} valorTexto={f.nombre} catalogoId={f.itemCatalogoId}
+        onElegir={(cat) => setF((x) => ({ ...x, itemCatalogoId: cat.id, nombre: cat.nombre, unidad: cat.unidadDefault || x.unidad }))}
+        onEscribir={(texto) => setF((x) => ({ ...x, itemCatalogoId: "", nombre: texto }))} />
+      <div className="flex gap-2 items-center flex-wrap">
+        <input type="number" min="0" step="any" placeholder="Cant." value={f.cantidad} onChange={(e) => setF({ ...f, cantidad: e.target.value })} className="w-16 border border-slate-200 rounded-md px-2 py-1.5 text-sm bg-white" />
+        <SelectUnidad value={f.unidad} onChange={(v) => setF({ ...f, unidad: v })} className="w-24 border border-slate-200 rounded-md px-2 py-1.5 text-sm bg-white" />
+        <InputMiles placeholder="Precio est." value={f.precioEstimado} onChange={(v) => setF({ ...f, precioEstimado: v })} className="w-28 border border-slate-200 rounded-md px-2 py-1.5 text-sm bg-white" />
+        {tipo !== "servicio" && <select value={f.ivaEstimado} onChange={(e) => setF({ ...f, ivaEstimado: e.target.value })} className="w-20 border border-slate-200 rounded-md px-2 py-1.5 text-sm bg-white">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>}
+      </div>
+      <textarea rows={2} value={f.detalles} onChange={(e) => setF({ ...f, detalles: e.target.value })} placeholder="Detalles adicionales (calidad requerida, marcas recomendadas, experiencias previas…)" className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs resize-none bg-white" />
+      <div className="flex gap-2">
+        <button type="button" onClick={guardar} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium">Agregar ítem</button>
+        <button type="button" onClick={() => { setF(vacio); setAbierto(false); }} className="text-xs text-slate-500 px-2">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios, proveedores, guardarProveedor, itemsCatalogo, conceptosGasto, historico, setHistorico, currentUser, onUpdate, onEliminar, onVolver, crearNotificacion: crearNotificacionBase, guardarItemCatalogo, solicitudes, onDuplicar }) {
+  const [observacion, setObservacion] = useState("");
+  const [prioridadSel, setPrioridadSel] = useState(solicitud.prioridad || "Medio");
+  // Compras corrige el nombre que escribió el solicitante y queda guardado en el catálogo de ítems
+  const puedeCorregirItems = puedeGestionarCotizaciones(currentUser) && ["cotizando", "comparativo"].includes(solicitud.status);
+  // la orden cambió después de enviada: mientras se vuelve a cotizar, Compras puede ajustar cantidades (y los precios en las cotizaciones)
+  const enCambioDeOrden = ["cotizando", "comparativo"].includes(solicitud.status) && (solicitud.ocEnviada?.historialOrdenes || []).some((o) => o.estadoOrden === "cambiada");
+  const puedeAjustarCantidades = enCambioDeOrden && puedeGestionarCotizaciones(currentUser);
+  // el solicitante (o quien puede reabrir) puede agregar o quitar ítems mientras la solicitud está en aprobación / corrección
+  // solo el solicitante de ESA solicitud agrega o quita ítems (Compras, Finanzas, Administrador no): si falta alguno, se rechaza y el solicitante lo agrega
+  const puedeAgregarItems = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
+  // OC/OS/OT firmada por el proveedor (aceptada): la suben Compras y el solicitante; queda como resguardo de la aceptación
+  const puedeSubirAceptada = puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Administrador" || currentUser.id === solicitud.solicitanteId;
+  const guardarAceptada = (orden, url) => {
+    const nuevas = (solicitud.ocEnviada.ordenesProveedor || []).map((o) => (o === orden ? { ...o, archivoAceptadoUrl: url, aceptadaPor: url ? currentUser.nombre : "", aceptadaFecha: url ? hoy() : "" } : o));
+    patch({ ocEnviada: { ...solicitud.ocEnviada, ordenesProveedor: nuevas } });
+    if (url) anunciar(`Documento firmado por el proveedor guardado — ${orden.proveedorNombre}`, [solicitante, ...usuariosDeRol("Compras")].filter(Boolean), `${currentUser.nombre} subió la orden firmada por el proveedor (${orden.proveedorNombre}) en ${solicitud.folio}.`);
+  };
+  const agregarItemSol = (nuevo) => { patch({ items: [...solicitud.items, nuevo] }); mostrarToast(`Ítem agregado: ${nuevo.nombre}`); };
+  const quitarItemSol = (it) => {
+    if (solicitud.items.length <= 1) { alert("La solicitud necesita al menos un ítem."); return; }
+    if (!window.confirm(`¿Quitar el ítem «${it.nombre}» de la solicitud?`)) return;
+    patch({ items: solicitud.items.filter((x) => x.id !== it.id) });
+    mostrarToast("Ítem quitado");
+  };
+  const registrarCambio = (texto, tipo) => ({ ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), { id: nextId(), tipo, fecha: ahoraISO(), usuario: currentUser.nombre, texto }] });
+  const cambiarCantidadItem = (it, idx, valor) => {
+    const nueva = parseFloat(String(valor).replace(",", "."));
+    if (!(nueva > 0) || nueva === parseFloat(it.cantidad)) return;
+    patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, cantidad: nueva } : x)), ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»: cantidad ${it.cantidad} → ${nueva}`, "cantidad") });
+    mostrarToast(`Cantidad del ítem ${idx + 1} actualizada (${it.cantidad} → ${nueva})`);
+  };
+  const corregirNombreItem = async (it, nuevoNombre) => {
+    const nombre = (nuevoNombre || "").trim();
+    if (!nombre || nombre === it.nombre) return;
+    const existente = itemsCatalogo.find((c) => c.nombre.trim().toLowerCase() === nombre.toLowerCase());
+    const actual = it.itemCatalogoId ? itemsCatalogo.find((c) => c.id === it.itemCatalogoId) : null;
+    let catId = it.itemCatalogoId || null;
+    if (existente) catId = existente.id; // ya existe con el nombre correcto en el catálogo: se vincula
+    else if (actual) await guardarItemCatalogo?.({ ...actual, nombre }); // se corrige la entrada del catálogo que había creado el nombre mal escrito
+    else { const creado = await guardarItemCatalogo?.({ nombre, unidadDefault: it.unidad, categoria: "" }); if (creado?.id) catId = creado.id; }
+    patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, nombre, itemCatalogoId: catId || x.itemCatalogoId } : x)) });
+    mostrarToast("Ítem corregido y guardado en el catálogo");
+  };
+  const fases = useAbiertosItems(FASES_DETALLE, true); // cada fase (sección) se puede expandir o contraer
+  const abCot = useAbiertosItems(solicitud.items);   // cotizaciones de Compras
+  const abComp = useAbiertosItems(solicitud.items);  // cuadro comparativo
+  const abAdj = useAbiertosItems(solicitud.items);   // cotizaciones que adjunta el solicitante al corregir
+  const abSug = useAbiertosItems(solicitud.items);   // plan de pagos sugerido al corregir
+  const [rechazando, setRechazando] = useState(false);
+  const [motivoRechazo, setMotivoRechazo] = useState("");
+  const [motivoSel, setMotivoSel] = useState("");
+  const [motivoNuevo, setMotivoNuevo] = useState("");
+  const { datos: motivosRechazo, guardar: guardarMotivoRechazo } = useSupabaseTable('motivos_rechazo', { orderBy: 'nombre' });
+  const motivoBase = motivoSel === "__nuevo__" ? motivoNuevo.trim() : motivoSel;
+  const motivoCompleto = motivoBase ? (motivoRechazo.trim() ? `${motivoBase}: ${motivoRechazo.trim()}` : motivoBase) : motivoRechazo.trim();
+  const { mostrar: mostrarToastBase } = useToast();
+  // Los avisos de una acción ("Solicitud aprobada...", "Solicitud rechazada...") se muestran DESPUÉS de saber que el cambio quedó
+  // guardado: si la base lo rechaza no sale ese aviso (sale el rojo de App: "El cambio NO se guardó"), y mientras se guarda el botón
+  // principal queda bloqueado para no aprobar dos veces.
+  const guardadoPendiente = useRef(null);
+  const [guardandoSol, setGuardandoSol] = useState(false);
+  const esError = (r) => r instanceof Error || (!!r && typeof r === "object" && "message" in r);
+  // igual que los avisos: la campana de los demás solo se llena cuando el cambio quedó guardado de verdad
+  const crearNotificacion = (...args) => {
+    const pendiente = guardadoPendiente.current;
+    if (!pendiente) return crearNotificacionBase?.(...args);
+    pendiente.then((resultado) => { if (!esError(resultado)) crearNotificacionBase?.(...args); });
+  };
+  const mostrarToast = (mensaje, tipo = "ok", opciones) => {
+    const pendiente = guardadoPendiente.current;
+    if (!pendiente) return mostrarToastBase(mensaje, tipo, opciones); // sin guardado en curso: se muestra ya (p. ej. un error al generar un PDF)
+    pendiente.then((resultado) => { if (!esError(resultado)) mostrarToastBase(mensaje, tipo, opciones); });
+  };
+  const [unificando, setUnificando] = useState(false);
+  // recopila TODO lo adjuntado a la solicitud (cotizaciones, órdenes, soportes de recepción, factura, actas) y arma
+  // un único PDF descargable, con índice — pensado para tener el expediente completo listo en una auditoría.
+  // arma la línea de tiempo completa: cada cambio de estado (historialEstados) y, con quién y cuándo, cada
+  // aprobación, rechazo, revisión de Compras, recepción y evaluación de proveedor que ya haya quedado registrada
+  // fecha completa (con hora, como ya se usa en el historial del proceso en pantalla) o, si solo hay día
+  // (ej. las de las firmas, que se guardan sin hora), la fecha en letras — sin pasar por Date() para esas,
+  // que corre el día hacia atrás para Colombia (UTC-5) al convertir una fecha-sin-hora a huso horario local.
+  const MESES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const fmtFechaEvento = (fecha) => {
+    if (!fecha) return "";
+    if (String(fecha).includes("T")) return new Date(fecha).toLocaleString("es-CO");
+    const [y, m, d] = String(fecha).split("-");
+    return m && d ? `${parseInt(d, 10)} de ${MESES_LARGO[parseInt(m, 10) - 1]} de ${y}` : String(fecha);
+  };
+  const lineaTiempoSolicitud = () => {
+    const eventos = [];
+    (solicitud.historialEstados || []).forEach((h) => {
+      const label = h.status === "rechazada" ? "Rechazada" : PASOS.find((p) => p.key === h.status)?.label || h.status;
+      eventos.push({ fecha: h.fecha, texto: `Pasa a: ${label}` });
+    });
+    const ROL_LABEL = { jefe: "Jefe de Área (flujo anterior)", director: "Director de Área", financiera: "Dirección Financiera", gerencia: "Gerencia" };
+    Object.entries(ROL_LABEL).forEach(([campo, rolLabel]) => {
+      const f = solicitud.firmas?.[campo];
+      if (!f?.fecha) return;
+      eventos.push({ fecha: f.fecha, texto: f.aprobado ? `Aprobada por ${f.nombre} (${rolLabel})` : `Rechazada por ${f.nombre} (${rolLabel})${f.observacion ? `: "${f.observacion}"` : ""}` });
+    });
+    if (solicitud.revisionCompras?.fecha && solicitud.revisionCompras.estado !== "pendiente") {
+      eventos.push({ fecha: solicitud.revisionCompras.fecha, texto: solicitud.revisionCompras.estado === "aprobada" ? `Revisión de Compras aprobada por ${solicitud.revisionCompras.usuario}` : `Revisión de Compras rechazada por ${solicitud.revisionCompras.usuario}${solicitud.revisionCompras.observacion ? `: "${solicitud.revisionCompras.observacion}"` : ""}` });
+    }
+    if (solicitud.ultimoRechazo?.fecha) {
+      eventos.push({ fecha: solicitud.ultimoRechazo.fecha, texto: `Rechazada por ${solicitud.ultimoRechazo.nombre} (${solicitud.ultimoRechazo.rol})${solicitud.ultimoRechazo.observacion ? `: "${solicitud.ultimoRechazo.observacion}"` : ""}` });
+    }
+    if (solicitud.recepcion?.fecha && solicitud.recepcion.recibidoSatisfaccion) {
+      eventos.push({ fecha: solicitud.recepcion.fecha, texto: `Recepción registrada ${solicitud.recepcion.tipoRecepcion === "observaciones" ? "con observaciones" : "a satisfacción"} por ${solicitud.recepcion.usuario}` });
+    }
+    if (solicitud.evaluacionProveedor?.completada && solicitud.evaluacionProveedor.fechaCompletado) {
+      eventos.push({ fecha: solicitud.evaluacionProveedor.fechaCompletado, texto: "Evaluación del proveedor completada" });
+    }
+    // para ordenar: una fecha sin hora (las de firmas/revisión/recepción) se trata como el final de ese día, para
+    // que un evento del mismo día con hora exacta (un cambio de estado) quede antes — si no, un "Aprobada por..."
+    // sin hora podía terminar apareciendo ANTES de "Pasa a: Aprobación..." del mismo día, lo cual no puede ser.
+    const claveOrden = (f) => (String(f).includes("T") ? String(f) : `${f}T23:59:59`);
+    return eventos.sort((a, b) => claveOrden(a.fecha).localeCompare(claveOrden(b.fecha))).map((ev) => ({ ...ev, fecha: fmtFechaEvento(ev.fecha) }));
+  };
+  const unificarArchivosAuditoria = async () => {
+    const items = [];
+    try {
+      const resumenBytes = await generarResumenSolicitudPDF({
+        folio: solicitud.folio, tipo: solicitud.tipo === "compra" ? "Solicitud de compra" : "Orden de servicio/trabajo",
+        area: area?.nombre, empresa: empresa?.nombre, solicitante: solicitante?.nombre,
+        fechaCreacion: solicitud.fechaCreacion, fechaEstimada: solicitud.fechaEstimada || "—",
+        objetivo: solicitud.objetivo, justificacion: solicitud.justificacion,
+        estadoActual: estadoMostrado(solicitud), total: fmt(totalSolicitud(solicitud)),
+        timeline: lineaTiempoSolicitud(),
+      });
+      items.push({ titulo: "Resumen y línea de tiempo de la solicitud", tipo: "pdf", bytes: resumenBytes });
+    } catch (e) {
+      console.error("Error generando el resumen de la solicitud:", e);
+    }
+    solicitud.items.forEach((it, i) => (it.cotizaciones || []).forEach((c) => {
+      if (c.archivoNombre) items.push({ titulo: `Ítem ${i + 1} (${it.nombre}) — cotización de ${c.proveedorNombre || proveedores.find((p) => p.id === c.proveedorId)?.nombre || "proveedor"}`, path: c.archivoNombre });
+    }));
+    [...(solicitud.ocEnviada?.ordenesProveedor || []), ...(solicitud.ocEnviada?.historialOrdenes || [])].forEach((o) => {
+      // una orden archivada (reemplazada por un cambio) se marca para que quede claro en el expediente que ya no es la vigente
+      const estado = o.estadoOrden && o.estadoOrden !== "enviada" ? ` — ${o.estadoOrden === "cambiada" ? "reemplazada por cambio" : "cancelada"}` : "";
+      if (o.archivoOriginalUrl) items.push({ titulo: `Orden — ${o.proveedorNombre} (documento generado)${estado}`, path: o.archivoOriginalUrl });
+      if (o.archivoFirmadoUrl) items.push({ titulo: `Orden — ${o.proveedorNombre} (firmada)${estado}`, path: o.archivoFirmadoUrl });
+      if (o.archivoAceptadoUrl) items.push({ titulo: `Orden — ${o.proveedorNombre} (aceptada por el proveedor)${estado}`, path: o.archivoAceptadoUrl });
+    });
+    (solicitud.recepcion?.archivos || []).forEach((path, i) => items.push({ titulo: `Recepción — soporte ${i + 1}`, path }));
+    (solicitud.recepcion?.facturas || (solicitud.recepcion?.facturaUrl ? [{ numero: "", url: solicitud.recepcion.facturaUrl }] : [])).forEach((f, i) => items.push({ titulo: `Factura del proveedor${f.numero ? ` N.° ${f.numero}` : ` ${i + 1}`}`, path: f.url }));
+    (solicitud.recepcion?.actas || []).forEach((a, i) => items.push({ titulo: `Acta de recibo ${i + 1}`, path: urlActa(a) }));
+    if (!items.length) { mostrarToast("Esta solicitud no tiene archivos adjuntos para unificar.", "alerta"); return; }
+    setUnificando(true);
+    try {
+      // los que ya vienen listos (el resumen, generado por la propia app) pasan tal cual — solo los que tienen una
+      // ruta en Storage necesitan resolverse a una URL firmada primero
+      const conBytes = items.filter((it) => it.bytes);
+      const conRuta = items.filter((it) => !it.bytes);
+      const conUrl = await Promise.all(conRuta.map(async (it) => ({ ...it, url: await obtenerUrlFirmada(it.path) })));
+      const listos = [
+        ...conBytes.map((it) => ({ titulo: it.titulo, bytes: it.bytes, tipo: it.tipo || "pdf" })),
+        ...conUrl.filter((it) => it.url).map((it) => ({ titulo: it.titulo, url: it.url, tipo: /\.pdf(\?|$)/i.test(it.path) ? "pdf" : "imagen" })),
+      ];
+      const sinUrl = conUrl.length - conUrl.filter((it) => it.url).length;
+      if (!listos.length) { mostrarToast("No se pudo acceder a ninguno de los archivos adjuntos.", "alerta"); return; }
+      const { bytes, resultados } = await unificarArchivosPDF({ folio: solicitud.folio, titulo: `Expediente de auditoría — ${solicitud.folio}`, items: listos });
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `Auditoria_${solicitud.folio}.pdf`; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      const incluidos = resultados.filter((r) => r.ok).length;
+      const fallidos = resultados.length - incluidos + sinUrl;
+      mostrarToast(fallidos > 0 ? `Expediente descargado: ${incluidos} de ${resultados.length + sinUrl} archivo(s) incluido(s) — ${fallidos} no se pudieron incluir.` : `Expediente descargado con los ${incluidos} archivo(s) de la solicitud.`, fallidos > 0 ? "alerta" : "ok", { duracion: 7000 });
+    } catch (e) {
+      console.error("Error unificando archivos:", e);
+      mostrarToast("No se pudo generar el expediente unificado. Inténtalo de nuevo.", "alerta");
+    }
+    setUnificando(false);
+  };
+  const area = areas.find((a) => a.id === solicitud.areaId);
+  const departamento = departamentos.find((d) => d.id === solicitud.departamentoId);
+  const empresa = empresas.find((e) => e.id === solicitud.empresaId);
+  const solicitante = usuarios.find((u) => u.id === solicitud.solicitanteId);
+  const total = totalSolicitud(solicitud);
+  const areaPresup = areas.find((a) => a.id === solicitud.areaId);
+  const comprometidoAreaDet = (solicitudes || []).filter((x) => x.areaId === solicitud.areaId && x.id !== solicitud.id && !ESTADOS_SIN_COMPROMISO.includes(x.status)).reduce((acc, x) => acc + totalSolicitud(x), 0);
+  // en servicios cada cotización debe traer sus tres % de AIU: sin ellos el total (y el IVA sobre la Utilidad) quedaría mal
+  // una selección que no es la recomendada por el sistema necesita justificación (Compras la escribe al elegir)
+  const seleccionSinJustificar = solicitud.items.some((i) => (i.cotizaciones || []).length > 1 && i.cotizacionSeleccionada !== null && i.cotizacionSeleccionada !== undefined && i.cotizacionSeleccionada !== mejorCotizacionIdx(i.cotizaciones, i.cantidad, solicitud.tipo === "servicio", i.aiu) && !String(i.observacionSeleccion || "").trim());
+  const aiuFaltante = solicitud.tipo === "servicio" && solicitud.items.some((i) => (i.cotizaciones || []).some((c) => !aiuCompleto(c.aiu) && !aiuCompleto(i.aiu)));
+  const todasCotizadas = !aiuFaltante && solicitud.items.every((i) => i.cotizaciones.length > 0 && i.cotizaciones.every((c) => c.proveedorId || (c.proveedorNombre || "").trim()) && !cotizacionUnicaSinJustificar(i) && !itemConPrecioInvalido(i));
+  const comparativoBloqueado = ["orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status);
+  const patch = (fields) => {
+    const guardado = Promise.resolve(onUpdate({ ...solicitud, ...fields }));
+    guardadoPendiente.current = guardado;
+    setGuardandoSol(true);
+    guardado.finally(() => { if (guardadoPendiente.current === guardado) { guardadoPendiente.current = null; setGuardandoSol(false); } });
+    return guardado;
+  };
+
+  const reabrirSolicitud = () => {
+    const { status: destino, campo, revision, reiniciaDirector } = pasoDelRechazo(solicitud);
+    const cambios = {
+      status: destino,
+      historialEstados: empujarHistorial(destino),
+      notificaciones: notificar(`Solicitud reabierta por ${currentUser.nombre} (${currentUser.rol}) para corregir y volver a enviar.`),
+    };
+    // guarda el motivo del rechazo aparte ANTES de reiniciar la firma — si no, se pierde y nadie
+    // puede ver después por qué se devolvió (la firma queda limpia para la próxima aprobación)
+    if (campo && solicitud.firmas?.[campo]) {
+      cambios.ultimoRechazo = { nombre: solicitud.firmas[campo].nombre, observacion: solicitud.firmas[campo].observacion, fecha: solicitud.firmas[campo].fecha };
+    }
+    if (campo) cambios.firmas = { ...solicitud.firmas, [campo]: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null } };
+    // rechazo de Compras: lo corrige el solicitante (agrega ítems, ajusta datos) y el director vuelve a aprobar
+    if (reiniciaDirector) cambios.firmas = { ...(cambios.firmas || solicitud.firmas), director: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null } };
+    if (revision) cambios.revisionCompras = { estado: "pendiente", observacion: "", usuario: "", fecha: "" };
+    patch(cambios);
+    mostrarToast("Solicitud reabierta para corregir");
+  };
+
+  // la orden de un proveedor cambió (precio, cantidades, alcance...) después de enviada: la solicitud se reabre a
+  // "Revisión y cotizaciones" para que Compras vuelva a cotizar; las aprobaciones que dependen del precio
+  // (Dirección Financiera y Gerencia) se reinician — jefe y director NO, porque la necesidad en sí no cambió.
+  // La orden que quedó marcada como "cambiada" se archiva en ocEnviada.historialOrdenes, sin perderla, para que
+  // siga apareciendo en el expediente de auditoría aunque ya no sea la vigente.
+  const reabrirPorCambioDeOrden = (ordenCambiada, motivo) => {
+    const ordenesActuales = (solicitud.ocEnviada.ordenesProveedor || []).map((o) => (o === ordenCambiada ? { ...o, estadoOrden: "cambiada", notaEstadoOrden: motivo, estadoOrdenPor: currentUser.nombre, estadoOrdenFecha: hoy() } : o));
+    const historialOrdenes = [...(solicitud.ocEnviada.historialOrdenes || []), ...ordenesActuales.filter((o) => o === ordenCambiada || mismoProveedor(o, ordenCambiada))];
+    // la recepción anterior (a satisfacción / con observaciones) ya no vale: la orden cambió. Se archiva y la recepción queda en
+    // blanco para que el solicitante la marque de nuevo cuando la orden nueva llegue a ese paso.
+    const hayRecepcionPrevia = !!(solicitud.recepcion?.recibidoSatisfaccion || solicitud.recepcion?.archivos?.length || solicitud.recepcion?.facturas?.length || solicitud.recepcion?.actas?.length || solicitud.recepcion?.comentario);
+    const historialRecepciones = [...(solicitud.ocEnviada.historialRecepciones || []), ...(hayRecepcionPrevia ? [{ ...solicitud.recepcion, archivadaEn: ahoraISO(), archivadaPor: currentUser.nombre, motivo: `Cambio en la orden de ${ordenCambiada.proveedorNombre}` }] : [])];
+    const cambiosLog = [...(solicitud.ocEnviada.cambiosLog || []), { id: nextId(), tipo: "orden", fecha: ahoraISO(), usuario: currentUser.nombre, proveedor: ordenCambiada.proveedorNombre, texto: `Orden de ${ordenCambiada.proveedorNombre} marcada como cambiada: "${motivo}"` }];
+    patch({
+      recepcion: { archivos: [], facturas: [], actas: [], comentario: "", variacionesOT: "", recibidoSatisfaccion: false, tipoRecepcion: null, usuario: "", fecha: "" },
+      status: "cotizando",
+      historialEstados: empujarHistorial("cotizando"),
+      revisionCompras: { estado: "pendiente", observacion: "", usuario: "", fecha: "" },
+      firmas: {
+        ...solicitud.firmas,
+        financiera: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null },
+        gerencia: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null },
+      },
+      ocEnviada: { ...solicitud.ocEnviada, ordenesProveedor: ordenesActuales.filter((o) => !mismoProveedor(o, ordenCambiada)), historialOrdenes, historialRecepciones, cambiosLog },
+      notificaciones: notificar(`La orden de ${solicitud.folio} para ${ordenCambiada.proveedorNombre} cambió: "${motivo}". La solicitud vuelve a Revisión y cotizaciones y deberá aprobarse de nuevo.`),
+    });
+    anunciar(`Solicitud ${solicitud.folio} reabierta a Revisión y cotizaciones por cambio en la orden de ${ordenCambiada.proveedorNombre}`, [solicitante, ...usuariosDeRol("Compras")], `La orden de ${solicitud.folio} para ${ordenCambiada.proveedorNombre} cambió ("${motivo}"). La solicitud volvió a Revisión y cotizaciones; la recepción se hará de nuevo.`, "alerta", { duracion: 7000 });
+  };
+
+  // El botón de la acción principal ("Aprobar como...", "Enviar a...") está al FINAL de la solicitud, debajo de las firmas y del historial.
+  // Esto lleva hasta ahí con un desplazamiento suave y lo resalta unos segundos, para que "el siguiente paso" no haya que buscarlo.
+  const [resaltarAccion, setResaltarAccion] = useState(false);
+  const irAlBotonPrincipal = () => {
+    const destino = typeof document !== "undefined" ? (document.getElementById("boton-accion-principal") || document.getElementById("zona-accion-principal")) : null;
+    if (!destino) return;
+    destino.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    setResaltarAccion(true);
+    setTimeout(() => setResaltarAccion(false), 4500);
+  };
+  // ya están confirmados los planes de pago de TODOS los ítems: se guarda, se avisa en pantalla cuál es el siguiente paso y, si le toca a
+  // otra persona, se le notifica a quien debe hacerlo
+  const alConfirmarTodosLosPlanes = (items) => {
+    const sol2 = { ...solicitud, items };
+    const sig = siguientePasoPlanes(sol2, currentUser);
+    const texto = sig.accion
+      ? `Todos los planes de pago de ${solicitud.folio} quedaron confirmados por ${currentUser.nombre}. Siguiente paso: «${sig.accion}» — le corresponde a ${sig.responsable}.`
+      : `Todos los planes de pago de ${solicitud.folio} quedaron confirmados por ${currentUser.nombre}.`;
+    patch({ items, notificaciones: notificar(texto) });
+    mostrarToast(
+      sig.accion ? `✓ Todos los ítems confirmados · Siguiente paso: «${sig.accion}»${sig.yo ? " — pulsa aquí para ir al botón (está al final de la solicitud)" : ` — le corresponde a ${sig.responsable}`}` : "✓ Todos los ítems confirmados",
+      "ok",
+      { duracion: 12000, onClick: sig.accion && sig.yo ? irAlBotonPrincipal : undefined }
+    );
+    if (sig.accion && !sig.yo && sig.rol) usuarios.filter((u) => u.rol === sig.rol).forEach((u) => crearNotificacion?.(u.id, `Los planes de pago de ${solicitud.folio} quedaron confirmados: ya puedes «${sig.accion}».`, solicitud.id));
+  };
+
+  // el solicitante confirma que ya corrigió y avisa por correo a quien le toca aprobar ahora
+  const reenviarParaAprobacion = () => {
+    const responsable = directorDelArea(solicitud.areaId, usuarios);
+    if (responsable?.email) {
+      enviarCorreo(
+        responsable.email,
+        `Solicitud corregida y lista para tu aprobación: ${solicitud.folio}`,
+        `<p>Hola ${responsable.nombre},</p><p>${currentUser.nombre} corrigió la solicitud <b>${solicitud.folio}</b> y quedó lista de nuevo para tu aprobación.</p><p><b>Objetivo:</b> ${solicitud.objetivo}</p>`
+      );
+    }
+    patch({ notificaciones: notificar(responsable?.email ? `${currentUser.nombre} reenvió la solicitud corregida. Correo enviado a ${responsable.nombre} (${responsable.email}).` : `${currentUser.nombre} reenvió la solicitud corregida. No hay un responsable con correo configurado para notificar.`) });
+    if (responsable?.email) anunciar(`Corrección de ${solicitud.folio} reenviada — se avisó a ${responsable.nombre}`, [responsable], `${currentUser.nombre} corrigió la solicitud ${solicitud.folio} y quedó lista de nuevo para tu aprobación.`);
+    else { anunciar(`Corrección de ${solicitud.folio} reenviada`, [responsable].filter(Boolean), `${currentUser.nombre} corrigió la solicitud ${solicitud.folio} y quedó lista de nuevo para tu aprobación.`); mostrarToast("No hay un responsable con correo configurado: el aviso por correo no se envió.", "alerta", { duracion: 7000 }); }
+  };
+  const empujarHistorial = (status) => [...solicitud.historialEstados, { status, fecha: ahoraISO() }];
+  const notificar = (mensaje) => [...solicitud.notificaciones, { fecha: ahoraISO(), mensaje }];
+  // aviso verde para quien ejecuta + campana para él y para el siguiente responsable
+  const anunciar = (texto, para = [], mensajePara, tipo = "ok", opciones) => anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto, tipo, opciones, para, mensajePara });
+  const usuariosDeRol = (...roles) => usuarios.filter((u) => roles.includes(u.rol));
+
+  const registroCots = useRef({});
+  const [guardandoCots, setGuardandoCots] = useState(false);
+  // botón único de la sección: cada ítem valida y devuelve sus cotizaciones; todo se guarda en un solo cambio
+  const guardarTodasLasCotizaciones = async (aplicar) => {
+    setGuardandoCots(true);
+    try {
+      const mapa = {};
+      for (const [itemId, fn] of Object.entries(registroCots.current)) {
+        const r = await fn({ retornar: true });
+        if (r === null) return;
+        if (r) mapa[itemId] = r;
+      }
+      aplicar(mapa);
+      mostrarToast("Cotizaciones guardadas correctamente", "ok");
+    } finally { setGuardandoCots(false); }
+  };
+  const guardarCotizaciones = (itemId, cots) => guardarCotizacionesLote({ [itemId]: cots });
+  const guardarCotizacionesLote = (mapa) => {
+    // el AIU se edita en el panel de costos indirectos: el formulario de cotización guarda todo lo demás pero conserva
+    // el AIU que ya esté guardado (si no, cualquier cambio en el formulario borraría lo que se puso en el panel)
+    const cambios = [];
+    const fusionadasPorItem = {};
+    Object.entries(mapa).forEach(([itemId, cots]) => {
+      const previas = solicitud.items.find((i) => i.id === itemId)?.cotizaciones || [];
+      const fusionadas = cots.map((c) => {
+        const previa = (c.id && previas.find((x) => x.id === c.id)) || previas.find((x) => !x.id && x.proveedorId === c.proveedorId && x.precioUnitario === c.precioUnitario);
+        return previa && previa.aiu ? { ...c, aiu: previa.aiu } : c;
+      });
+      fusionadasPorItem[itemId] = fusionadas;
+      if (enCambioDeOrden) {
+        const numItem = solicitud.items.findIndex((i) => i.id === itemId) + 1;
+        const nombreItem = solicitud.items.find((i) => i.id === itemId)?.nombre || "";
+        fusionadas.forEach((c) => {
+          const previa = (c.id && previas.find((x) => x.id === c.id)) || previas.find((x) => x.proveedorId === c.proveedorId);
+          const antes = previa ? precioFinalEfectivo(previa) : 0; const despues = precioFinalEfectivo(c);
+          if (previa && Math.round(antes) !== Math.round(despues)) cambios.push(`Ítem ${numItem} «${nombreItem}», cotización de ${c.proveedorNombre || "proveedor"}: precio ${fmt(antes)} → ${fmt(despues)}`);
+          else if (!previa) cambios.push(`Ítem ${numItem} «${nombreItem}»: nueva cotización de ${c.proveedorNombre || "proveedor"} por ${fmt(despues)}`);
+        });
+      }
+    });
+    const extra = cambios.length ? { ocEnviada: { ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), ...cambios.map((texto) => ({ id: nextId(), tipo: "precio", fecha: ahoraISO(), usuario: currentUser.nombre, texto }))] } } : {};
+    patch({ items: solicitud.items.map((i) => (i.id in fusionadasPorItem ? { ...i, cotizaciones: fusionadasPorItem[i.id], ...reconciliarSeleccion(i, fusionadasPorItem[i.id], solicitud.tipo === "servicio") } : i)), ...extra });
+  };
+  const [mostrarCotGeneralCompras, setMostrarCotGeneralCompras] = useState(false);
+  // aplica una misma cotización (proveedor + archivo) a varios ítems a la vez, cada uno con su propio precio
+  const aplicarCotizacionGeneralCompras = (precios, cotizacionBase, pagosPorItem, descuentosPorItem) => {
+    patch({
+      items: solicitud.items.map((i) => {
+        if (!(i.id in precios) || i.cotizaciones.length >= 3) return i;
+        const nuevas = [...i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }];
+        return { ...i, cotizaciones: nuevas, ...reconciliarSeleccion(i, nuevas, solicitud.tipo === "servicio") };
+      }),
+    });
+    setMostrarCotGeneralCompras(false);
+  };
+  // al cambiar el proveedor de un ítem, su plan de pagos pasa a ser el que ese proveedor cotizó (pago único / por etapas / anticipo),
+  // ajustado al nuevo total. Si el plan ya estaba confirmado, queda por confirmar de nuevo, porque era el de otro proveedor.
+  const seleccionarCotizaciones = (asignaciones, obs) => {
+    // elegir el proveedor del cuadro comparativo es solo de Compras, y solo mientras la orden no se haya generado
+    if (!puedeGestionarCotizaciones(currentUser) || comparativoBloqueado) { mostrarToast("Solo Compras puede elegir el proveedor del cuadro comparativo.", "alerta"); return; }
+    const sinIvaSel = solicitud.tipo === "servicio";
+    let planCambiado = false;
+    const items = solicitud.items.map((i) => {
+      const a = asignaciones.find((x) => x.itemId === i.id);
+      if (!a) return i;
+      const idx = a.idx;
+      const nuevo = { ...i, cotizacionSeleccionada: idx, observacionSeleccion: obs };
+      const cambioProveedor = idxCotizacionActiva(i, sinIvaSel) !== idx;
+      const cot = i.cotizaciones?.[idx];
+      if (cambioProveedor && cot && planTieneValores(cot.pagos)) {
+        const total = totalItemConAiu(nuevo, sinIvaSel);
+        const plan = total > 0 ? reescalarPlanPago({ ...planPagosVacio(), ...cot.pagos }, total) : { ...planPagosVacio(), ...cot.pagos };
+        nuevo.pagos = exigeAnticipoPago(nuevo) ? planPagoAnticipado(i.pagos?.pagoUnico?.fecha ? i.pagos : plan, total) : plan;
+        if (nuevo.pagosConfirmados) { nuevo.pagosConfirmados = false; delete nuevo.pagosConfirmadosPor; }
+        planCambiado = true;
+      }
+      return nuevo;
+    });
+    patch({ items });
+    if (planCambiado) mostrarToast("Cambió el proveedor: el plan de pagos se actualizó al de ese proveedor. Revísalo y confírmalo.");
+  };
+  const seleccionarCotizacion = (itemId, idx, obs) => seleccionarCotizaciones([{ itemId, idx }], obs);
+  const [modoComp, setModoComp] = useState(null); // null = según el caso; "general" | "items"
+  const guardarItemsRevision = (items) => patch({ items });
+  const decidirRevisionCompras = (estado, obs) => {
+    if (estado === "rechazada") { anunciar("Revisión rechazada — se devolvió al solicitante", [solicitante], `Tu solicitud ${solicitud.folio} fue rechazada por Compras.${obs ? ` Motivo: "${obs}"` : ""}`, "alerta"); patch({ status: "rechazada", ultimoRechazo: { nombre: currentUser.nombre, rol: currentUser.rol, observacion: obs, fecha: hoy(), pasoOrigen: solicitud.status }, revisionCompras: { estado, observacion: obs, usuario: currentUser.nombre, fecha: hoy() }, notificaciones: notificar(`Correo simulado a ${solicitante?.nombre}: tu solicitud ${solicitud.folio} fue rechazada por Compras.`) }); return; }
+    patch({ revisionCompras: { estado, observacion: obs, usuario: currentUser.nombre, fecha: hoy() } });
+    anunciar(`Revisión de Compras de ${solicitud.folio} aprobada — ya se puede cotizar`, [solicitante], `Compras aprobó la revisión de ${solicitud.folio}.`);
+  };
+
+  const puedeActuar = () => {
+    switch (solicitud.status) {
+      case "aprobacion_director": return puedeAprobarDirector(currentUser, solicitud);
+      case "cotizando": return puedeGestionarCotizaciones(currentUser) && (solicitud.tipo !== "compra" || solicitud.revisionCompras.estado === "aprobada");
+      case "comparativo": return puedeGestionarCotizaciones(currentUser);
+      case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
+      case "aprobacion_gerencia": return puedeAprobarGerencia(currentUser);
+      case "orden": return puedeGestionarCotizaciones(currentUser); // enviar la orden al proveedor lo hace solo Compras
+      case "oc_enviada": return puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Solicitante";
+      case "recepcion": return puedeGestionarCotizaciones(currentUser); // el cierre final (marcar completada) lo hace Compras
+      default: return true;
+    }
+  };
+
+  const firmar = () => ({ aprobado: true, nombre: currentUser.nombre, cargo: currentUser.cargo || "", empresa: empresa?.nombre || "", fecha: hoy(), observacion, fotoUrl: currentUser.firmaFotoUrl || null });
+  const avanzar = () => {
+    const s = solicitud.status;
+    // notifica a TODOS los usuarios de un rol (para Dirección Financiera/Gerencia, que suelen ser varios)
+    if (s === "aprobacion_director") { patch({ status: "cotizando", prioridad: prioridadSel, firmas: { ...solicitud.firmas, director: firmar() }, historialEstados: empujarHistorial("cotizando"), notificaciones: notificar(`Correo simulado a Compras: solicitud ${solicitud.folio} aprobada, lista para cotizar.`) }); anunciar(`✓ Solicitud ${solicitud.folio} aprobada como director de área — enviada a Compras para cotizar`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} ya está aprobada por ${currentUser.nombre} y lista para cotizar.`); }
+    else if (s === "cotizando" && todasCotizadas) { patch({ status: "comparativo", historialEstados: empujarHistorial("comparativo") }); anunciar(`Cuadro comparativo de ${solicitud.folio} generado. Falta un último paso: revísalo y pulsa el botón del final para enviarla a aprobación.`, [], "", "alerta", { duracion: 9000, onClick: () => setTimeout(irAlBotonPrincipal, 50) }); setTimeout(irAlBotonPrincipal, 400); }
+    else if (s === "comparativo") {
+      if (seleccionSinJustificar) { mostrarToast("Falta la justificación de elegir un proveedor que no es el recomendado por el sistema (en el cuadro comparativo).", "alerta", { duracion: 7000 }); return; }
+      const next = requiereDireccion(total) ? "aprobacion_financiera" : requiereGerencia(total) ? "aprobacion_gerencia" : "orden";
+      patch({ status: next, historialEstados: empujarHistorial(next), notificaciones: notificar(`Correo simulado: solicitud ${solicitud.folio} avanza a ${PASOS.find((p) => p.key === next)?.label}.`) });
+      if (next === "aprobacion_financiera") anunciar(`Solicitud ${solicitud.folio} enviada a Dirección Financiera para su aprobación`, usuariosDeRol("Dirección Financiera"), `La solicitud ${solicitud.folio} está pendiente de tu aprobación.`);
+      else if (next === "aprobacion_gerencia") anunciar(`Solicitud ${solicitud.folio} enviada a Gerencia para su aprobación`, usuariosDeRol("Gerencia"), `La solicitud ${solicitud.folio} está pendiente de tu aprobación.`);
+      else anunciar(`Orden de ${solicitud.folio} generada — pendiente de firma de Dirección Financiera`, usuariosDeRol("Dirección Financiera"), `La orden de ${solicitud.folio} fue generada y queda pendiente de tu firma.`);
+    }
+    else if (s === "aprobacion_financiera") {
+      const pagosOk = planesTodosConfirmados(solicitud);
+      if (solicitud.tipo === "servicio" && !pagosOk) { alert("Falta confirmar el plan de pagos (de cada ítem) antes de aprobar y continuar."); return; }
+      const next = requiereGerencia(total) ? "aprobacion_gerencia" : "orden";
+      patch({ status: next, firmas: { ...solicitud.firmas, financiera: firmar() }, historialEstados: empujarHistorial(next) });
+      if (next === "aprobacion_gerencia") anunciar(`✓ ${solicitud.folio} aprobada por Dirección Financiera — enviada a Gerencia`, [...usuariosDeRol("Gerencia"), solicitante], `La solicitud ${solicitud.folio} está pendiente de tu aprobación.`);
+      else anunciar(`✓ ${solicitud.folio} aprobada por Dirección Financiera — pasa a generación de la orden`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} fue aprobada por ${currentUser.nombre}: ya tiene orden por generar.`);
+    }
+    else if (s === "aprobacion_gerencia") { patch({ status: "orden", firmas: { ...solicitud.firmas, gerencia: firmar() }, historialEstados: empujarHistorial("orden") }); anunciar(`✓ ${solicitud.folio} aprobada por Gerencia — pasa a generación de la orden`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} fue aprobada por Gerencia: ya puedes generar la orden.`); }
+    else if (s === "orden") {
+      if (!todasOrdenesFirmadas(solicitud, proveedores)) return;
+      const ordenesConCorreo = [];
+      const ordenesSinCorreo = [];
+      (solicitud.ocEnviada.ordenesProveedor || []).forEach((orden) => {
+        if (!orden.archivoFirmadoUrl) return;
+        const prov = buscarProveedorDeOrden(orden, proveedores);
+        if (correosDe(prov).length) ordenesConCorreo.push({ orden, prov });
+        else ordenesSinCorreo.push(orden);
+      });
+      const detalleProveedores = ordenesConCorreo.length ? ` Se envió a: ${ordenesConCorreo.map((o) => `${o.prov.nombre} (${correosDe(o.prov).join(", ")})`).join(", ")}.` : "";
+      const avisoSinCorreo = ordenesSinCorreo.length ? ` ⚠ Sin correo registrado, NO se envió a: ${ordenesSinCorreo.map((o) => o.proveedorNombre).join(", ")} — usa "Reenviar orden(es) firmada(s)" para escribirlo y enviarlo.` : "";
+      patch({ status: "oc_enviada", historialEstados: empujarHistorial("oc_enviada"), notificaciones: notificar(`Correo enviado a ${solicitante?.nombre} (${solicitante?.email || "sin correo"}) con copia de la orden.${detalleProveedores}${avisoSinCorreo}`) });
+      anunciar(`Orden de ${solicitud.folio} enviada al proveedor — la solicitud pasa a recepción`, [solicitante, ...usuariosDeRol("Compras")], `La orden de ${solicitud.folio} fue enviada al proveedor: queda pendiente la recepción.`);
+      if (ordenesSinCorreo.length) mostrarToast(`Sin correo registrado, NO se envió a: ${ordenesSinCorreo.map((o) => o.proveedorNombre).join(", ")} — usa "Reenviar orden(es) firmada(s)"`, "alerta", { duracion: 9000 });
+      if (solicitante?.email) {
+        // arma los enlaces firmados de cada orden ya firmada, para que el solicitante también reciba su copia
+        Promise.all(
+          (solicitud.ocEnviada.ordenesProveedor || []).filter((o) => o.archivoFirmadoUrl).map(async (o) => ({ nombre: o.proveedorNombre, url: await obtenerUrlFirmada(o.archivoFirmadoUrl, 604800) }))
+        ).then((enlaces) => {
+          const listaEnlaces = enlaces.filter((e) => e.url).map((e) => `<li><a href="${e.url}">${e.nombre} — ver / descargar orden firmada</a></li>`).join("");
+          enviarCorreo(
+            solicitante.email,
+            `Tu orden ${solicitud.folio} fue enviada al proveedor`,
+            `<p>Hola ${solicitante.nombre},</p><p>La orden <b>${solicitud.folio}</b> ya fue enviada al proveedor y quedó lista para recepción. Adjuntamos tu copia:</p><ul>${listaEnlaces}</ul><p>Estos enlaces estarán disponibles por 7 días.</p>`
+          );
+        });
+      }
+      // envía la orden firmada por correo a cada proveedor que sí tenga correo registrado (hasta 2 correos por proveedor)
+      ordenesConCorreo.forEach(({ orden, prov }) => {
+        obtenerUrlFirmada(orden.archivoFirmadoUrl, 604800).then((url) => {
+          if (!url) return;
+          enviarCorreo(
+            correosDe(prov),
+            `Solicitud de compra / orden de servicio ${solicitud.folio}`,
+            `<p>Hola ${prov.nombre},</p><p>Adjuntamos el enlace de la solicitud de compra / orden de servicio <b>${solicitud.folio}</b> a nombre de ${empresa?.nombre || ""}.</p><p><a href="${url}">Ver / descargar la orden firmada</a></p>${planesDePagoHtml(planesDePagoDeProveedor(solicitud, orden))}<p>Este enlace estará disponible por 7 días.</p>`
+          );
+        });
+      });
+    }
+    else if (s === "oc_enviada") { patch({ status: "recepcion", historialEstados: empujarHistorial("recepcion") }); anunciar(`${solicitud.folio} pasó a recepción`, [solicitante], `${solicitud.folio} está en recepción: confirma cómo se recibió.`); }
+    else if (s === "recepcion") {
+      if (!solicitud.recepcion.recibidoSatisfaccion) return;
+      if (!evaluacionCompleta(solicitud)) return;
+      if (solicitud.tipo === "servicio") {
+        const pagado = solicitud.items.reduce((acc, it) => acc + totalPagado(planOficialItem(solicitud, it)), 0);
+        if (pagado < total - 0.5) return;
+      }
+      patch({ status: "completada", historialEstados: empujarHistorial("completada"), notificaciones: notificar(`Correo enviado a ${solicitante?.nombre} (${solicitante?.email || "sin correo"}): tu solicitud ${solicitud.folio} fue completada.`) });
+      anunciar(`Solicitud ${solicitud.folio} completada`, [solicitante], `Tu solicitud ${solicitud.folio} fue completada.`);
+      if (solicitante?.email) {
+        enviarCorreo(
+          solicitante.email,
+          `Tu solicitud ${solicitud.folio} fue completada`,
+          `<p>Hola ${solicitante.nombre},</p><p>Tu solicitud <b>${solicitud.folio}</b> quedó completada. Puedes ver el detalle completo y exportarla a PDF desde la aplicación.</p>`
+        );
+      }
+    }
+    setObservacion("");
+  };
+  const rechazar = () => {
+    if (!motivoCompleto) { alert(["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) ? "Elige el motivo del rechazo — es lo que verá Compras para poder corregir la solicitud." : "Elige el motivo del rechazo — es lo que verá el solicitante para poder corregir la solicitud."); return; }
+    if (motivoSel === "__nuevo__" && motivoNuevo.trim() && !(motivosRechazo || []).some((m) => m.nombre.toLowerCase() === motivoNuevo.trim().toLowerCase())) guardarMotivoRechazo({ id: "mot_" + Date.now(), nombre: motivoNuevo.trim() });
+    const campo = solicitud.status === "aprobacion_jefe" ? "jefe" : solicitud.status === "aprobacion_director" ? "director" : solicitud.status === "aprobacion_financiera" ? "financiera" : solicitud.status === "aprobacion_gerencia" ? "gerencia" : null;
+    patch({ status: "rechazada", ultimoRechazo: { nombre: currentUser.nombre, rol: currentUser.rol, observacion: motivoCompleto, fecha: hoy(), pasoOrigen: solicitud.status }, firmas: campo ? { ...solicitud.firmas, [campo]: { aprobado: false, nombre: currentUser.nombre, cargo: currentUser.cargo || "", empresa: empresa?.nombre || "", fecha: hoy(), observacion: motivoCompleto, fotoUrl: currentUser.firmaFotoUrl || null } } : solicitud.firmas, historialEstados: empujarHistorial("rechazada"), notificaciones: notificar(`Correo enviado a ${solicitante?.nombre} (${solicitante?.email || "sin correo"}): tu solicitud ${solicitud.folio} fue rechazada.`) });
+    const rechazaFinanzas = ["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status);
+    if (rechazaFinanzas) {
+      // rechazo de Dirección Financiera / Gerencia: lo corrige Compras, no el solicitante
+      const compras = usuariosDeRol("Compras");
+      compras.filter((u) => u.email).forEach((u) => enviarCorreo(
+        u.email,
+        `La solicitud ${solicitud.folio} fue rechazada`,
+        `<p>Hola ${u.nombre},</p><p>La solicitud <b>${solicitud.folio}</b> fue rechazada por ${currentUser.nombre} (${currentUser.rol}). Compras debe reabrirla y corregirla.</p>${motivoCompleto ? `<p><b>Motivo:</b> ${motivoCompleto}</p>` : ""}`
+      ));
+      anunciar(`Solicitud ${solicitud.folio} rechazada — Compras verá el motivo para corregirla`, compras, `La solicitud ${solicitud.folio} fue rechazada por ${currentUser.nombre}.${motivoCompleto ? ` Motivo: "${motivoCompleto}"` : ""} Reábrela para corregirla.`, "alerta");
+    } else {
+      if (solicitante?.email) {
+        enviarCorreo(
+          solicitante.email,
+          `Tu solicitud ${solicitud.folio} fue rechazada`,
+          `<p>Hola ${solicitante.nombre},</p><p>Tu solicitud <b>${solicitud.folio}</b> fue rechazada por ${currentUser.nombre} (${currentUser.rol}).</p>${motivoCompleto ? `<p><b>Motivo:</b> ${motivoCompleto}</p>` : ""}`
+        );
+      }
+      anunciar(`Solicitud ${solicitud.folio} rechazada — el solicitante verá el motivo para corregirla`, [solicitante], `Tu solicitud ${solicitud.folio} fue rechazada por ${currentUser.nombre}.${motivoCompleto ? ` Motivo: "${motivoCompleto}"` : ""}`, "alerta");
+    }
+    setMotivoRechazo(""); setRechazando(false);
+  };
+
+  const mostrarObservacion = ["aprobacion_jefe", "aprobacion_director", "aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status);
+  const autorizado = puedeActuar();
+  // solo se avisa "tu rol no tiene permiso" a quien de verdad podría tener algo que ver con este paso
+  // (ej. un jefe de área de otra área) — no a roles que estructuralmente nunca actúan en este paso
+  const ROLES_RELEVANTES_POR_PASO = {
+    aprobacion_director: ["Director de Área", "Jefe de Área y Director"],
+    aprobacion_financiera: ["Dirección Financiera"],
+    aprobacion_gerencia: ["Gerencia"],
+  };
+  const pasoLeConcierne = (ROLES_RELEVANTES_POR_PASO[solicitud.status] || []).includes(currentUser.rol) || (solicitud.status === "aprobacion_director" && directorDelArea(solicitud.areaId, usuarios)?.id === currentUser.id);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <button onClick={onVolver} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a solicitudes</button>
+        {puedeVerHistorico(currentUser) && (
+          <button onClick={unificarArchivosAuditoria} disabled={unificando} title="Une en un solo PDF todos los archivos adjuntos de esta solicitud (cotizaciones, órdenes, recepción, factura, actas)" className="flex items-center gap-1.5 text-xs border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-600 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-60">
+            <Archive size={13} /> {unificando ? "Unificando..." : "Unificar archivos para auditoría"}
+          </button>
+        )}
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 p-5">
+        <div className="flex items-start justify-between flex-wrap gap-3">
+          {empresa?.logoUrl && <img src={empresa.logoUrl} alt={empresa.nombre} className="h-10 max-w-[100px] object-contain order-first" />}
+          <div>
+            <div className="flex items-center gap-2 flex-wrap"><h2 className="text-lg font-semibold text-slate-800">{solicitud.folio}</h2><Badge tone={solicitud.tipo === "compra" ? "blue" : "amber"}>{solicitud.tipo === "compra" ? <ShoppingCart size={12} /> : <Wrench size={12} />} {solicitud.tipo === "compra" ? "Solicitud de compra" : "Orden de servicio/trabajo"}</Badge>{solicitud.prioridad && <Badge tone={solicitud.prioridad === "Alto" ? "red" : solicitud.prioridad === "Medio" ? "amber" : "slate"}>Prioridad {solicitud.prioridad}</Badge>}{["recepcion", "completada"].includes(solicitud.status) && solicitud.recepcion?.recibidoSatisfaccion && <Badge tone={solicitud.recepcion.tipoRecepcion === "observaciones" ? "amber" : "green"}>{solicitud.recepcion.tipoRecepcion === "observaciones" ? "Recibida con observaciones" : "Recibida"}</Badge>}{solicitud.status === "rechazada" && <Badge tone="red">Rechazada</Badge>}<button onClick={() => window.print()} className="text-xs bg-slate-800 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1 no-print"><FileText size={13} /> Exportar solicitud completa a PDF</button>{onDuplicar && puedeDuplicarSolicitud(solicitud, currentUser) && <button onClick={() => onDuplicar(solicitud)} className="text-xs bg-white text-indigo-600 border border-indigo-200 px-3 py-1.5 rounded-md font-medium flex items-center gap-1 no-print"><Copy size={13} /> Duplicar</button>}{puedeBorrarSolicitud(solicitud, currentUser) && <button onClick={() => onEliminar(solicitud.id, solicitud.folio)} className="text-xs bg-rose-50 text-rose-600 border border-rose-200 px-3 py-1.5 rounded-md font-medium flex items-center gap-1 no-print"><Trash2 size={13} /> {solicitud.tipo === "compra" ? "Borrar solicitud" : "Borrar orden"}</button>}</div>
+            <div className="text-sm text-slate-500 mt-1 flex items-center gap-3 flex-wrap"><span className="flex items-center gap-1"><Building2 size={13} /> {empresa?.nombre}</span><span>Área: {area?.nombre}{departamento && ` · Depto: ${departamento.nombre}`}</span><span>Solicitante: {solicitante?.nombre}</span><span className="flex items-center gap-1"><Calendar size={13} /> Est.: {solicitud.fechaEstimada || "—"}</span><span className="flex items-center gap-1"><Clock size={13} /> {diasTranscurridos(solicitud)} día{diasTranscurridos(solicitud) === 1 ? "" : "s"} {["completada", "rechazada"].includes(solicitud.status) ? "en total" : "en curso"}</span></div>
+          </div>
+          <div className="text-right">
+            <div className="text-xs text-slate-400">Total solicitud (con IVA)</div>
+            <div className="text-xl font-semibold text-slate-800">{fmt(total)}</div>
+            {requiereDireccion(total) && <Badge tone="amber">Requiere Dirección Financiera</Badge>}
+            {requiereGerencia(total) && <div className="mt-1"><Badge tone="red">Requiere Gerencia</Badge></div>}
+          </div>
+        </div>
+        <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><Target size={12} /> Objetivo</div><div className="text-sm text-slate-700 border border-slate-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap">{solicitud.objetivo}</div></div>
+          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><ClipboardList size={12} /> Justificación</div><div className="text-sm text-slate-700 border border-slate-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap">{solicitud.justificacion}</div></div>
+        </div>
+        <div className="mt-4 pt-4 border-t border-slate-100"><Stepper status={solicitud.status} /></div>
+      </div>
+
+      <div className="flex justify-end"><ControlExpandirTodo n={3} onTodos={fases.todos} etiquetas={{ abrir: "Expandir todas las fases", cerrar: "Contraer todas las fases" }} /></div>
+
+      {areaPresup?.presupuesto > 0 && solicitud.status !== "rechazada" && (() => {
+        const restante = areaPresup.presupuesto - comprometidoAreaDet - total;
+        return (
+          <SeccionColapsable icono={DollarSign} titulo={`Presupuesto de ${areaPresup.nombre}`} claseCaja={`rounded-xl border ${restante < 0 ? "bg-rose-50 border-rose-200" : "bg-white border-slate-200"}`} resumen={<span className={restante < 0 ? "text-rose-600 font-medium" : ""}>Disponible {fmt(restante)}</span>} abierto={fases.abierto("presupuesto")} onToggle={() => fases.alternar("presupuesto")}>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div><div className="text-slate-400">Presupuesto</div><div className="font-medium text-slate-700">{fmt(areaPresup.presupuesto)}</div></div>
+              <div><div className="text-slate-400">Comprometido (otras solicitudes)</div><div className="font-medium text-slate-700">{fmt(comprometidoAreaDet)}</div></div>
+              <div><div className="text-slate-400">Esta solicitud</div><div className="font-medium text-slate-700">{fmt(total)}</div></div>
+              <div><div className="text-slate-400">Disponible después</div><div className={`font-semibold ${restante < 0 ? "text-rose-600" : "text-emerald-600"}`}>{fmt(restante)}</div></div>
+            </div>
+            {restante < 0 && <div className="text-[11px] text-rose-600 mt-2">⚠ Esta solicitud supera el presupuesto disponible del área por {fmt(-restante)}.</div>}
+            {solicitud.presupuestoAlEnviar && <div className="text-[11px] text-slate-400 mt-2">Al momento de enviarse, el área tenía {fmt(solicitud.presupuestoAlEnviar.disponible)} disponibles.</div>}
+          </SeccionColapsable>
+        );
+      })()}
+
+      {(() => {
+        // busca la firma que quedó marcada como rechazada (jefe/director/financiera/gerencia) para
+        // mostrar el motivo — funciona tanto mientras el estado sigue en "Rechazada" como después
+        // de reabrirla, mientras se está corrigiendo (para que no se pierda el motivo original)
+        const campoRechazo = ["gerencia", "financiera", "director", "jefe"].find((c) => solicitud.firmas?.[c]?.aprobado === false);
+        const firmaRechazo = campoRechazo ? solicitud.firmas[campoRechazo] : (solicitud.ultimoRechazo || null);
+        const enCorreccion = solicitud.status !== "rechazada" && solicitud.historialEstados?.some((h) => h.status === "rechazada");
+        const deFinanzas = rechazoDeFinanzas(solicitud);
+        const puedeReabrirEste = deFinanzas ? (puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Administrador") : (puedeReabrir(currentUser) || currentUser.id === solicitud.solicitanteId);
+        if (solicitud.status === "rechazada" && deFinanzas && !puedeReabrirEste) return null;
+        if (solicitud.status === "rechazada" && puedeReabrirEste) {
+          return (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
+              <div className="text-sm text-rose-700">
+                Esta solicitud fue rechazada por {firmaRechazo?.nombre || "—"}.
+                {firmaRechazo?.observacion && <div className="mt-1 italic">"{firmaRechazo.observacion}"</div>}
+                {" "}{deFinanzas ? "Compras puede reabrirla para corregirla: volverá a «Revisión y cotizaciones» para ajustar las cotizaciones. Si falta algún ítem, Compras la rechaza y el solicitante lo agrega." : "Si el motivo fue un error que ya se corrigió (ej. en los precios estimados o en el plan de pagos), puedes reabrirla — volverá al paso donde fue rechazada."}
+              </div>
+              <button onClick={reabrirSolicitud} className="text-xs bg-rose-600 text-white px-3 py-1.5 rounded-md font-medium shrink-0">Reabrir solicitud</button>
+            </div>
+          );
+        }
+        if (enCorreccion && deFinanzas && currentUser.id === solicitud.solicitanteId && !puedeGestionarCotizaciones(currentUser)) return null;
+        if (enCorreccion && (firmaRechazo || solicitud.ultimoRechazo)) {
+          const motivo = firmaRechazo || solicitud.ultimoRechazo;
+          return (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+              <div className="text-sm text-amber-700">Esta solicitud fue devuelta por {motivo.nombre} para corregirla:</div>
+              <div className="text-sm text-amber-800 italic mt-1">"{motivo.observacion}"</div>
+            </div>
+          );
+        }
+        return null;
+      })()}
+
+      {enCambioDeOrden && (
+        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 text-sm text-indigo-800">
+          <b>La orden cambió y la solicitud se está cotizando de nuevo.</b>
+          {puedeAjustarCantidades
+            ? <> Ajusta las <b>cantidades</b> aquí abajo, en «Ítems solicitados» (columna Cantidad), y los <b>precios</b> en «Cargar hasta 3 cotizaciones por ítem». Cada cambio queda registrado en el historial de cambios.</>
+            : <> Compras ajustará las cantidades y los precios; cada cambio quedará en el historial de cambios.</>}
+        </div>
+      )}
+      <HistorialCambiosOrden solicitud={solicitud} />
+
+      <SeccionColapsable titulo="Ítems solicitados" resumen={<span>{solicitud.items.length} ítem(s) · {fmt(total)}</span>} abierto={fases.abierto("items")} onToggle={() => fases.alternar("items")}>
+        {(currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && solicitud.items.every((it) => !(it.cotizaciones?.length > 0)) && (
+          <div className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2 mb-3">Puedes corregir el precio estimado de cada ítem mientras la solicitud esté en este paso.</div>
+        )}
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm mb-2 min-w-[880px]">
+          <thead className="text-slate-400 text-xs">
+            <tr>
+              <th className="text-left py-1.5 pr-2 w-8">#</th>
+              <th className="text-left py-1.5 pr-3">Ítem</th>
+              <th className="text-right py-1.5 px-2 whitespace-nowrap w-20">Cantidad</th>
+              <th className="text-right py-1.5 px-2 whitespace-nowrap w-20">Unidad</th>
+              <th className="text-right py-1.5 px-2 whitespace-nowrap w-28">Valor unitario</th>
+              <th className="text-right py-1.5 px-2 whitespace-nowrap w-28">Total ítem</th>
+              <th className="text-left py-1.5 px-2 whitespace-nowrap w-40">Cotizaciones</th>
+              <th className="w-10"></th>
+            </tr>
+          </thead>
+          <tbody>{solicitud.items.map((it, idx) => {
+          const cat = it.itemCatalogoId ? itemsCatalogo.find((c) => c.id === it.itemCatalogoId) : null;
+          const desactualizado = cat && (cat.nombre !== it.nombre || cat.unidadDefault !== it.unidad) && !["completada", "rechazada"].includes(solicitud.status);
+          const d = desgloseItem(it, solicitud.tipo === "servicio");
+          const unitario = parseFloat(it.cantidad) > 0 ? d.subtotal / parseFloat(it.cantidad) : 0;
+          const cotConArchivo = (it.cotizaciones || []).filter((c) => c.archivoNombre);
+          const puedeEditarFotos = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
+          const puedeAjustarEstimado = (currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && (it.cotizaciones?.length > 0);
+          const puedeEditarPrecio = (currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && !(it.cotizaciones?.length > 0);
+          return (
+            <tr key={it.id} className={`border-t border-slate-100 align-top ${tinteItem(idx).fondo}`}>
+              <td className="py-2 pr-2 px-2 text-slate-500 whitespace-nowrap"><span className={`inline-block w-2 h-2 rounded-full mr-1.5 ${tinteItem(idx).punto}`} />{idx + 1}</td>
+              <td className="py-2 pr-3">
+                {puedeCorregirItems ? (
+                  <>
+                    <input key={it.nombre} defaultValue={it.nombre} onBlur={(e) => corregirNombreItem(it, e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1 text-sm bg-white" />
+                    <div className="text-[10px] text-slate-400 mt-0.5">Compras: corrige el nombre si hace falta — se guarda en el catálogo.</div>
+                  </>
+                ) : it.nombre}
+                {puedeEditarFotos ? (
+                  <div className="mt-1.5">
+                    <div className="text-[10px] text-slate-400">Detalles adicionales (calidad requerida, marcas recomendadas, experiencias previas)</div>
+                    <textarea key={it.detalles || ""} defaultValue={it.detalles || ""} rows={2} onBlur={(e) => { if ((e.target.value || "") !== (it.detalles || "")) patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, detalles: e.target.value } : x)) }); }} className="w-full border border-slate-200 rounded-md px-2 py-1 text-xs resize-none bg-white" />
+                  </div>
+                ) : it.detalles ? (
+                  <div className="mt-1.5 text-[11px] text-slate-600 bg-white/70 border border-slate-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium text-slate-500">Detalles adicionales: </span>{it.detalles}</div>
+                ) : null}
+                {(it.fotos?.length > 0 || puedeEditarFotos) && <div className="mt-1.5"><FotosItem editable={puedeEditarFotos} fotos={it.fotos || []} onChange={(f) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, fotos: f } : x)) })} /></div>}
+              </td>
+              <td className="py-2 px-2 text-right whitespace-nowrap">
+                {puedeAjustarCantidades
+                  ? <input key={it.cantidad} type="number" min="0" step="any" defaultValue={it.cantidad} onBlur={(e) => { if (e.currentTarget.dataset.hecho === e.target.value) return; e.currentTarget.dataset.hecho = e.target.value; cambiarCantidadItem(it, idx, e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={`Cantidad del ítem ${idx + 1}`} className="w-20 border border-indigo-300 rounded-md px-2 py-1 text-xs text-right bg-white" />
+                  : it.cantidad}
+              </td>
+              <td className="py-2 px-2 text-right whitespace-nowrap">{it.unidad}</td>
+              <td className="py-2 px-2 text-right whitespace-nowrap">
+                {puedeEditarPrecio ? (
+                  <InputMiles value={it.precioEstimado} onChange={(v) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, precioEstimado: v } : x)) })} className="w-24 border border-slate-200 rounded-md px-2 py-1 text-xs text-right" />
+                ) : (
+                  <>
+                    {unitario > 0 ? fmt(unitario) : "—"}
+                    {puedeAjustarEstimado && (
+                      <div className="mt-1">
+                        <div className="text-[10px] text-slate-400">Precio estimado</div>
+                        <InputMiles value={it.precioEstimado} onChange={(v) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, precioEstimado: v } : x)) })} className="w-24 border border-slate-200 rounded-md px-2 py-1 text-xs text-right" />
+                      </div>
+                    )}
+                  </>
+                )}
+              </td>
+              <td className="py-2 px-2 text-right font-medium whitespace-nowrap">{d.subtotal > 0 ? fmt(d.subtotal) : "—"}</td>
+              <td className="py-2 px-2">
+                {cotConArchivo.length ? (
+                  <div className="flex flex-col gap-1">
+                    {cotConArchivo.map((c, ci) => (
+                      <EnlacePrivado key={ci} path={c.archivoNombre} className="text-indigo-600 hover:text-indigo-800 flex items-center gap-1 text-xs whitespace-nowrap">
+                        <FileText size={12} /> {proveedores.find((p) => p.id === c.proveedorId)?.nombre || c.proveedorNombre || "Proveedor"}
+                      </EnlacePrivado>
+                    ))}
+                  </div>
+                ) : <span className="text-slate-300 text-xs">Sin archivo</span>}
+              </td>
+              <td className="py-2 pl-2 text-right">
+                {puedeAgregarItems && solicitud.items.length > 1 && <button type="button" onClick={() => quitarItemSol(it)} title="Quitar este ítem" className="text-slate-300 hover:text-rose-500 p-1"><Trash2 size={14} /></button>}
+                {desactualizado && (
+                  <button
+                    onClick={() => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, nombre: cat.nombre, unidad: cat.unidadDefault } : x)) })}
+                    title={`El catálogo tiene: "${cat.nombre}" (${cat.unidadDefault})`}
+                    className="text-[11px] text-amber-600 underline whitespace-nowrap"
+                  >
+                    ⚠ Actualizar
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+          })}</tbody>
+        </table>
+        </div>
+        {puedeAgregarItems && <div className="mt-2"><AgregarItemForm tipo={solicitud.tipo} itemsCatalogo={itemsCatalogo} onAgregar={agregarItemSol} /></div>}
+      </SeccionColapsable>
+
+      {(currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser) || puedeGestionarCotizaciones(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && (
+        <SeccionColapsable titulo="Adjuntar cotizaciones (opcional)" descripcion={<>Si ya tienes una cotización de algún proveedor para un ítem, puedes adjuntarla aquí — le ahorra trabajo a Compras más adelante.</>} acciones={<button onClick={() => setMostrarCotGeneralCompras(true)} className="text-xs text-slate-600 font-medium flex items-center gap-1 border border-slate-200 rounded-md px-2 py-1"><FileText size={13} /> Cotización general</button>} abierto={fases.abierto("adjuntar")} onToggle={() => fases.alternar("adjuntar")}>
+          {mostrarCotGeneralCompras && (
+            <CotizacionGeneralForm servicio={solicitud.tipo === "servicio"} items={solicitud.items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneralCompras} onCerrar={() => setMostrarCotGeneralCompras(false)} />
+          )}
+          <ControlExpandirTodo n={solicitud.items.length} onTodos={abAdj.todos} />
+          {solicitud.items.map((it, idx) => (
+            <ItemColapsable key={it.id} abierto={abAdj.abierto(it.id)} onToggle={() => abAdj.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)} resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}>
+              <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={(_, cots) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, cotizaciones: cots } : x)) })} compacto sinIva={solicitud.tipo === "servicio"} registro={registroCots} />
+            </ItemColapsable>
+          ))}
+          <BotonGuardarCotizaciones ocupado={guardandoCots} onClick={() => guardarTodasLasCotizaciones((mapa) => patch({ items: solicitud.items.map((x) => (x.id in mapa ? { ...x, cotizaciones: mapa[x.id] } : x)) }))} />
+        </SeccionColapsable>
+      )}
+
+      {currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && solicitud.historialEstados.some((h) => h.status === "rechazada") && (
+        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
+          <div className="text-sm text-indigo-700">Cuando termines de corregir, avísale a quien debe aprobarla — le llega un correo directo.</div>
+          <button onClick={reenviarParaAprobacion} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium shrink-0 flex items-center gap-1"><Send size={13} /> Reenviar solicitud</button>
+        </div>
+      )}
+
+      {solicitud.status === "cotizando" && puedeVerHistorico(currentUser) && (
+        <RevisionCompras abierto={fases.abierto("revision")} onToggle={() => fases.alternar("revision")} solicitud={solicitud} historico={historico} setHistorico={setHistorico} currentUser={currentUser} onGuardarItems={guardarItemsRevision} onDecision={decidirRevisionCompras} />
+      )}
+      {solicitud.status === "cotizando" && !puedeVerHistorico(currentUser) && solicitud.tipo === "compra" && solicitud.revisionCompras.estado === "pendiente" && (
+        <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Pendiente de revisión por el área de Compras antes de continuar con las cotizaciones.</div>
+      )}
+
+      {!comparativoBloqueado && ["cotizando", "comparativo", "aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) && (solicitud.tipo !== "compra" || solicitud.revisionCompras.estado === "aprobada") && puedeGestionarCotizaciones(currentUser) && (
+        <SeccionColapsable titulo="Cargar hasta 3 cotizaciones por ítem (Compras)" descripcion={<>Si por error solo guardaste 1 o 2, puedes seguir agregando hasta 3 aquí mismo, incluso después de generar el cuadro comparativo — hasta que se cree la orden.</>} acciones={<button onClick={() => setMostrarCotGeneralCompras(true)} className="text-xs text-slate-600 font-medium flex items-center gap-1 border border-slate-200 rounded-md px-2 py-1"><FileText size={13} /> Cotización general</button>} abierto={fases.abierto("cotizaciones")} onToggle={() => fases.alternar("cotizaciones")}>
+          {mostrarCotGeneralCompras && (
+            <CotizacionGeneralForm servicio={solicitud.tipo === "servicio"} items={solicitud.items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneralCompras} onCerrar={() => setMostrarCotGeneralCompras(false)} />
+          )}
+          <ControlExpandirTodo n={solicitud.items.length} onTodos={abCot.todos} />
+          {solicitud.items.map((it, idxIt) => (
+            <ItemColapsable key={it.id} abierto={abCot.abierto(it.id)} onToggle={() => abCot.alternar(it.id)} numero={idxIt + 1} titulo={it.nombre} tinte={tinteItem(idxIt)}
+              resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}
+              insignia={itemConPrecioInvalido(it) ? <Badge tone="red">Revisar precio</Badge> : cotizacionUnicaSinJustificar(it) ? <Badge tone="amber">Falta comentario</Badge> : null}>
+              <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={guardarCotizaciones} sinIva={solicitud.tipo === "servicio"} registro={registroCots} />
+            </ItemColapsable>
+          ))}
+          <BotonGuardarCotizaciones ocupado={guardandoCots} onClick={() => guardarTodasLasCotizaciones(guardarCotizacionesLote)} />
+        </SeccionColapsable>
+      )}
+
+      {["aprobacion_jefe", "aprobacion_director", "comparativo", "aprobacion_financiera", "aprobacion_gerencia", "orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status) && solicitud.items.some((i) => i.cotizaciones.length > 0) && (
+        <SeccionColapsable icono={TrendingUp} titulo="Cuadro comparativo (sugerencia automática)" descripcion={["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) ? <>Cotizaciones que el solicitante adjuntó al crear la solicitud — Compras podrá completar y ajustar esto más adelante.</> : undefined} abierto={fases.abierto("comparativo")} onToggle={() => fases.alternar("comparativo")}>
+          {(() => {
+            const puedeGeneral = solicitud.items.length > 1 && hayProveedorQueCubreTodos(solicitud.items);
+            const modo = puedeGeneral ? (modoComp || (solicitud.tipo === "servicio" ? "general" : "items")) : "items";
+            return (
+              <>
+                {puedeGeneral && (
+                  <div className="flex items-center gap-1.5 flex-wrap mb-2">
+                    <span className="text-[11px] text-slate-500 mr-1">Ver el cuadro comparativo:</span>
+                    <button type="button" onClick={() => setModoComp("general")} className={`px-2 py-1 rounded text-[11px] font-medium border ${modo === "general" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>General (todos los ítems)</button>
+                    <button type="button" onClick={() => setModoComp("items")} className={`px-2 py-1 rounded text-[11px] font-medium border ${modo === "items" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>Por ítems</button>
+                  </div>
+                )}
+                {modo === "general" && <ComparativoGeneral items={solicitud.items} proveedores={proveedores} sinIva={solicitud.tipo === "servicio"} ocultarAiu={solicitud.tipo === "servicio" && !aiuVisible(solicitud)} soloLectura={comparativoBloqueado || !puedeGestionarCotizaciones(currentUser) || ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status)} onSeleccionarGeneral={seleccionarCotizaciones} />}
+                {modo !== "general" && <ControlExpandirTodo n={solicitud.items.filter((i) => i.cotizaciones.length > 0).length} onTodos={abComp.todos} />}
+                {modo !== "general" && solicitud.items.filter((i) => i.cotizaciones.length > 0).map((it) => <ComparativoTabla key={it.id} abierto={abComp.abierto(it.id)} onToggle={() => abComp.alternar(it.id)} item={it} tinte={tinteItem(solicitud.items.findIndex((x) => x.id === it.id))} numero={solicitud.items.findIndex((x) => x.id === it.id) + 1} proveedores={proveedores} onSeleccionar={seleccionarCotizacion} seleccionada={it.cotizacionSeleccionada} soloLectura={comparativoBloqueado || !puedeGestionarCotizaciones(currentUser) || ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status)} sinIva={solicitud.tipo === "servicio"} ocultarAiu={solicitud.tipo === "servicio" && !aiuVisible(solicitud)} />)}
+              </>
+            );
+          })()}
+        </SeccionColapsable>
+      )}
+
+      {["aprobacion_jefe", "aprobacion_director", "cotizando", "comparativo", "aprobacion_financiera", "aprobacion_gerencia", "orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status) && (
+        aiuVisible(solicitud)
+          ? <AiuEditor abierto={fases.abierto("aiu")} onToggle={() => fases.alternar("aiu")} proveedores={proveedores} solicitud={solicitud} onGuardarItems={(items) => patch({ items })} editable={puedeGestionarCotizaciones(currentUser) && !["oc_enviada", "recepcion", "completada"].includes(solicitud.status)} />
+          : <ResumenTotales abierto={fases.abierto("aiu")} onToggle={() => fases.alternar("aiu")} solicitud={solicitud} />
+      )}
+
+      {["aprobacion_jefe", "aprobacion_director", "cotizando", "comparativo", "aprobacion_financiera", "aprobacion_gerencia", "orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status) && (
+        <PagosPorItem abierto={fases.abierto("pagos")} onToggle={() => fases.alternar("pagos")} solicitud={solicitud} currentUser={currentUser} onGuardarItems={(items) => patch({ items })} onTodosConfirmados={alConfirmarTodosLosPlanes} onIrAccion={irAlBotonPrincipal} />
+      )}
+
+      <OcEnviadaPanel abierto={fases.abierto("orden")} onToggle={() => fases.alternar("orden")} solicitud={solicitud} proveedores={proveedores} empresa={empresa} currentUser={currentUser} area={area} solicitante={solicitante} usuarios={usuarios} crearNotificacion={crearNotificacion} onGuardar={(oc) => patch({ ocEnviada: { ...solicitud.ocEnviada, ...oc } })} />
+
+      {(solicitud.ocEnviada?.ordenesProveedor || []).some((o) => o.archivoFirmadoUrl) && (
+        <SeccionColapsable icono={FileText} titulo="Copia de la orden enviada al proveedor" abierto={fases.abierto("copia")} onToggle={() => fases.alternar("copia")}>
+          {(solicitud.ocEnviada.ordenesProveedor || []).filter((o) => o.archivoFirmadoUrl).map((o, i) => (
+            <div key={i} className="text-sm text-slate-600 space-y-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Truck size={13} className="text-slate-400" /> {o.proveedorNombre} — <EnlacePrivado path={o.archivoFirmadoUrl} className="text-indigo-600 underline">Ver / descargar PDF firmado</EnlacePrivado>
+              </div>
+              <div className="pl-5 flex items-center gap-2 flex-wrap text-xs">
+                <span className="text-slate-500">Aceptada por el Proveedor o Contratista:</span>
+                {o.archivoAceptadoUrl ? (
+                  <>
+                    <EnlacePrivado path={o.archivoAceptadoUrl} className="text-emerald-700 underline">Ver documento firmado por el proveedor</EnlacePrivado>
+                    <span className="text-slate-400">{o.aceptadaPor ? `subido por ${o.aceptadaPor}` : ""}{o.aceptadaFecha ? ` el ${o.aceptadaFecha}` : ""}</span>
+                    {puedeSubirAceptada && <button onClick={() => guardarAceptada(o, "")} className="text-slate-400 hover:text-rose-500 underline">Quitar</button>}
+                  </>
+                ) : puedeSubirAceptada ? (
+                  <AdjuntarArchivo small nombre={null} label="Subir la orden firmada por el proveedor" carpeta="ordenes-aceptadas" onSeleccionar={(url) => guardarAceptada(o, url)} />
+                ) : <span className="text-amber-600">Pendiente: la sube Compras o el solicitante.</span>}
+              </div>
+            </div>
+          ))}
+          <div className="text-[11px] text-slate-400">El proveedor firma en el recuadro «Aceptada por el Proveedor o Contratista» y el documento firmado queda guardado aquí como resguardo de su aceptación; también se consulta en la Gestión integral de OC/OS/OT.</div>
+        </SeccionColapsable>
+      )}
+
+      <ReenviarOrdenesPanel abierto={fases.abierto("reenviar")} onToggle={() => fases.alternar("reenviar")} solicitud={solicitud} proveedores={proveedores} guardarProveedor={guardarProveedor} empresa={empresa} currentUser={currentUser} />
+      <EstadoOrdenPanel abierto={fases.abierto("estadoOrden")} onToggle={() => fases.alternar("estadoOrden")} solicitud={solicitud} proveedores={proveedores} currentUser={currentUser} onGuardar={(oc) => patch({ ocEnviada: { ...solicitud.ocEnviada, ...oc } })} onReabrirPorCambio={reabrirPorCambioDeOrden} />
+
+      {["recepcion", "completada"].includes(solicitud.status) && <RecepcionPanel abierto={fases.abierto("recepcion")} onToggle={() => fases.alternar("recepcion")} solicitud={solicitud} currentUser={currentUser} usuarios={usuarios} proveedores={proveedores} onGuardar={(r) => patch({ recepcion: r })} crearNotificacion={crearNotificacion} />}
+
+      {["recepcion", "completada"].includes(solicitud.status) && (
+        <EvaluacionPanel
+          abierto={fases.abierto("evaluacion")}
+          onToggle={() => fases.alternar("evaluacion")}
+          solicitud={solicitud}
+          empresa={empresa}
+          proveedores={proveedores}
+          usuarios={usuarios}
+          currentUser={currentUser}
+          onGuardar={(ev) => patch({ evaluacionProveedor: ev })}
+        />
+      )}
+
+      <div className="print-wrapper-oculto" style={{ display: "none" }}>
+        <OrdenDocumento solicitud={solicitud} empresa={empresa} area={area} departamento={departamento} solicitante={solicitante} proveedores={proveedores} conceptosGasto={conceptosGasto} />
+      </div>
+
+      <SeccionColapsable icono={PenTool} titulo="Firmas" abierto={fases.abierto("firmas")} onToggle={() => fases.alternar("firmas")}>
+        <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-5 gap-3">
+          <FirmaBlock rol="solicitante" firma={solicitud.firmas.solicitante} />
+          {solicitud.firmas.jefe?.nombre && <FirmaBlock rol="jefe de área (flujo anterior)" firma={solicitud.firmas.jefe} />}
+          <FirmaBlock rol="director de área" firma={solicitud.firmas.director} />
+          <FirmaBlock rol="dirección financiera" firma={solicitud.firmas.financiera} />
+          <FirmaBlock rol="gerencia" firma={solicitud.firmas.gerencia} />
+        </div>
+      </SeccionColapsable>
+
+      <TiempoProceso historial={solicitud.historialEstados} />
+      <NotificacionesPanel notificaciones={solicitud.notificaciones} />
+
+      {!autorizado && pasoLeConcierne && solicitud.status !== "completada" && solicitud.status !== "rechazada" && (
+        <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} />
+          {solicitud.status === "aprobacion_director" && directorDelArea(solicitud.areaId, usuarios)
+            ? (directorDelArea(solicitud.areaId, usuarios).id === currentUser.id
+              ? <>Eres el director asignado del área {area?.nombre}, pero tu rol ({currentUser.rol}) no tiene el permiso «Aprobar como director de área». Pídele al Administrador que lo active en Catálogo → Permisos.</>
+              : <>Esta solicitud la aprueba <b>{directorDelArea(solicitud.areaId, usuarios).nombre}</b>, director asignado del área {area?.nombre}.</>)
+            : <>Tu rol ({currentUser.rol}) no tiene permiso para actuar sobre este paso del flujo.</>}
+        </div>
+      )}
+
+      {solicitud.status !== "completada" && solicitud.status !== "rechazada" && autorizado && (
+        <div id="zona-accion-principal" className={`space-y-2 rounded-xl p-2 -m-2 transition-shadow ${resaltarAccion ? "ring-4 ring-indigo-300 bg-indigo-50/60" : ""}`}>
+          {solicitud.status === "comparativo" && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">Último paso: revisa el cuadro comparativo y pulsa <b>«{accionLabel(solicitud, total)}»</b> para enviarla a quien debe aprobarla. Mientras no lo hagas, la solicitud sigue aquí y a nadie más le aparece para aprobar.</div>}
+          {solicitud.status === "aprobacion_financiera" && planesTodosConfirmados(solicitud) && <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center gap-1.5"><CheckCircle2 size={14} /> Los planes de pago de todos los ítems están confirmados: ya puedes continuar.</div>}
+          {solicitud.status === "aprobacion_director" && (
+            <div>
+              <label className="text-xs font-medium text-slate-500">Prioridad</label>
+              <div className="flex gap-2 mt-1">
+                {["Alto", "Medio", "Bajo"].map((p) => (
+                  <button key={p} type="button" onClick={() => setPrioridadSel(p)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${prioridadSel === p ? (p === "Alto" ? "bg-rose-600 text-white border-rose-600" : p === "Medio" ? "bg-amber-500 text-white border-amber-500" : "bg-slate-500 text-white border-slate-500") : "bg-white text-slate-600 border-slate-200"}`}>{p}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {mostrarObservacion && (<div><label className="text-xs font-medium text-slate-500">Observación de aprobación (opcional)</label><textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none" placeholder="Comentarios sobre esta aprobación..." /></div>)}
+          {(() => {
+            const motivos = [];
+            if (solicitud.status === "cotizando" && !solicitud.items.every((i) => i.cotizaciones.length > 0)) motivos.push("Falta cargar al menos una cotización para cada ítem.");
+            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { if (i.cotizaciones.length > 0 && cotizacionUnicaSinJustificar(i)) motivos.push(`Ítem ${idx + 1}: falta el comentario de por qué solo se cotizó con un proveedor.`); });
+            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { (i.cotizaciones || []).forEach((c) => erroresPrecioCotizacion(i, c).forEach((e) => motivos.push(`Ítem ${idx + 1}: ${e.texto}`))); });
+            if (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) motivos.push("Falta confirmar el plan de pagos de cada ítem.");
+            if (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) motivos.push("Falta que Dirección Financiera firme la orden de uno o más proveedores.");
+            if (solicitud.status === "recepcion") {
+              if (!solicitud.recepcion.recibidoSatisfaccion) motivos.push("Falta marcar cómo se recibió (a satisfacción o con observaciones) en el panel de Recepción.");
+              if (!evaluacionCompleta(solicitud)) motivos.push("Falta completar la evaluación del proveedor (todos los criterios).");
+            }
+            return motivos.length > 0 && (
+              <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 space-y-0.5">
+                <div className="font-medium">Falta esto para poder continuar:</div>
+                {motivos.map((m, i) => <div key={i}>• {m}</div>)}
+              </div>
+            );
+          })()}
+          {rechazando && (
+            <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 space-y-2">
+              <label className="text-xs font-medium text-rose-700">Motivo del rechazo (obligatorio)</label>
+              <div className="text-[11px] text-rose-600">La solicitud se devuelve como <b>rechazada</b>. {["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) ? "Compras verá este motivo para poder corregirla y volver a enviarla." : "El solicitante verá este motivo para poder corregirla y volver a enviarla."}</div>
+              <select value={motivoSel} onChange={(e) => setMotivoSel(e.target.value)} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="">Selecciona un motivo...</option>
+                {(motivosRechazo || []).map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                <option value="__nuevo__">➕ Agregar otro motivo...</option>
+              </select>
+              {motivoSel === "__nuevo__" && <input value={motivoNuevo} onChange={(e) => setMotivoNuevo(e.target.value)} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Escribe el nuevo motivo (quedará en el catálogo)" />}
+              <textarea value={motivoRechazo} onChange={(e) => setMotivoRechazo(e.target.value)} rows={2} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm resize-none bg-white" placeholder="Detalle de lo que debe corregir (opcional)..." />
+              <div className="flex gap-2 justify-end">
+                <button onClick={() => { setRechazando(false); setMotivoRechazo(""); setMotivoSel(""); setMotivoNuevo(""); }} className="text-xs text-slate-500 px-3 py-1.5">Cancelar</button>
+                <button onClick={rechazar} disabled={!motivoCompleto} className="text-xs bg-rose-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-40">Confirmar rechazo</button>
+              </div>
+            </div>
+          )}
+          <div className="flex gap-2 justify-end">
+            <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>
+            {solicitud.status === "cotizando" && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
+            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// nombre(s) del/los proveedor(es) adjudicado(s) en una solicitud (según la cotización seleccionada por ítem)
+function proveedoresAdjudicados(s, proveedores) {
+  const nombres = [...new Set(s.items.map((it) => {
+    if (!it.cotizaciones.length) return null;
+    const idx = idxCotizacionActiva(it, s.tipo === "servicio");
+    const cot = it.cotizaciones[idx];
+    if (!cot) return null;
+    return proveedores.find((p) => p.id === cot.proveedorId)?.nombre || cot.proveedorNombre || null;
+  }).filter(Boolean))];
+  return nombres.length ? nombres.join(", ") : "—";
+}
+
+// lista de proveedores distintos adjudicados en una solicitud, con id (si es del catálogo) y nombre
+function proveedoresAdjudicadosDetalle(s, proveedores) {
+  const vistos = new Set();
+  const lista = [];
+  s.items.forEach((it) => {
+    if (!it.cotizaciones.length) return;
+    const idx = idxCotizacionActiva(it, s.tipo === "servicio");
+    const cot = it.cotizaciones[idx];
+    if (!cot) return;
+    const prov = proveedores.find((p) => p.id === cot.proveedorId);
+    const clave = prov?.id || cot.proveedorNombre || "sin-proveedor";
+    if (vistos.has(clave)) return;
+    vistos.add(clave);
+    lista.push({ proveedorId: prov?.id || null, proveedorNombre: prov?.nombre || cot.proveedorNombre || "Proveedor sin definir" });
+  });
+  return lista;
+}
+
+// compara si dos referencias de proveedor (id o nombre libre) son la misma
+// ítems adjudicados a un proveedor y su plan de pagos (cronograma), para anexarlo a la orden de ese proveedor.
+// Toma el plan confirmado; si no, el plan que corresponde hoy (pago anticipado, el propio del proveedor o el sugerido).
+function planEfectivoItem(solicitud, it, cot) {
+  const sinIva = solicitud.tipo === "servicio";
+  let plan = planInicialItem(solicitud, it, totalItemConAiu(it, sinIva));
+  if (!planTieneValores(plan) && cot && planTieneValores(cot.pagos)) plan = { ...planPagosVacio(), ...cot.pagos };
+  return plan;
+}
+function planesDePagoDeProveedor(solicitud, orden) {
+  const sinIva = solicitud.tipo === "servicio";
+  const filas = [];
+  solicitud.items.forEach((it, i) => {
+    if (!(it.cotizaciones || []).length) return;
+    const cot = it.cotizaciones[idxCotizacionActiva(it, sinIva)];
+    if (!cot || !mismoProveedor({ proveedorId: cot.proveedorId, proveedorNombre: cot.proveedorNombre }, orden)) return;
+    const plan = planEfectivoItem(solicitud, it, cot);
+    const tramos = tramosDePago(plan).filter((t) => parseFloat(t.valor) > 0);
+    filas.push({ numero: i + 1, nombre: it.nombre, tramos, plan });
+  });
+  return filas;
+}
+function planesDePagoHtml(filas) {
+  filas = filas.filter((f) => f.tramos.length);
+  if (!filas.length) return "";
+  return `<p><b>Plan de pagos:</b></p><ul>${filas.map((f) => `<li>${f.numero}. ${f.nombre}: ${f.tramos.map((t) => `${t.tipo} ${fmt(parseFloat(t.valor) || 0)}${t.fecha ? ` (${t.fecha})` : ""}`).join(" · ")}</li>`).join("")}</ul>`;
+}
+function PlanPagoAnexoProveedor({ solicitud, orden }) {
+  const filas = planesDePagoDeProveedor(solicitud, orden);
+  if (!filas.length) return null;
+  const sinPlan = filas.filter((f) => !f.tramos.length);
+  return (
+    <div className={`text-[11px] rounded-md px-3 py-2 border ${sinPlan.length ? "text-amber-700 bg-amber-50 border-amber-200" : "text-slate-600 bg-slate-50 border-slate-200"}`}>
+      <div className="font-medium mb-0.5">Plan de pagos anexo a este proveedor</div>
+      {filas.map((f) => <div key={f.numero}>{f.numero}. {f.nombre}: {f.tramos.length ? f.tramos.map((t) => `${t.tipo} ${fmt(parseFloat(t.valor) || 0)}${t.fecha ? ` (${t.fecha})` : " (sin fecha)"}`).join(" · ") : "⚠ todavía sin plan de pagos — defínelo en «Plan de pagos por ítem»"}</div>)}
+    </div>
+  );
+}
+function mismoProveedor(a, b) {
+  if (a.proveedorId || b.proveedorId) return a.proveedorId === b.proveedorId;
+  return a.proveedorNombre === b.proveedorNombre;
+}
+
+// busca el proveedor real de una orden: primero por ID, y si no hay o no aparece, por nombre
+// (sin distinguir mayúsculas/espacios) — cubre datos guardados antes de vincular por ID.
+function buscarProveedorDeOrden(orden, proveedores) {
+  if (orden.proveedorId) {
+    const porId = proveedores.find((p) => p.id === orden.proveedorId);
+    if (porId) return porId;
+  }
+  if (orden.proveedorNombre) {
+    const nombreNorm = orden.proveedorNombre.trim().toLowerCase();
+    return proveedores.find((p) => p.nombre.trim().toLowerCase() === nombreNorm);
+  }
+  return null;
+}
+
+// junta los hasta 2 correos registrados de un proveedor (email principal + adicional)
+function correosDe(prov) {
+  return [prov?.email, prov?.email2].map((e) => (e || "").trim()).filter(Boolean);
+}
+
+// true si ya existe una orden firmada para cada proveedor adjudicado de la solicitud
+// etiqueta de estado a mostrar en listados: distingue "Recibida" dentro del paso de Recepción/Ejecución
+function estadoMostrado(s) {
+  if (s.status === "rechazada") return "Rechazada";
+  if (s.status === "recepcion" && s.recepcion?.recibidoSatisfaccion) return "Recibida";
+  return PASOS.find((p) => p.key === s.status)?.label || s.status;
+}
+
+function todasOrdenesFirmadas(solicitud, proveedores) {
+  const necesarios = proveedoresAdjudicadosDetalle(solicitud, proveedores);
+  const ordenes = solicitud.ocEnviada.ordenesProveedor || [];
+  return necesarios.length > 0 && necesarios.every((n) => ordenes.some((o) => mismoProveedor(o, n) && o.archivoFirmadoUrl));
+}
+
+// true si la evaluación del proveedor (formato oficial, 14 criterios) ya está completa
+function evaluacionCompleta(solicitud) {
+  return evaluacionProveedorCompleta(solicitud.evaluacionProveedor);
+}
+
+// true si esta solicitud está esperando una acción del usuario actual, según su rol y el paso en que está
+function requiereMiAccion(currentUser, s, proveedores) {
+  if (["completada", "rechazada"].includes(s.status)) return false;
+  switch (s.status) {
+    case "aprobacion_director": return puedeAprobarDirector(currentUser, s);
+    case "cotizando": return puedeGestionarCotizaciones(currentUser) && (s.tipo !== "compra" || s.revisionCompras.estado === "aprobada");
+    case "comparativo": return puedeGestionarCotizaciones(currentUser);
+    case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
+    case "aprobacion_gerencia": return puedeAprobarGerencia(currentUser);
+    case "orden": return puedeAprobarFinanciera(currentUser) && !todasOrdenesFirmadas(s, proveedores);
+    case "recepcion": return puedeGestionarCotizaciones(currentUser) && (!s.recepcion.recibidoSatisfaccion || !evaluacionCompleta(s));
+    default: return false;
+  }
+}
+
+function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores, currentUser, onAbrir, onExportar, onEliminarSeleccionadas, onDuplicar, titulo }) {
+  const [fArea, setFArea] = useState("todas");
+  const [fEmpresa, setFEmpresa] = useState("todas");
+  const [fEstado, setFEstado] = useState("todos");
+  const [fTipo, setFTipo] = useState("todos");
+  const [fCreadoPor, setFCreadoPor] = useState("todos");
+  const [fDesde, setFDesde] = useState("");
+  const [fHasta, setFHasta] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [fOrden, setFOrden] = useState("normal");
+
+  const creadores = usuarios.filter((u) => solicitudes.some((s) => s.solicitanteId === u.id));
+  const texto = busqueda.trim().toLowerCase();
+  const filtradas = solicitudes.filter((s) =>
+    (fArea === "todas" || s.areaId === fArea) &&
+    (fEmpresa === "todas" || s.empresaId === fEmpresa) &&
+    (fEstado === "todos" || s.status === fEstado) &&
+    (fTipo === "todos" || s.tipo === fTipo) &&
+    (fCreadoPor === "todos" || s.solicitanteId === fCreadoPor) &&
+    (!fDesde || s.fechaCreacion >= fDesde) &&
+    (!fHasta || s.fechaCreacion <= fHasta) &&
+    (!texto ||
+      s.folio.toLowerCase().includes(texto) ||
+      (s.objetivo || "").toLowerCase().includes(texto) ||
+      s.items.some((it) => it.nombre.toLowerCase().includes(texto)) ||
+      proveedoresAdjudicados(s, proveedores).toLowerCase().includes(texto))
+  );
+  const ordenadas = fOrden === "demoradas" ? [...filtradas].sort((a, b) => diasTranscurridos(b) - diasTranscurridos(a)) : filtradas;
+  const hayFiltros = fArea !== "todas" || fEmpresa !== "todas" || fEstado !== "todos" || fTipo !== "todos" || fCreadoPor !== "todos" || fDesde || fHasta || busqueda || fOrden !== "normal";
+  const limpiarFiltros = () => { setFArea("todas"); setFEmpresa("todas"); setFEstado("todos"); setFTipo("todos"); setFCreadoPor("todos"); setFDesde(""); setFHasta(""); setBusqueda(""); setFOrden("normal"); };
+
+  const exportarExcel = () => {
+    const filas = ordenadas.map((s) => {
+      const area = areas.find((a) => a.id === s.areaId);
+      const empresa = empresas.find((e) => e.id === s.empresaId);
+      const solicitante = usuarios.find((u) => u.id === s.solicitanteId);
+      const paso = PASOS.find((p) => p.key === s.status);
+      return {
+        "Consecutivo": s.folio,
+        "Tipo": s.tipo === "compra" ? "Solicitud de compra" : "Orden de servicio/trabajo",
+        "Área": area?.nombre || "",
+        "Empresa": empresa?.nombre || "",
+        "Solicitante": solicitante?.nombre || "",
+        "Fecha de registro": s.fechaCreacion,
+        "Fecha estimada": s.fechaEstimada || "",
+        "Objetivo": s.objetivo,
+        "Justificación": s.justificacion,
+        "Proveedor adjudicado": proveedoresAdjudicados(s, proveedores),
+        "Total (IVA incl.)": totalSolicitud(s),
+        "Orden enviada al proveedor": ordenEnviadaAlProveedor(s) ? "Sí" : "No",
+        "Comentarios": comentariosDeOrden(s),
+        "Estado": s.status === "rechazada" ? "Rechazada" : (paso?.label || s.status),
+      };
+    });
+    const hoja = XLSX.utils.json_to_sheet(filas);
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Solicitudes");
+    XLSX.writeFile(libro, `solicitudes_${hoy()}.xlsx`);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-slate-800">{titulo}</h2>
+        <button onClick={exportarExcel} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><FileText size={13} /> Descargar Excel</button>
+      </div>
+      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
+        <div className="flex-1 min-w-[220px]">
+          <label className="text-[11px] font-medium text-slate-500">Buscar</label>
+          <div className="relative mt-1">
+            <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Consecutivo, objetivo, ítem o proveedor..." className="w-full border border-slate-200 rounded-lg pl-3 pr-8 py-1.5 text-sm" />
+            {busqueda && <button onClick={() => setBusqueda("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">✕</button>}
+          </div>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Creado por</label>
+          <select value={fCreadoPor} onChange={(e) => setFCreadoPor(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option>{creadores.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Área</label>
+          <select value={fArea} onChange={(e) => setFArea(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todas">Todas</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Empresa</label>
+          <select value={fEmpresa} onChange={(e) => setFEmpresa(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todas">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Estado</label>
+          <select value={fEstado} onChange={(e) => setFEstado(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option>{PASOS_ACTIVOS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}<option value="rechazada">Rechazada</option></select>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Tipo</label>
+          <select value={fTipo} onChange={(e) => setFTipo(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option><option value="compra">Solicitud de compra</option><option value="servicio">Orden de servicio/trabajo</option></select>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Fecha de registro — desde</label>
+          <input type="date" value={fDesde} onChange={(e) => setFDesde(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">hasta</label>
+          <input type="date" value={fHasta} onChange={(e) => setFHasta(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Ordenar por</label>
+          <select value={fOrden} onChange={(e) => setFOrden(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="normal">Más recientes primero</option><option value="demoradas">Más demoradas primero</option></select>
+        </div>
+        {hayFiltros && <button onClick={limpiarFiltros} className="text-xs text-slate-500 underline mb-1.5">Limpiar filtros</button>}
+        <div className="text-xs text-slate-400 ml-auto mb-1.5">{filtradas.length} de {solicitudes.length} solicitudes</div>
+      </div>
+      <ListaSolicitudes solicitudes={ordenadas} areas={areas} empresas={empresas} proveedores={proveedores} currentUser={currentUser} onAbrir={onAbrir} onExportar={onExportar} onEliminarSeleccionadas={onEliminarSeleccionadas} onDuplicar={onDuplicar} />
+    </div>
+  );
+}
+
+// la orden ya salió hacia el proveedor cuando la solicitud llegó (o pasó) por el paso "enviada al proveedor"
+const ordenEnviadaAlProveedor = (s) => ["oc_enviada", "recepcion", "completada"].includes(s.status) || (s.ocEnviada?.ordenesProveedor || []).some((o) => o.archivoFirmadoUrl && o.enviadaEn);
+// comentario de la orden = lo que se registra en "En caso de variaciones en la OC/OT/OS inicial" (Recepción)
+const comentariosDeOrden = (s) => (s.recepcion?.variacionesOT || "").trim();
+function ListaSolicitudes({ solicitudes, areas, empresas, proveedores, currentUser, onAbrir, onExportar, onEliminarSeleccionadas, onDuplicar }) {
+  const [enviandoId, setEnviandoId] = useState(null);
+  const [seleccionadas, setSeleccionadas] = useState([]);
+  const [porPagina, setPorPagina] = useState(25);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const esAdmin = currentUser?.rol === "Administrador";
+  const hayCasillas = esAdmin || !!onDuplicar; // casillas para elegir una solicitud (Administrador: borrar; todos: duplicar)
+
+  // paginaSegura ya se encarga de que nunca quede "atascado" en una página que dejó de existir
+  // (ej. si el filtro reduce la lista) — no hace falta un efecto aparte que reinicie el estado.
+
+  const totalPaginas = Math.max(1, Math.ceil(solicitudes.length / porPagina));
+  const paginaSegura = Math.min(paginaActual, totalPaginas);
+  const desde = (paginaSegura - 1) * porPagina;
+  const solicitudesPagina = solicitudes.slice(desde, desde + porPagina);
+
+  const alternar = (id) => setSeleccionadas((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  const todasSeleccionadas = solicitudes.length > 0 && seleccionadas.length === solicitudes.length;
+  const alternarTodas = () => setSeleccionadas(todasSeleccionadas ? [] : solicitudes.map((s) => s.id));
+
+  const eliminarSeleccion = () => {
+    if (!seleccionadas.length) return;
+    if (!window.confirm(`¿Eliminar ${seleccionadas.length} solicitud(es) por completo? Esta acción no se puede deshacer.`)) return;
+    onEliminarSeleccionadas(seleccionadas);
+    setSeleccionadas([]);
+  };
+
+  const reenviarTodas = async (e, s, empresa) => {
+    e.stopPropagation();
+    const ordenesFirmadas = (s.ocEnviada?.ordenesProveedor || []).filter((o) => o.archivoFirmadoUrl);
+    if (!ordenesFirmadas.length) return;
+    setEnviandoId(s.id);
+    let enviados = 0, sinCorreo = 0;
+    for (const orden of ordenesFirmadas) {
+      const prov = buscarProveedorDeOrden(orden, proveedores);
+      if (!correosDe(prov).length) { sinCorreo++; continue; }
+      const url = await obtenerUrlFirmada(orden.archivoFirmadoUrl, 604800);
+      if (url) {
+        await enviarCorreo(
+          correosDe(prov),
+          `Reenvío — Solicitud de compra / orden de servicio ${s.folio}`,
+          `<p>Hola ${prov.nombre},</p><p>Te reenviamos el enlace de la solicitud de compra / orden de servicio <b>${s.folio}</b> a nombre de ${empresa?.nombre || ""}.</p><p><a href="${url}">Ver / descargar la orden firmada</a></p><p>Este enlace estará disponible por 7 días.</p>`
+        );
+        enviados++;
+      }
+    }
+    setEnviandoId(null);
+    alert(`${enviados} correo(s) reenviado(s) al proveedor.${sinCorreo ? ` ${sinCorreo} proveedor(es) sin correo registrado — entra a la solicitud para revisarlo.` : ""}`);
+  };
+
+  return (
+    <div className="space-y-2">
+      {hayCasillas && seleccionadas.length > 0 && (() => {
+        const unica = seleccionadas.length === 1 ? solicitudes.find((x) => x.id === seleccionadas[0]) : null;
+        const puedeDup = !!onDuplicar && unica && puedeDuplicarSolicitud(unica, currentUser);
+        return (
+          <div className="flex items-center justify-between gap-3 flex-wrap bg-indigo-50 border border-indigo-200 rounded-lg px-4 py-2">
+            <span className="text-sm text-indigo-800">{seleccionadas.length} solicitud(es) seleccionada(s){onDuplicar && seleccionadas.length > 1 ? " — para duplicar, elige solo una" : ""}</span>
+            <div className="flex items-center gap-2">
+              {puedeDup && <button onClick={() => onDuplicar(unica)} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><Copy size={13} /> Duplicar esta solicitud</button>}
+              {esAdmin && <button onClick={eliminarSeleccion} className="text-xs bg-rose-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><Trash2 size={13} /> Eliminar seleccionadas</button>}
+            </div>
+          </div>
+        );
+      })()}
+    <div className="bg-white rounded-xl border border-slate-200 overflow-auto max-h-[70vh]">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 text-slate-500 sticky top-0 z-10"><tr>
+          {hayCasillas && <th className="px-4 py-2 w-8">{esAdmin && <input type="checkbox" checked={todasSeleccionadas} onChange={alternarTodas} />}</th>}
+          <th className="text-left px-4 py-2 font-medium">Consecutivo</th><th className="text-left px-4 py-2 font-medium">Tipo</th><th className="text-left px-4 py-2 font-medium">Estado</th><th className="text-left px-4 py-2 font-medium">Prioridad</th><th className="text-left px-4 py-2 font-medium">Área</th><th className="text-left px-4 py-2 font-medium">Lead Time</th><th className="text-left px-4 py-2 font-medium">Empresa</th><th className="text-left px-4 py-2 font-medium">Fecha de registro</th><th className="text-left px-4 py-2 font-medium">Objetivo</th><th className="text-left px-4 py-2 font-medium">Proveedor adjudicado</th><th className="text-right px-4 py-2 font-medium">Total (IVA incl.)</th><th className="text-center px-4 py-2 font-medium">Orden enviada al proveedor</th><th className="text-left px-4 py-2 font-medium">Comentarios</th><th colSpan={3 + (onDuplicar ? 1 : 0)} className="text-center px-4 py-2 font-medium">Acciones</th></tr></thead>
+        <tbody>{solicitudesPagina.map((s) => { const area = areas.find((a) => a.id === s.areaId), empresa = empresas.find((e) => e.id === s.empresaId), paso = PASOS.find((p) => p.key === s.status);
+          const puedeReenviar = currentUser && puedeGestionarCotizaciones(currentUser) && (s.ocEnviada?.ordenesProveedor || []).some((o) => o.archivoFirmadoUrl);
+          return (<tr key={s.id} className={`border-t border-slate-100 hover:bg-slate-50 cursor-pointer ${seleccionadas.includes(s.id) ? "bg-rose-50/40" : ""}`} onClick={() => onAbrir(s.id)}>
+            {hayCasillas && <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>{(esAdmin || puedeDuplicarSolicitud(s, currentUser)) && <input type="checkbox" checked={seleccionadas.includes(s.id)} onChange={() => alternar(s.id)} />}</td>}
+            <td className="px-4 py-2.5 font-medium text-slate-700">{s.folio}</td>
+            <td className="px-4 py-2.5"><Badge tone={s.tipo === "compra" ? "blue" : "amber"}>{s.tipo === "compra" ? "Compra" : "Servicio"}</Badge></td>
+            <td className="px-4 py-2.5"><Badge tone={s.status === "completada" ? "green" : s.status === "rechazada" ? "red" : (s.status === "recepcion" && s.recepcion?.recibidoSatisfaccion) ? "blue" : "slate"}>{estadoMostrado(s)}</Badge></td>
+            <td className="px-4 py-2.5">{s.prioridad ? <Badge tone={s.prioridad === "Alto" ? "red" : s.prioridad === "Medio" ? "amber" : "slate"}>{s.prioridad}</Badge> : <span className="text-slate-300 text-xs">—</span>}</td>
+            <td className="px-4 py-2.5 text-slate-600">{area?.nombre}</td>
+            <td className="px-4 py-2.5"><Badge tone={toneDemora(s)}>{diasTranscurridos(s)} día{diasTranscurridos(s) === 1 ? "" : "s"}</Badge></td>
+            <td className="px-4 py-2.5 text-slate-600">{empresa?.nombre}</td>
+            <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{s.fechaCreacion}</td>
+            <td className="px-4 py-2.5 text-slate-600 max-w-[220px] truncate" title={s.objetivo}>{s.objetivo}</td>
+            <td className="px-4 py-2.5 text-slate-600 max-w-[160px] truncate" title={proveedoresAdjudicados(s, proveedores)}>{proveedoresAdjudicados(s, proveedores)}</td>
+            <td className="px-4 py-2.5 text-right text-slate-600">{fmt(totalSolicitud(s))}</td>
+            <td className="px-4 py-2.5 text-center">{ordenEnviadaAlProveedor(s) ? <Badge tone="green">Sí</Badge> : <Badge tone="slate">No</Badge>}</td>
+            <td className="px-4 py-2.5 text-slate-600 max-w-[220px] truncate" title={comentariosDeOrden(s)}>{comentariosDeOrden(s) || <span className="text-slate-300 text-xs">—</span>}</td>
+            <td className="px-4 py-2.5 text-right">{puedeReenviar && <button title="Reenviar orden firmada al proveedor" disabled={enviandoId === s.id} onClick={(e) => reenviarTodas(e, s, empresa)} className="text-slate-400 hover:text-indigo-600 p-1 disabled:opacity-40"><Send size={15} /></button>}</td>
+            {onDuplicar && <td className="px-4 py-2.5 text-right">{puedeDuplicarSolicitud(s, currentUser) && <button title="Duplicar esta solicitud" onClick={(e) => { e.stopPropagation(); onDuplicar(s); }} className="text-slate-400 hover:text-indigo-600 p-1"><Copy size={15} /></button>}</td>}
+            <td className="px-4 py-2.5 text-right"><button title="Exportar a PDF" onClick={(e) => { e.stopPropagation(); onExportar(s); }} className="text-slate-400 hover:text-indigo-600 p-1"><FileText size={15} /></button></td>
+            <td className="px-4 py-2.5 text-right"><ChevronRight size={15} className="text-slate-300" /></td></tr>); })}</tbody>
+      </table>
+    </div>
+    {solicitudes.length > 0 && (
+      <div className="flex items-center justify-end gap-4 text-xs text-slate-500 px-1">
+        <div className="flex items-center gap-1.5">
+          <span>Filas por página:</span>
+          <select value={porPagina} onChange={(e) => { setPorPagina(Number(e.target.value)); setPaginaActual(1); }} className="border border-slate-200 rounded-md px-1.5 py-1 text-xs">
+            {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </div>
+        <span>{desde + 1}–{Math.min(desde + porPagina, solicitudes.length)} de {solicitudes.length}</span>
+        <div className="flex items-center gap-1">
+          <button onClick={() => setPaginaActual((p) => Math.max(1, p - 1))} disabled={paginaSegura <= 1} className="p-1 rounded disabled:opacity-30 text-slate-500 hover:bg-slate-100"><ChevronRight size={15} className="rotate-180" /></button>
+          <button onClick={() => setPaginaActual((p) => Math.min(totalPaginas, p + 1))} disabled={paginaSegura >= totalPaginas} className="p-1 rounded disabled:opacity-30 text-slate-500 hover:bg-slate-100"><ChevronRight size={15} /></button>
+        </div>
+      </div>
+    )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   LOGOS DE EMPRESAS
+--------------------------------------------------------- */
+function EmpresasLogos({ empresas, onGuardar }) {
+  const cargarLogo = async (empresa, file) => {
+    if (!archivoDentroDelLimite(file)) { alert(`El archivo pesa más de ${TAMANO_MAXIMO_MB} MB. Sube uno más liviano.`); return; }
+    const url = await subirArchivoPublico(file, "logos");
+    if (url) onGuardar({ ...empresa, logoUrl: url });
+  };
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 p-5">
+      <div className="font-medium text-slate-700 mb-3 flex items-center gap-2"><Building2 size={16} /> Logos por empresa</div>
+      <div className="text-xs text-slate-400 mb-3">El logo se toma automáticamente según la empresa seleccionada en cada solicitud (se usa en el documento de la orden y en el encabezado).</div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {empresas.map((e) => (
+          <div key={e.id} className="border border-slate-200 rounded-lg p-3 flex items-center gap-3">
+            <div className="w-16 h-16 border border-dashed border-slate-300 rounded-lg flex items-center justify-center overflow-hidden bg-slate-50 shrink-0">
+              {e.logoUrl ? <img src={e.logoUrl} alt={e.nombre} className="max-w-full max-h-full object-contain" /> : <Building2 size={20} className="text-slate-300" />}
+            </div>
+            <div className="flex-1">
+              <div className="text-sm font-medium text-slate-700">{e.nombre}</div>
+              <label className="text-[11px] text-indigo-600 font-medium cursor-pointer inline-flex items-center gap-1 mt-1"><Camera size={11} /> {e.logoUrl ? "Cambiar logo" : "Subir logo"}
+                <input type="file" accept="image/*" className="hidden" onChange={(ev) => ev.target.files[0] && cargarLogo(e, ev.target.files[0])} />
+              </label>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   AYUDA PARA ASIGNAR DIRECTORES (Catálogo → Áreas)
+   Responde a "¿por qué no veo a esta persona en la lista de directores?": muestra cuántas personas hay con cada rol que
+   puede dirigir un área y deja buscar a cualquiera para ver su rol y si puede ser director.
+--------------------------------------------------------- */
+function AyudaDirectores({ usuarios }) {
+  const [q, setQ] = useState("");
+  const sinTildes = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const GRUPOS = [
+    { titulo: "Directores de área", roles: ["Director de Área", "Jefe de Área y Director"], crear: "Director de Área" },
+    { titulo: "Dirección Financiera", roles: ["Dirección Financiera"], crear: "Dirección Financiera" },
+    { titulo: "Gerencia (gerente general)", roles: ["Gerencia"], crear: "Gerencia" },
+  ];
+  const resumen = GRUPOS.map((g) => ({ ...g, personas: usuarios.filter((u) => g.roles.includes(u.rol)) }));
+  const buscado = sinTildes(q);
+  const encontrados = buscado.length >= 2 ? usuarios.filter((u) => sinTildes(u.nombre).includes(buscado) || sinTildes(u.email).includes(buscado)).slice(0, 6) : [];
+  return (
+    <div className="mt-2 pt-2 border-t border-slate-200 space-y-1.5">
+      <div className="text-slate-500">Personas que se pueden asignar como director responsable:</div>
+      <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+        {resumen.map((g) => (
+          <span key={g.titulo} className={g.personas.length ? "text-slate-600" : "text-amber-600"}>
+            <b>{g.titulo}:</b> {g.personas.length ? g.personas.map((u) => u.nombre).join(", ") : "ninguna"}
+          </span>
+        ))}
+      </div>
+      {resumen.filter((g) => !g.personas.length).map((g) => (
+        <div key={g.titulo} className="text-amber-600">
+          No hay ningún usuario con rol «{g.crear}», por eso nadie de {g.titulo.toLowerCase()} aparece en la lista. Entra a <b>Usuarios y roles</b>, edita a esa persona y cámbiale el rol a «{g.crear}».
+        </div>
+      ))}
+      <div className="flex items-center gap-2">
+        <span className="text-slate-500 shrink-0">¿No ves a alguien? Búscalo:</span>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="nombre o correo" className="border border-slate-200 rounded-md px-2 py-1 text-xs w-48 bg-white" />
+      </div>
+      {buscado.length >= 2 && !encontrados.length && (
+        <div className="text-amber-600">No hay ningún usuario con ese nombre o correo. Primero tiene que existir en <b>Usuarios y roles</b> (créalo ahí o impórtalo desde Excel).</div>
+      )}
+      {encontrados.map((u) => {
+        const puede = ROLES_ASIGNABLES_DIRECTOR.includes(u.rol);
+        return (
+          <div key={u.id} className="flex flex-wrap items-center gap-2">
+            <b className="text-slate-700">{u.nombre}</b><span className="text-slate-400">{u.email}</span>
+            <Badge tone={puede ? "green" : "amber"}>Rol: {u.rol}</Badge>
+            {puede
+              ? <span className="text-emerald-600">Sí puede ser director: ya aparece en la lista.</span>
+              : <span className="text-amber-600">No aparece porque su rol no puede dirigir un área. En <b>Usuarios y roles</b> cámbiale el rol a Director de Área, Dirección Financiera o Gerencia.</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   ACTUALIZAR ÁREAS DESDE EXCEL (solo Administrador)
+   Exporta las áreas con su director y presupuesto actuales; se editan en Excel y se vuelve a subir el archivo: antes de
+   guardar nada se ve qué cambiaría en cada fila, y al confirmar se actualiza todo de una vez (una sola recarga).
+--------------------------------------------------------- */
+function ActualizarAreas({ areas, usuarios, guardarAreasLote }) {
+  const { mostrar: mostrarToast } = useToast();
+  const [filas, setFilas] = useState(null);
+  const [archivo, setArchivo] = useState("");
+  const [error, setError] = useState("");
+  const [leyendo, setLeyendo] = useState(false);
+  const [aplicando, setAplicando] = useState(false);
+  const [resultado, setResultado] = useState(null); // { ok, fallos: [{ nombre, mensaje }] }
+
+  const exportar = () => {
+    const libro = XLSX.utils.book_new();
+    const hojaAreas = XLSX.utils.aoa_to_sheet(filasExportarAreas(areas, usuarios));
+    hojaAreas["!cols"] = [{ wch: 34 }, { wch: 20 }, { wch: 30 }];
+    // el presupuesto como número con separador de miles (se ve 100,000,000 pero sigue siendo un número)
+    areas.forEach((_, i) => { const celda = hojaAreas[XLSX.utils.encode_cell({ r: i + 1, c: 1 })]; if (celda) celda.z = "#,##0"; });
+    const hojaDir = XLSX.utils.aoa_to_sheet(filasDirectoresValidos(areas, usuarios, ROLES_ASIGNABLES_DIRECTOR));
+    hojaDir["!cols"] = [{ wch: 30 }, { wch: 34 }, { wch: 24 }, { wch: 40 }];
+    const hojaAyuda = XLSX.utils.aoa_to_sheet(filasInstruccionesAreas);
+    hojaAyuda["!cols"] = [{ wch: 130 }];
+    XLSX.utils.book_append_sheet(libro, hojaAreas, "Áreas");
+    XLSX.utils.book_append_sheet(libro, hojaDir, "Directores válidos");
+    XLSX.utils.book_append_sheet(libro, hojaAyuda, "Cómo actualizar");
+    XLSX.writeFile(libro, `Areas_${hoy()}.xlsx`);
+  };
+
+  const leerArchivo = async (file) => {
+    setLeyendo(true); setError(""); setFilas(null); setResultado(null); setArchivo(file.name);
+    try {
+      const buffer = await file.arrayBuffer();
+      let crudas;
+      if (/\.csv$/i.test(file.name)) {
+        const bytes = new Uint8Array(buffer);
+        let texto;
+        try { texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { texto = new TextDecoder("windows-1252").decode(bytes); }
+        crudas = Papa.parse(texto.replace(/^\uFEFF/, ""), { header: true, skipEmptyLines: true }).data;
+      } else {
+        const libro = XLSX.read(buffer, { type: "array" });
+        // si es el archivo exportado, la hoja se llama "Áreas"; si no, se toma la primera
+        const nombreHoja = libro.SheetNames.find((n) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === "areas") || libro.SheetNames[0];
+        crudas = XLSX.utils.sheet_to_json(libro.Sheets[nombreHoja], { defval: "", raw: false });
+      }
+      crudas = crudas.filter((f) => Object.values(f).some((v) => String(v ?? "").trim() !== ""));
+      if (!crudas.length) { setError("El archivo no trae filas con datos."); setLeyendo(false); return; }
+      setFilas(validarAreas(crudas, { areas, usuarios, roles: ROLES_ASIGNABLES_DIRECTOR }));
+    } catch (e) {
+      console.error("Error leyendo el archivo de áreas:", e);
+      setError("No se pudo leer el archivo. Usa el Excel que exportaste aquí (o un CSV con las mismas columnas).");
+    }
+    setLeyendo(false);
+  };
+
+  const aplicables = (filas || []).filter((f) => f.estado === "actualiza");
+  const conError = (filas || []).filter((f) => f.estado === "error").length;
+  const sinCambios = (filas || []).filter((f) => f.estado === "sin_cambios").length;
+
+  const aplicar = async () => {
+    if (!aplicables.length || aplicando) return;
+    if (!confirm(`Se van a actualizar ${aplicables.length} área(s). ¿Continuar?`)) return;
+    setAplicando(true);
+    const res = await guardarAreasLote(registrosParaGuardarAreas(filas));
+    setAplicando(false); setFilas(null);
+    const fallos = res.filter((r) => r.error).map((r) => ({ nombre: r.registro.nombre, mensaje: r.error.message }));
+    setResultado({ ok: res.length - fallos.length, fallos });
+    mostrarToast(fallos.length ? `${res.length - fallos.length} de ${res.length} áreas actualizadas — revisa las que fallaron` : `${res.length} área(s) actualizada(s)`, fallos.length ? "alerta" : "ok", { duracion: 7000 });
+  };
+
+  return (
+    <SeccionColapsable icono={UploadIcon} titulo="Actualizar directores y presupuestos desde Excel" defaultAbierto={false}
+      descripcion="Exporta las áreas tal como están, cambia en Excel lo que necesites y vuelve a subir el archivo: se actualiza todo de una vez.">
+      <div className="text-xs text-slate-500 space-y-1">
+        <div><b>1.</b> Exporta: baja el Excel con cada área, su director y su presupuesto actuales (más una hoja con los directores que puedes asignar).</div>
+        <div><b>2.</b> Edita en Excel solo la columna <b>Director responsable</b> (y el presupuesto si lo necesitas). Celda vacía = no cambia; escribe <b>QUITAR</b> para dejar un área sin director.</div>
+        <div><b>3.</b> Súbelo: verás qué cambiaría en cada área <b>antes de guardar nada</b>.</div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={exportar} className="flex items-center gap-1.5 text-xs border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-600 hover:border-indigo-400 hover:text-indigo-600"><FileText size={13} /> Exportar áreas a Excel</button>
+        <label className={`flex items-center gap-1.5 text-xs rounded-md px-2.5 py-1.5 font-medium cursor-pointer ${aplicando ? "bg-slate-200 text-slate-400" : "bg-indigo-600 text-white"}`}>
+          <UploadIcon size={13} /> {leyendo ? "Leyendo..." : "Subir archivo modificado"}
+          <input type="file" accept=".xlsx,.xls,.csv" className="hidden" disabled={leyendo || aplicando} onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; if (f) leerArchivo(f); }} />
+        </label>
+        {archivo && <span className="text-[11px] text-slate-400">{archivo}</span>}
+      </div>
+      {error && <div className="text-xs text-rose-600">{error}</div>}
+
+      {filas && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone="green">{aplicables.length} con cambios</Badge>
+            <Badge tone="slate">{sinCambios} sin cambios</Badge>
+            <Badge tone={conError ? "red" : "slate"}>{conError} con error</Badge>
+            {conError > 0 && <span className="text-slate-400">Las filas con error no se guardan: corrígelas en el archivo y vuelve a subirlo.</span>}
+          </div>
+          <div className="overflow-auto max-h-80 border border-slate-200 rounded-lg">
+            <table className="w-full text-[11px]">
+              <thead className="bg-slate-50 text-slate-500 sticky top-0"><tr>
+                {["Fila", "Estado", "Área", "Qué cambia / observaciones"].map((h) => <th key={h} className="text-left px-2 py-1.5 font-medium whitespace-nowrap">{h}</th>)}
+              </tr></thead>
+              <tbody>{filas.map((f) => (
+                <tr key={f.fila} className={`border-t border-slate-100 ${f.estado === "error" ? "bg-rose-50/60" : ""}`}>
+                  <td className="px-2 py-1 text-slate-400">{f.fila}</td>
+                  <td className="px-2 py-1">{f.estado === "error" ? <Badge tone="red">Error</Badge> : f.estado === "actualiza" ? <Badge tone="green">Cambia</Badge> : <Badge tone="slate">Sin cambios</Badge>}</td>
+                  <td className="px-2 py-1 text-slate-700 whitespace-nowrap">{f.area?.nombre || f.nombre || "—"}</td>
+                  <td className="px-2 py-1">{f.errores.length ? <span className="text-rose-600">{f.errores.join(" · ")}</span> : f.cambios.length ? <span className="text-slate-600">{f.cambios.join(" · ")}</span> : <span className="text-slate-300">—</span>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          <button onClick={aplicar} disabled={!aplicables.length || aplicando} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
+            {aplicando ? "Guardando..." : `Aplicar ${aplicables.length} cambio(s)`}
+          </button>
+        </div>
+      )}
+
+      {resultado && (
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone="green">{resultado.ok} actualizada(s)</Badge>
+            <Badge tone={resultado.fallos.length ? "red" : "slate"}>{resultado.fallos.length} fallaron</Badge>
+          </div>
+          {resultado.fallos.length > 0 && (
+            <div className="border border-rose-200 bg-rose-50/50 rounded-lg p-2 space-y-0.5 max-h-40 overflow-auto">
+              {resultado.fallos.map((r) => <div key={r.nombre} className="text-[11px] text-rose-700"><b>{r.nombre}</b> — {r.mensaje}</div>)}
+            </div>
+          )}
+        </div>
+      )}
+    </SeccionColapsable>
+  );
+}
+
+/* ---------------------------------------------------------
+   IMPORTAR EMPLEADOS (solo Administrador)
+   A partir de un Excel o CSV crea, de una sola vez, el acceso de cada persona (con su DOCUMENTO como contraseña
+   inicial) y su perfil, ya vinculados. Antes de crear nada se muestra una vista previa con lo que está bien y lo
+   que no. Lo que toca Supabase Authentication lo hace la Edge Function "importar-empleados".
+--------------------------------------------------------- */
+function ImportarEmpleados({ areas, usuarios, onTerminar }) {
+  const { mostrar: mostrarToast } = useToast();
+  const [filas, setFilas] = useState(null);       // filas ya validadas, a la espera de confirmar
+  const [archivo, setArchivo] = useState("");
+  const [error, setError] = useState("");
+  const [leyendo, setLeyendo] = useState(false);
+  const [progreso, setProgreso] = useState(null); // { hechos, total } mientras se importa
+  const [resultados, setResultados] = useState(null);
+
+  const descargarPlantilla = () => {
+    const ejemploArea = areas[0]?.nombre || "Producción";
+    const hoja = XLSX.utils.aoa_to_sheet([
+      COLUMNAS_EMPLEADOS,
+      ["Ana María Pérez Gómez", "1017234567", "ana.perez@empresa.com", "Analista de compras", ejemploArea, "Solicitante", ""],
+      ["Carlos Ruiz Londoño", "71234567", "carlos.ruiz@empresa.com", "Director de operaciones", ejemploArea, "Director de Área", areas[1]?.nombre || ""],
+    ]);
+    hoja["!cols"] = [{ wch: 28 }, { wch: 14 }, { wch: 30 }, { wch: 26 }, { wch: 22 }, { wch: 22 }, { wch: 30 }];
+    const ayuda = XLSX.utils.aoa_to_sheet([
+      ["Cómo llenarla"],
+      ["• Una fila por persona. Nombre, Documento y Correo son obligatorios."],
+      ["• El Documento (sin puntos ni espacios) será la contraseña inicial: mínimo 6 caracteres."],
+      ["• Área y Rol: copia el nombre tal cual aparece abajo. Si el Rol va vacío, la persona queda como Solicitante."],
+      ["• Directores: ponles Rol = Director de Área. Después, en Catálogo → Áreas, asigna a cada área su director responsable (es quien aprueba)."],
+      ["• Áreas adicionales: solo se usa para áreas que aún no tienen un director asignado en Catálogo → Áreas."],
+      ["• Si el correo ya está en el sistema, se actualizan sus datos (no se cambia su contraseña ni su rol si dejas el Rol vacío)."],
+      [],
+      ["Áreas válidas"], ...areas.map((a) => [a.nombre]),
+      [],
+      ["Roles válidos"], ...ROLES.map((r) => [r]),
+    ]);
+    ayuda["!cols"] = [{ wch: 110 }];
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Empleados");
+    XLSX.utils.book_append_sheet(libro, ayuda, "Cómo llenarla");
+    XLSX.writeFile(libro, "Plantilla_empleados.xlsx");
+  };
+
+  const leerArchivo = async (file) => {
+    setLeyendo(true); setError(""); setFilas(null); setResultados(null); setArchivo(file.name);
+    try {
+      const buffer = await file.arrayBuffer();
+      let crudas;
+      if (/\.csv$/i.test(file.name)) {
+        // un CSV exportado de Excel en español suele venir en Windows-1252 y con ";" — se detecta el formato solo
+        const bytes = new Uint8Array(buffer);
+        let texto;
+        try { texto = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { texto = new TextDecoder("windows-1252").decode(bytes); }
+        crudas = Papa.parse(texto.replace(/^\uFEFF/, ""), { header: true, skipEmptyLines: true }).data;
+      } else {
+        const libro = XLSX.read(buffer, { type: "array" });
+        crudas = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { defval: "", raw: false });
+      }
+      crudas = crudas.filter((f) => Object.values(f).some((v) => String(v ?? "").trim() !== ""));
+      if (!crudas.length) { setError("El archivo no trae filas con datos."); setLeyendo(false); return; }
+      const correosExistentes = new Set(usuarios.map((u) => (u.email || "").toLowerCase()).filter(Boolean));
+      setFilas(validarEmpleados(crudas, { areas, roles: ROLES, correosExistentes }));
+    } catch (e) {
+      console.error("Error leyendo el archivo de empleados:", e);
+      setError("No se pudo leer el archivo. Usa un Excel (.xlsx) o un CSV con los encabezados de la plantilla.");
+    }
+    setLeyendo(false);
+  };
+
+  const validas = (filas || []).filter((f) => f.estado !== "error");
+  const nuevas = validas.filter((f) => f.estado === "nuevo").length;
+  const conError = (filas || []).length - validas.length;
+
+  const importar = async () => {
+    if (!validas.length || progreso) return;
+    if (!confirm(`Se van a crear o actualizar ${validas.length} empleado(s).\n\nA las personas nuevas se les crea el acceso con su DOCUMENTO como contraseña inicial. ¿Continuar?`)) return;
+    setProgreso({ hechos: 0, total: validas.length });
+    const res = await importarEmpleadosEnLotes(validas, { onProgreso: (hechos, total) => setProgreso({ hechos, total }) });
+    setProgreso(null); setFilas(null); setResultados(res);
+    const ok = res.filter((r) => r.ok).length;
+    mostrarToast(ok === res.length ? `${ok} empleado(s) importado(s)` : `${ok} de ${res.length} importados — revisa los que fallaron`, ok === res.length ? "ok" : "alerta", { duracion: 7000 });
+    onTerminar?.();
+  };
+
+  const descargarResultado = () => {
+    const hoja = XLSX.utils.aoa_to_sheet([["Correo", "Resultado", "Detalle"], ...resultados.map((r) => [r.correo, r.ok ? "OK" : "Falló", r.mensaje])]);
+    hoja["!cols"] = [{ wch: 34 }, { wch: 10 }, { wch: 80 }];
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, hoja, "Resultado");
+    XLSX.writeFile(libro, `Resultado_importacion_empleados_${hoy()}.xlsx`);
+  };
+
+  return (
+    <SeccionColapsable icono={UploadIcon} titulo="Importar empleados desde Excel o CSV" defaultAbierto={false}
+      descripcion="Crea de una vez el acceso y el perfil de cada persona. Su documento queda como contraseña inicial." >
+      <div className="text-xs text-slate-500 space-y-1">
+        <div><b>1.</b> Descarga la plantilla y pega ahí tu base de empleados (una fila por persona). Obligatorios: <b>Nombre, Documento y Correo</b>. Opcionales: Cargo, Área, Rol, Áreas adicionales.</div>
+        <div><b>2.</b> Súbela: verás una vista previa de lo que está bien y lo que no, <b>antes de crear nada</b>.</div>
+        <div><b>3.</b> Confirma. Cada persona entra con su <b>correo</b> y su <b>documento</b> (sin puntos ni espacios) como contraseña, y puede cambiarla en «Mi perfil».</div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button onClick={descargarPlantilla} className="flex items-center gap-1.5 text-xs border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-600 hover:border-indigo-400 hover:text-indigo-600"><FileText size={13} /> Descargar plantilla (Excel)</button>
+        <label className={`flex items-center gap-1.5 text-xs rounded-md px-2.5 py-1.5 font-medium cursor-pointer ${progreso ? "bg-slate-200 text-slate-400" : "bg-indigo-600 text-white"}`}>
+          <UploadIcon size={13} /> {leyendo ? "Leyendo..." : "Subir archivo (.xlsx / .csv)"}
+          <input type="file" accept=".xlsx,.xls,.csv" className="hidden" disabled={leyendo || !!progreso} onChange={(e) => { const f = e.target.files[0]; e.target.value = ""; if (f) leerArchivo(f); }} />
+        </label>
+        {archivo && <span className="text-[11px] text-slate-400">{archivo}</span>}
+      </div>
+      {error && <div className="text-xs text-rose-600">{error}</div>}
+
+      {filas && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone="green">{nuevas} nuevo(s)</Badge>
+            <Badge tone="blue">{validas.length - nuevas} ya existen (se actualizan)</Badge>
+            <Badge tone={conError ? "red" : "slate"}>{conError} con error</Badge>
+            {conError > 0 && <span className="text-slate-400">Las filas con error no se importan: corrígelas en el archivo y vuelve a subirlo.</span>}
+          </div>
+          {nuevas > 0 && !filas.some((f) => f.estado === "nuevo" && f.rol) && (
+            <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Ninguna persona nueva trae <b>Rol</b> en el archivo: todas quedarán como <b>Solicitante</b>. Si hay directores, gerente general o Dirección Financiera, ponles su rol en la columna Rol (Director de Área, Gerencia, Dirección Financiera) antes de importar; si no, no podrán aprobar ni aparecerán como directores de un área.</div>
+          )}
+          <div className="overflow-auto max-h-80 border border-slate-200 rounded-lg">
+            <table className="w-full text-[11px]">
+              <thead className="bg-slate-50 text-slate-500 sticky top-0"><tr>
+                {["Fila", "Estado", "Nombre", "Correo", "Área", "Rol", "Contraseña inicial", "Observaciones"].map((h) => <th key={h} className="text-left px-2 py-1.5 font-medium whitespace-nowrap">{h}</th>)}
+              </tr></thead>
+              <tbody>{filas.slice(0, 300).map((f) => (
+                <tr key={f.fila} className={`border-t border-slate-100 ${f.estado === "error" ? "bg-rose-50/60" : ""}`}>
+                  <td className="px-2 py-1 text-slate-400">{f.fila}</td>
+                  <td className="px-2 py-1">{f.estado === "error" ? <Badge tone="red">Error</Badge> : f.estado === "actualiza" ? <Badge tone="blue">Actualiza</Badge> : <Badge tone="green">Nuevo</Badge>}</td>
+                  <td className="px-2 py-1 text-slate-700">{f.nombre || "—"}</td>
+                  <td className="px-2 py-1 text-slate-600">{f.correo || "—"}</td>
+                  <td className="px-2 py-1 text-slate-600">{f.areaTxt || "—"}</td>
+                  <td className="px-2 py-1 text-slate-600">{f.rol || f.rolTxt || (f.existe ? "(no cambia)" : "Solicitante")}</td>
+                  <td className="px-2 py-1 font-mono text-slate-500">{f.documento || "—"}</td>
+                  <td className="px-2 py-1 text-rose-600">{f.errores.join(" · ")}{f.estado === "actualiza" && <span className="text-slate-400">Ya está en el sistema: se actualizan sus datos (si no tenía acceso, se le crea).</span>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+          {filas.length > 300 && <div className="text-[11px] text-slate-400">Se muestran las primeras 300 filas; se importarán todas las válidas.</div>}
+          <div className="flex items-center gap-3">
+            <button onClick={importar} disabled={!validas.length || !!progreso} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">
+              {progreso ? `Importando ${progreso.hechos} de ${progreso.total}...` : `Importar ${validas.length} empleado(s)`}
+            </button>
+            {progreso && <div className="flex-1 max-w-xs h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-indigo-500 transition-all" style={{ width: `${Math.round((progreso.hechos / progreso.total) * 100)}%` }} /></div>}
+          </div>
+        </div>
+      )}
+
+      {resultados && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge tone="green">{resultados.filter((r) => r.ok).length} importado(s)</Badge>
+            <Badge tone={resultados.some((r) => !r.ok) ? "red" : "slate"}>{resultados.filter((r) => !r.ok).length} fallaron</Badge>
+            <button onClick={descargarResultado} className="text-indigo-600 underline">Descargar resultado (Excel)</button>
+          </div>
+          {resultados.some((r) => !r.ok) && (
+            <div className="border border-rose-200 bg-rose-50/50 rounded-lg p-2 space-y-0.5 max-h-48 overflow-auto">
+              {resultados.filter((r) => !r.ok).map((r) => <div key={r.correo} className="text-[11px] text-rose-700"><b>{r.correo}</b> — {r.mensaje}</div>)}
+            </div>
+          )}
+        </div>
+      )}
+    </SeccionColapsable>
+  );
+}
+
+
+/* ---------------------------------------------------------
+   CATÁLOGOS
+--------------------------------------------------------- */
+// Parámetros del proceso que antes estaban fijos en el código: a partir de qué valor se exige cada aprobación.
+function ParametrosPanel({ parametros, guardarParametro }) {
+  const { mostrar: mostrarToast } = useToast();
+  const DEFS = [
+    { clave: "umbral_direccion", label: "Umbral de Dirección Financiera", ayuda: "Desde este valor total la solicitud necesita la aprobación de Dirección Financiera.", defecto: 500000 },
+    { clave: "umbral_gerencia", label: "Umbral de Gerencia", ayuda: "Desde este valor total la solicitud también necesita la aprobación de Gerencia.", defecto: 100000000 },
+  ];
+  const vigente = (clave, defecto) => parametros.find((x) => x.clave === clave)?.valor ?? defecto;
+  const [vals, setVals] = useState(() => Object.fromEntries(DEFS.map((d) => [d.clave, vigente(d.clave, d.defecto)])));
+  const [guardando, setGuardando] = useState(false);
+  const cambiado = DEFS.some((d) => Number(vals[d.clave]) !== vigente(d.clave, d.defecto));
+  const invalido = DEFS.some((d) => !(Number(vals[d.clave]) >= 0) || vals[d.clave] === "") || Number(vals.umbral_gerencia) < Number(vals.umbral_direccion);
+  const guardar = async () => {
+    setGuardando(true);
+    let error = null;
+    for (const d of DEFS) {
+      const actual = parametros.find((x) => x.clave === d.clave);
+      if (actual && actual.valor === Number(vals[d.clave])) continue;
+      const r = await guardarParametro({ ...(actual || { clave: d.clave }), valor: Number(vals[d.clave]) });
+      if (r instanceof Error || (r && r.message && !r.clave)) { error = r; break; }
+    }
+    setGuardando(false);
+    if (error) mostrarToast(`⚠ No se pudo guardar: ${error.message || "error desconocido"}. ¿Ya ejecutaste el SQL de parámetros?`, "alerta", { duracion: 9000 });
+    else mostrarToast("Parámetros guardados — ya aplican en toda la app");
+  };
+  return (
+    <div className="bg-white rounded-xl border border-slate-200">
+      <div className="px-5 py-3 border-b border-slate-100">
+        <div className="flex items-center gap-2 font-medium text-slate-700"><Settings size={16} /> Parámetros del proceso de aprobación</div>
+        <div className="text-xs text-slate-400 mt-1">Cambia los valores y guarda: aplica de inmediato a todos, sin tocar código. Solo afecta a las solicitudes que aún no han pasado por esa aprobación.</div>
+      </div>
+      <div className="p-5 grid sm:grid-cols-2 gap-4 max-w-3xl">
+        {DEFS.map((d) => (
+          <div key={d.clave}>
+            <label className="text-xs font-medium text-slate-500 mb-1 block" htmlFor={`param-${d.clave}`}>{d.label} (COP)</label>
+            <InputMiles value={vals[d.clave]} onChange={(v) => setVals({ ...vals, [d.clave]: v })} className="w-full border border-slate-200 rounded-md px-3 py-2 text-sm" />
+            <div className="text-[11px] text-slate-400 mt-1">{d.ayuda}</div>
+          </div>
+        ))}
+      </div>
+      {invalido && <div className="px-5 pb-2 text-[11px] text-rose-600">El umbral de Gerencia no puede ser menor que el de Dirección Financiera, y ambos deben tener un valor.</div>}
+      <div className="px-5 pb-5"><button onClick={guardar} disabled={!cambiado || invalido || guardando} className="text-sm bg-indigo-600 text-white px-4 py-2 rounded-md font-medium disabled:opacity-40">{guardando ? "Guardando..." : "Guardar parámetros"}</button></div>
+    </div>
+  );
+}
+
+function Catalogos({
+  currentUser,
+  solicitudes,
+  empresas, guardarEmpresa, eliminarEmpresa,
+  areas, guardarArea, eliminarArea, guardarAreasLote,
+  departamentos, guardarDepartamento, eliminarDepartamento,
+  proveedores, guardarProveedor, eliminarProveedor,
+  usuarios, guardarUsuario, eliminarUsuario, recargarUsuarios, importarProveedores,
+  itemsCatalogo, guardarItemCatalogo, eliminarItemCatalogo, unidadesCat = [], guardarUnidad, eliminarUnidad,
+  conceptosGasto, guardarConceptoGasto, eliminarConceptoGasto,
+  permisos, togglePermiso, parametros = [], guardarParametro, subInicial,
+}) {
+  const [sub, setSub] = useState(subInicial || "empresas");
+  const { lista: unidadesLista } = React.useContext(UnidadesContext);
+  const { datos: motivosRechazoCat, guardar: guardarMotivoCatBase, eliminar: eliminarMotivoCat } = useSupabaseTable('motivos_rechazo', { orderBy: 'nombre' });
+  const guardarMotivoCat = (m) => guardarMotivoCatBase((motivosRechazoCat || []).some((x) => x.id === m.id) ? m : { ...m, id: "mot_" + Date.now() });
+  const tabs = [
+    { key: "empresas", label: "Empresas", icon: Building2 }, { key: "areas", label: "Áreas", icon: Layers }, { key: "departamentos", label: "Departamentos", icon: Layers }, { key: "proveedores", label: "Proveedores", icon: Truck },
+    { key: "usuarios", label: "Usuarios y roles", icon: Users }, { key: "items", label: "Ítems", icon: Boxes },
+    ...(["Compras", "Administrador"].includes(currentUser?.rol) ? [{ key: "unidades", label: "Unidades de medida", icon: Boxes }] : []),
+    { key: "conceptos", label: "Conceptos de gasto", icon: ClipboardList },
+    { key: "motivos", label: "Motivos de rechazo", icon: XCircle },
+    ...(currentUser?.rol === "Administrador" ? [{ key: "permisos", label: "Permisos", icon: Lock }, { key: "parametros", label: "Parámetros", icon: Settings }] : []),
+  ];
+
+  // no se puede borrar un proveedor o un ítem que ya está referenciado en alguna solicitud existente
+  const proveedorEnUso = (id) => solicitudes.some((s) => s.items.some((it) => it.cotizaciones.some((c) => c.proveedorId === id)));
+  const eliminarProveedorSeguro = (id) => {
+    if (proveedorEnUso(id)) { alert("Este proveedor tiene cotizaciones registradas en solicitudes existentes y no se puede eliminar (para no romper ese historial). Puedes editarlo, pero no borrarlo."); return; }
+    eliminarProveedor(id);
+  };
+  const itemEnUso = (id) => solicitudes.some((s) => s.items.some((it) => it.itemCatalogoId === id));
+  const eliminarUnidadSegura = (id) => {
+    const u = unidadesCat.find((x) => x.id === id)?.nombre;
+    const enUso = u && (itemsCatalogo.some((i) => i.unidadDefault === u) || solicitudes.some((s) => s.items.some((it) => it.unidad === u || (it.cotizaciones || []).some((c) => c.unidadCotizada === u))));
+    if (enUso) { alert(`La unidad «${u}» está en uso en el catálogo de ítems o en solicitudes y no se puede eliminar.`); return; }
+    eliminarUnidad(id);
+  };
+  const eliminarItemCatalogoSeguro = (id) => {
+    if (itemEnUso(id)) { alert("Este ítem está siendo usado en solicitudes existentes y no se puede eliminar."); return; }
+    eliminarItemCatalogo(id);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2 flex-wrap">{tabs.map((t) => (<button key={t.key} onClick={() => setSub(t.key)} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border ${sub === t.key ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}><t.icon size={14} /> {t.label}</button>))}</div>
+      {sub === "empresas" && (
+        <>
+          <EmpresasLogos empresas={empresas} onGuardar={guardarEmpresa} />
+          <CrudTable titulo="Empresas parametrizadas" icon={Building2} columnas={[{ key: "nombre", label: "Nombre" }, { key: "nit", label: "NIT" }]} datos={empresas} onGuardar={guardarEmpresa} onEliminar={eliminarEmpresa} plantilla={{ nombre: "", nit: "" }} />
+        </>
+      )}
+      {sub === "areas" && (
+        <>
+          <div className="text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            El <b>director responsable</b> de cada área es quien aprueba sus solicitudes. Solo un Administrador puede asignarlo o cambiarlo. Puede ser un Director de Área, la Dirección Financiera o la Gerencia (por ejemplo, el gerente general en el área «Gerencia General»). Si una misma dirección cubre varias áreas, asigna a esa persona en cada una.
+            <div className="mt-0.5 text-[10px] text-slate-300">Versión de la app: {VERSION_APP}</div>
+            {(() => {
+              const sinPermiso = areas.filter((a) => a.directorId).map((a) => ({ area: a, u: usuarios.find((x) => x.id === a.directorId) })).filter(({ u }) => u && !tienePermiso(u.rol, "aprobar_director"));
+              return sinPermiso.length > 0 && <div className="mt-1 text-amber-600">Ojo: no podrán aprobar porque su rol no tiene el permiso «Aprobar como director de área»: <b>{sinPermiso.map(({ area, u }) => `${u.nombre} (${u.rol}) en ${area.nombre}`).join("; ")}</b>. Actívalo para ese rol en Catálogo → Permisos.</div>;
+            })()}
+            {currentUser?.rol === "Administrador" && <AyudaDirectores usuarios={usuarios} />}
+            {areas.some((a) => !a.directorId) && <div className="mt-1 text-amber-600">Sin director asignado: <b>{areas.filter((a) => !a.directorId).map((a) => a.nombre).join(", ")}</b>. Mientras tanto aprueba quien tenga el rol Director de Área con esa área a su cargo.</div>}
+          </div>
+          {currentUser?.rol === "Administrador" && <ActualizarAreas areas={areas} usuarios={usuarios} guardarAreasLote={guardarAreasLote} />}
+          <CrudTable titulo="Áreas" icon={Layers} currentUser={currentUser}
+            columnas={[
+              { key: "nombre", label: "Nombre" },
+              { key: "presupuesto", label: "Presupuesto mensual", type: "number" },
+              { key: "directorId", label: "Director responsable", type: "select", options: usuarios.filter((u) => ROLES_ASIGNABLES_DIRECTOR.includes(u.rol)).map((u) => ({ value: u.id, label: u.nombre })), soloAdmin: true },
+            ]}
+            datos={areas} onGuardar={guardarArea} onEliminar={eliminarArea} plantilla={{ nombre: "", presupuesto: 0, directorId: "" }} />
+        </>
+      )}
+      {sub === "departamentos" && (
+        <CrudTable titulo="Departamentos" icon={Layers}
+          columnas={[{ key: "nombre", label: "Nombre" }]}
+          datos={departamentos} onGuardar={guardarDepartamento} onEliminar={eliminarDepartamento} plantilla={{ nombre: "" }} />
+      )}
+      {sub === "proveedores" && <CrudTable titulo="Proveedores" icon={Truck}
+        columnas={[
+          { key: "nombre", label: "Razón social", alias: ["proveedor", "nombre proveedor", "razon social proveedor"] },
+          { key: "tipoProveedor", label: "Tipo de proveedor", type: "select", options: [{ value: "compra", label: "Compra" }, { value: "servicio", label: "Servicio" }, { value: "trabajo", label: "Trabajo" }] },
+          { key: "suministra", label: "Servicio o producto que suministra", alias: ["servicio o producto", "producto o servicio", "suministra", "servicio/producto"] },
+          { key: "categoria", label: "Categoría", alias: ["categoria proveedor"] },
+          { key: "nit", label: "NIT" },
+          { key: "ciudad", label: "Ciudad" },
+          { key: "direccion", label: "Dirección" },
+          { key: "telefono", label: "Teléfono", alias: ["telefono", "celular"] },
+          { key: "contacto", label: "Nombre de contacto", alias: ["contacto"] },
+          { key: "representanteLegal", label: "Representante legal" },
+          { key: "email", label: "Correo (obligatorio)", requerido: true, alias: ["correo electronico", "corrreo electronico", "correo", "e-mail", "email"] },
+          { key: "email2", label: "Correo adicional (opcional)" },
+          { key: "datosPendientes", label: "¿Datos por completar? (lo pone el sistema si el solicitante solo escribió el nombre)", type: "select", options: [{ value: "no", label: "No — completo" }, { value: "si", label: "Sí — Compras debe completarlo" }] },
+          { key: "personaNatural", label: "Persona natural (recibe cuenta de cobro, no factura)", type: "select", options: [{ value: "no", label: "No — factura" }, { value: "si", label: "Sí — cuenta de cobro" }] },
+        ]}
+        datos={proveedores} onGuardar={guardarProveedor} onEliminar={eliminarProveedorSeguro} onImportarVarios={importarProveedores}
+        plantilla={{ nombre: "", tipoProveedor: "", suministra: "", categoria: "", nit: "", ciudad: "", direccion: "", telefono: "", contacto: "", representanteLegal: "", email: "", email2: "", personaNatural: "no", datosPendientes: "no" }} />}
+      {sub === "usuarios" && (
+        <>
+          <div className="text-xs text-slate-400 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+            El rol determina qué puede aprobar cada usuario: <b>Director de Área</b> aprueba las solicitudes de su área — el director de cada área se asigna en <b>Catálogo → Áreas</b> (el jefe de área ya no interviene en la aprobación), <b>Dirección Financiera</b> y <b>Gerencia</b> aprueban según el monto, <b>Compras</b> gestiona cotizaciones, histórico y pagos.
+            <br /><b>Importante:</b> editar o agregar una fila aquí solo cambia sus datos de perfil (nombre, cargo, área, rol). Para que una persona pueda <i>iniciar sesión</i> hay dos caminos: <b>importar la base de empleados</b> (más abajo, crea el acceso con el documento como contraseña) o crearla a mano en Supabase → Authentication → Users con el mismo correo.
+          </div>
+          {currentUser?.rol === "Administrador" && <ImportarEmpleados areas={areas} usuarios={usuarios} onTerminar={recargarUsuarios} />}
+          <CrudTable titulo="Usuarios y roles" icon={Users} currentUser={currentUser}
+            columnas={[
+              { key: "nombre", label: "Nombre" },
+              { key: "email", label: "Correo electrónico" },
+              { key: "cargo", label: "Cargo" },
+              { key: "areaId", label: "Área principal", type: "select", options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
+              { key: "areasAdicionales", label: "Áreas adicionales a cargo (Director)", type: "multiselect", options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
+              { key: "rol", label: "Rol", type: "select", options: ROLES.map((r) => ({ value: r, label: r })), soloAdmin: true },
+            ]}
+            datos={usuarios} onGuardar={guardarUsuario} onEliminar={eliminarUsuario} plantilla={{ nombre: "", email: "", cargo: "", areaId: "", areasAdicionales: [], rol: "Solicitante" }} />
+        </>
+      )}
+      {sub === "items" && <CrudTable titulo="Catálogo de ítems" icon={Boxes} columnas={[{ key: "nombre", label: "Nombre" }, { key: "unidadDefault", label: "Unidad", type: "select", options: unidadesLista.map((u) => ({ value: u, label: u })) }, { key: "categoria", label: "Categoría" }]} datos={itemsCatalogo} onGuardar={guardarItemCatalogo} onEliminar={eliminarItemCatalogoSeguro} plantilla={{ nombre: "", unidadDefault: "unidad", categoria: "" }} />}
+      {sub === "unidades" && <CrudTable titulo="Unidades de medida" icon={Boxes} columnas={[{ key: "nombre", label: "Unidad (ej. metro cuadrado, galón, rollo)" }]} datos={unidadesCat} onGuardar={guardarUnidad} onEliminar={eliminarUnidadSegura} plantilla={{ nombre: "" }} />}
+      {sub === "motivos" && <CrudTable titulo="Motivos de rechazo" icon={XCircle} columnas={[{ key: "nombre", label: "Motivo" }]} datos={motivosRechazoCat} onGuardar={guardarMotivoCat} onEliminar={eliminarMotivoCat} plantilla={{ nombre: "" }} />}
+      {sub === "conceptos" && <CrudTable titulo="Conceptos de gasto (plan de cuentas)" icon={ClipboardList} columnas={[{ key: "empresaId", label: "Empresa", type: "select", options: empresas.map((e) => ({ value: e.id, label: e.nombre })), requerido: true }, { key: "grupo", label: "Grupo" }, { key: "codigo", label: "Código" }, { key: "nombre", label: "Cuenta" }, { key: "centroCosto", label: "Centro de costo" }]} datos={conceptosGasto} onGuardar={guardarConceptoGasto} onEliminar={eliminarConceptoGasto} plantilla={{ empresaId: "", grupo: "", codigo: "", nombre: "", centroCosto: "" }} />}
+      {sub === "parametros" && currentUser?.rol === "Administrador" && <ParametrosPanel parametros={parametros} guardarParametro={guardarParametro} />}
+      {sub === "permisos" && currentUser?.rol === "Administrador" && (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <div className="px-5 py-3 border-b border-slate-100">
+            <div className="flex items-center gap-2 font-medium text-slate-700"><Lock size={16} /> Permisos por rol</div>
+            <div className="text-xs text-slate-400 mt-1">Marca o desmarca lo que puede hacer cada rol — el cambio aplica de inmediato a todos, sin necesidad de tocar código. Administrador siempre tiene todo, por seguridad no aparece en esta lista.</div>
+          </div>
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-slate-500 text-xs"><tr>
+              <th className="text-left px-4 py-2 font-medium sticky left-0 bg-slate-50">Permiso</th>
+              {ROLES.filter((r) => r !== "Administrador" && r !== "Solicitante").map((r) => <th key={r} className="text-center px-3 py-2 font-medium whitespace-nowrap">{r}</th>)}
+            </tr></thead>
+            <tbody>
+              {PERMISOS_DISPONIBLES.map((p) => (
+                <tr key={p.key} className="border-t border-slate-100">
+                  <td className="px-4 py-2 text-slate-600 sticky left-0 bg-white">{p.label}</td>
+                  {ROLES.filter((r) => r !== "Administrador" && r !== "Solicitante").map((r) => {
+                    const activo = !!permisos.find((x) => x.rol === r && x.permiso === p.key)?.activo;
+                    return (
+                      <td key={r} className="text-center px-3 py-2">
+                        <input type="checkbox" checked={activo} onChange={() => togglePermiso(r, p.key)} />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------
+   APP PRINCIPAL
+--------------------------------------------------------- */
+// Campanita de notificaciones dentro de la app — se refresca sola, con contador de no leídas,
+// desplegable con las últimas, clic para ir directo a la solicitud y marcarla leída de una vez.
+// ===================== Reportabilidad a autoridades =====================
+// Cada reporte tiene un próximo vencimiento; el semáforo se calcula solo: rojo ≤ 7 días (incluye vencidos), amarillo 8–20, verde > 20.
+const PERIODICIDADES = [
+  { value: "semanal", label: "Semanal", dias: 7 },
+  { value: "mensual", label: "Mensual", meses: 1 },
+  { value: "bimestral", label: "Bimestral", meses: 2 },
+  { value: "trimestral", label: "Trimestral", meses: 3 },
+  { value: "cuatrimestral", label: "Cuatrimestral", meses: 4 },
+  { value: "semestral", label: "Semestral", meses: 6 },
+  { value: "anual", label: "Anual", meses: 12 },
+  { value: "eventual", label: "Cuando haya lugar (sin fecha fija)" },
+];
+const DIAS_REPORTE_ROJO = 7;
+const DIAS_REPORTE_AMARILLO = 20;
+const MESES_REP = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const isoDeFechaLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hoyLocalISO = () => isoDeFechaLocal(new Date());
+const fechaDeISOLocal = (iso) => { const [a, m, d] = String(iso).slice(0, 10).split("-").map(Number); return new Date(a, m - 1, d); };
+const diasHastaISO = (iso) => Math.round((fechaDeISOLocal(iso) - fechaDeISOLocal(hoyLocalISO())) / 86400000);
+const fechaCortaRep = (iso) => { if (!iso) return "—"; const d = fechaDeISOLocal(iso); return `${d.getDate()}-${MESES_REP[d.getMonth()]}-${String(d.getFullYear()).slice(2)}`; };
+const sumarPeriodoRep = (iso, per) => {
+  const d = fechaDeISOLocal(iso);
+  if (per.dias) d.setDate(d.getDate() + per.dias);
+  else {
+    const dia = d.getDate();
+    d.setDate(1); d.setMonth(d.getMonth() + per.meses);
+    d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  }
+  return isoDeFechaLocal(d);
+};
+// próximo vencimiento al registrar un envío: mantiene el ritmo del reporte (ej. mensual el día 2), sin quedar nunca en el pasado
+const calcularProximoReporte = (r, fechaEnvio) => {
+  const per = PERIODICIDADES.find((p) => p.value === r.periodicidad);
+  if (!per || per.value === "eventual") return "";
+  let prox = sumarPeriodoRep(r.proximoEnvio || fechaEnvio, per);
+  let guardia = 0;
+  while (prox <= fechaEnvio && guardia++ < 60) prox = sumarPeriodoRep(prox, per);
+  return prox;
+};
+const semaforoReporte = (r) => {
+  if (!r.proximoEnvio) return { clave: "nada", dias: null, texto: "Sin fecha" };
+  const dias = diasHastaISO(r.proximoEnvio);
+  const clave = dias <= DIAS_REPORTE_ROJO ? "rojo" : dias <= DIAS_REPORTE_AMARILLO ? "amarillo" : "verde";
+  const texto = dias < 0 ? `Vencido hace ${-dias} d` : dias === 0 ? "Vence hoy" : `Vence en ${dias} d`;
+  return { clave, dias, texto };
+};
+const ESTILO_SEMAFORO = {
+  rojo: { chip: "bg-rose-50 text-rose-700 border-rose-200", dot: "bg-rose-600", nombre: "Rojo · inmediato", ayuda: "7 días o menos, o vencidos" },
+  amarillo: { chip: "bg-amber-50 text-amber-700 border-amber-200", dot: "bg-amber-500", nombre: "Amarillo · segunda prioridad", ayuda: "de 8 a 20 días" },
+  verde: { chip: "bg-emerald-50 text-emerald-700 border-emerald-200", dot: "bg-emerald-500", nombre: "Verde · mediano plazo", ayuda: "más de 20 días" },
+  nada: { chip: "bg-slate-50 text-slate-500 border-slate-200", dot: "bg-slate-400", nombre: "Sin fecha", ayuda: "«cuando haya lugar»" },
+};
+const ORDEN_SEMAFORO = { rojo: 0, amarillo: 1, verde: 2, nada: 3 };
+// enlace de WhatsApp: toma el primer número del texto; si tiene 10 dígitos (celular colombiano) le antepone 57
+const urlWhatsApp = (celular, mensaje) => {
+  const primero = String(celular || "").split(/[;,/]| y /)[0];
+  let n = primero.replace(/\D/g, "");
+  if (n.length === 10 && n.startsWith("3")) n = "57" + n;
+  if (n.length < 11 || n.length > 15) return "";
+  return `https://wa.me/${n}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ""}`;
+};
+const esReporteDe = (r, u) => !!u && (r.responsableId === u.id || (r.revisoresIds || []).includes(u.id));
+const textoSinTildes = (t) => String(t ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+
+// avisos de la campanita: reportes propios (como responsable o revisor) en rojo o amarillo
+function alertasDeReportes(reportes, u) {
+  if (!u) return [];
+  return reportes.filter((r) => esReporteDe(r, u)).map((r) => ({ r, s: semaforoReporte(r) })).filter(({ s }) => s.clave === "rojo" || s.clave === "amarillo")
+    .sort((a, b) => a.s.dias - b.s.dias)
+    .map(({ r, s }) => ({
+      id: `rep:${r.id}`, reporteId: r.id, leida: false, creadoEn: new Date().toISOString(),
+      mensaje: `${s.dias < 0 ? `Reporte VENCIDO hace ${-s.dias} día(s)` : s.dias === 0 ? "Reporte que vence HOY" : `Reporte por vencer en ${s.dias} día(s)`}: ${r.autoridad} — ${r.descripcion}`,
+      clave: s.clave,
+    }));
+}
+
+// =====================================================================
+// PROYECTOS Y ACTIVIDADES (v43) — seguimiento de proyectos con actividades programadas, aprobación y eficiencia de ejecución
+// =====================================================================
+const DESAFIOS_ACT = [{ value: "alto", label: "Alto" }, { value: "medio", label: "Medio" }, { value: "bajo", label: "Bajo" }];
+const ESTADOS_ACT = { por_iniciar: { label: "Por iniciar", tone: "slate" }, en_proceso: { label: "En proceso", tone: "amber" }, en_revision: { label: "Por aprobar", tone: "blue" }, finalizada: { label: "Finalizada", tone: "green" } };
+const FRECUENCIAS_ACT = [
+  { value: "diaria", label: "Diaria", dias: 1 }, { value: "semanal", label: "Semanal", dias: 7 }, { value: "quincenal", label: "Quincenal", dias: 15 },
+  { value: "mensual", label: "Mensual", meses: 1 }, { value: "bimestral", label: "Bimestral", meses: 2 }, { value: "trimestral", label: "Trimestral", meses: 3 },
+  { value: "semestral", label: "Semestral", meses: 6 }, { value: "anual", label: "Anual", meses: 12 },
+];
+const NOMBRES_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const DIAS_AVISO_ACT = 7;
+const FILTROS_VACIOS = { proyecto: "", responsable: "", empresa: "", desde: "", hasta: "", estado: "", anio: "" };
+const ESTADOS_PROY = [["Por iniciar", "Por iniciar"], ["En proceso", "En proceso"], ["Finalizado", "Finalizado"]];
+const ESTADOS_ACT_OPC = Object.entries(ESTADOS_ACT).map(([k, v]) => [k, v.label]);
+const DIAS_REVISION_ATRASADA = 3;
+// cada fecha se calcula desde la primera (no de la anterior), para que un «día 31» no se vaya corriendo
+const fechaSerieAct = (baseISO, frec, i) => (i === 0 ? baseISO : sumarPeriodoRep(baseISO, frec.dias ? { dias: frec.dias * i } : { meses: frec.meses * i }));
+const diasEntreISO = (a, b) => Math.round((fechaDeISOLocal(b) - fechaDeISOLocal(a)) / 86400000);
+const tonoCumplimiento = (n) => (n == null ? "nada" : n >= 90 ? "verde" : n >= 70 ? "amarillo" : "rojo");
+const actPendiente = (a) => a.estado === "por_iniciar" || a.estado === "en_proceso";
+const actEntregada = (a) => a.estado === "en_revision" || a.estado === "finalizada";
+const actVencida = (a) => actPendiente(a) && !!a.fechaEstimada && diasHastaISO(a.fechaEstimada) < 0;
+const actPorVencer = (a) => actPendiente(a) && !!a.fechaEstimada && diasHastaISO(a.fechaEstimada) >= 0 && diasHastaISO(a.fechaEstimada) <= DIAS_AVISO_ACT;
+const actATiempo = (a) => actEntregada(a) && (!a.fechaEstimada || !a.fechaReal || a.fechaReal <= a.fechaEstimada);
+const ultimoEventoAct = (a) => (a.historial || [])[(a.historial || []).length - 1];
+const fechaCompletadaAct = (a) => [...(a.historial || [])].reverse().find((h) => h.tipo === "completada")?.fecha || "";
+
+// Cumplimiento = entregadas a tiempo ÷ (entregadas + vencidas sin entregar). Avance = promedio del % de cada actividad.
+function metricasAct(acts) {
+  const entregadas = acts.filter(actEntregada);
+  const vencidas = acts.filter(actVencida);
+  const base = entregadas.length + vencidas.length;
+  const tarde = entregadas.filter((a) => !actATiempo(a));
+  const aTiempo = entregadas.length - tarde.length;
+  return {
+    total: acts.length, entregadas: entregadas.length, aTiempo, tarde: tarde.length, vencidas: vencidas.length,
+    porVencer: acts.filter(actPorVencer).length, enRevision: acts.filter((a) => a.estado === "en_revision").length,
+    cumplimiento: base ? Math.round((100 * aTiempo) / base) : null,
+    avance: acts.length ? Math.round(acts.reduce((s, a) => s + (actEntregada(a) ? 100 : Number(a.avance) || 0), 0) / acts.length) : 0,
+    reabiertas: acts.reduce((s, a) => s + (a.reaperturas || 0), 0),
+    retrasoProm: tarde.length ? Math.round((tarde.reduce((s, a) => s + Math.max(0, diasEntreISO(a.fechaEstimada, a.fechaReal)), 0) / tarde.length) * 10) / 10 : 0,
+  };
+}
+const estadoProyecto = (acts) => (!acts.length || acts.every((a) => a.estado === "por_iniciar") ? "Por iniciar" : acts.every((a) => a.estado === "finalizada") ? "Finalizado" : "En proceso");
+
+// avisos de la campanita: lo propio (vencidas, por vencer, reabiertas) y, para el director del proyecto, lo que espera su aprobación
+function alertasDeActividades(actividades, proyectos, u) {
+  if (!u) return [];
+  const out = [];
+  actividades.forEach((a) => {
+    const p = proyectos.find((x) => x.id === a.proyectoId); if (!p) return;
+    const nombre = `${a.descripcion} (${p.nombre})`;
+    const base = { proyectoId: p.id, creadoEn: new Date().toISOString() };
+    if (a.responsableId === u.id) {
+      if (actVencida(a)) out.push({ ...base, id: `act:v:${a.id}`, leida: false, clave: "rojo", orden: diasHastaISO(a.fechaEstimada), mensaje: `Actividad VENCIDA hace ${-diasHastaISO(a.fechaEstimada)} día(s): ${nombre}` });
+      else if (actPorVencer(a)) out.push({ ...base, id: `act:p:${a.id}`, leida: false, clave: "amarillo", orden: diasHastaISO(a.fechaEstimada), mensaje: `${diasHastaISO(a.fechaEstimada) === 0 ? "Actividad que vence HOY" : `Actividad por vencer en ${diasHastaISO(a.fechaEstimada)} día(s)`}: ${nombre}` });
+      const ult = ultimoEventoAct(a);
+      if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Actividad REABIERTA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
+      if (a.estado === "finalizada" && ult?.tipo === "aprobada" && ult.fecha && Date.now() - new Date(ult.fecha).getTime() < 3 * 86400000) out.push({ ...base, id: `act:a:${a.id}`, leida: true, clave: "verde", orden: 99, mensaje: `✓ Actividad aprobada por ${ult.por}: ${nombre}` });
+    }
+    if (p.directorId === u.id && a.estado === "en_revision" && a.responsableId !== u.id) {
+      const dias = fechaCompletadaAct(a) ? Math.floor((Date.now() - new Date(fechaCompletadaAct(a)).getTime()) / 86400000) : 0;
+      out.push({ ...base, id: `act:d:${a.id}`, leida: false, clave: dias >= DIAS_REVISION_ATRASADA ? "rojo" : "amarillo", orden: -dias, mensaje: `Actividad por aprobar${dias >= DIAS_REVISION_ATRASADA ? ` (hace ${dias} días)` : ""}: ${nombre}` });
+    }
+  });
+  return out.sort((x, y) => x.orden - y.orden);
+}
+
+function ProyectosActividades({ proyectos, actividades, empresas, usuarios, currentUser, puedeGestionar, puedeCrear, puedeVerTodos, puedeConfigurarResumen, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
+  const { mostrar: mostrarToast } = useToast();
+  const yo = currentUser.id;
+  const [abiertoId, setAbiertoId] = useState(proyectoInicial || null);
+  useEffect(() => { if (proyectoInicial) setAbiertoId(proyectoInicial); }, [proyectoInicial]);
+  const [vista, setVista] = useState("proyectos"); // proyectos | actividades
+  const [fl, setFl] = useState(FILTROS_VACIOS);       // filtros de la lista de proyectos y de actividades
+  const [flDet, setFlDet] = useState(FILTROS_VACIOS); // filtros de las actividades dentro de un proyecto
+  const [desplegados, setDesplegados] = useState({});
+  const [alcanceActs, setAlcanceActs] = useState(puedeGestionar || puedeVerTodos ? "todas" : "mias");
+  const cambiarVista = (k) => { setVista(k); setFl({ ...fl, estado: "" }); };
+  const [editandoProy, setEditandoProy] = useState(null);
+  const [editandoAct, setEditandoAct] = useState(null);
+  const [completando, setCompletando] = useState(null);
+  const [reabriendo, setReabriendo] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+  const [diaResumen, setDiaResumen] = useState(null);
+  const [horaResumen, setHoraResumen] = useState(null);
+  const clsC = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm";
+  const usuariosOrd = [...usuarios].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const opcionesUsuarios = usuariosOrd.map((u) => ({ value: u.id, label: u.nombre }));
+  const nombreUsuario = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
+  const nombreEmpresa = (id) => empresas.find((e) => e.id === id)?.nombre || "—";
+  const esAdminOCompras = currentUser.rol === "Administrador" || currentUser.rol === "Compras";
+
+  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
+  const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
+  const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
+
+  // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
+  const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
+  const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio))
+    && (!String(v.responsable).trim() || [p.responsableId, ...acts.map((a) => a.responsableId)].some((id) => coincide(nombreUsuario(id), v.responsable)))
+    && (!v.desde || !p.fechaFin || p.fechaFin >= v.desde) && (!v.hasta || !p.fechaInicio || p.fechaInicio <= v.hasta);
+  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && coincide(nombreUsuario(a.responsableId), v.responsable)
+    && (!v.desde || (a.fechaEstimada || "") >= v.desde) && (!v.hasta || (a.fechaEstimada || "") <= v.hasta) && (!v.estado || a.estado === v.estado);
+  // función (no componente) para que los campos no pierdan el cursor al escribir
+  const aniosProy = (extra) => [...new Set([...proyectos.map((x) => x.anioEjecucion).filter(Boolean), new Date().getFullYear(), new Date().getFullYear() + 1, extra].filter(Boolean).map(Number))].sort();
+  const renderFiltros = (v, setV, { proyecto: conProyecto = true, empresa: conEmpresa = true, estados = [], fechas = "Fecha" } = {}) => {
+    const set = (k, x) => setV({ ...v, [k]: x });
+    const hay = Object.values(v).some(Boolean);
+    const cls = "w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white";
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
+        {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
+        <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><input value={v.responsable} onChange={(e) => set("responsable", e.target.value)} placeholder="Buscar responsable…" className={cls} /></div>
+        {conEmpresa && <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Empresa</label><select value={v.empresa} onChange={(e) => set("empresa", e.target.value)} className={cls}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>}
+        {conEmpresa && <div className="min-w-[110px]"><label className="text-[11px] text-slate-500">Año de ejecución</label><select value={v.anio} onChange={(e) => set("anio", e.target.value)} className={cls}><option value="">Todos</option>{aniosProy().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>}
+        <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Estado</label><select value={v.estado} onChange={(e) => set("estado", e.target.value)} className={cls}><option value="">Todos</option>{estados.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+        <div className="min-w-[140px]"><label className="text-[11px] text-slate-500">{fechas} — desde</label><input type="date" value={v.desde} onChange={(e) => set("desde", e.target.value)} className={cls} /></div>
+        <div className="min-w-[140px]"><label className="text-[11px] text-slate-500">hasta</label><input type="date" min={v.desde || undefined} value={v.hasta} onChange={(e) => set("hasta", e.target.value)} className={cls} /></div>
+        {hay && <button onClick={() => setV(FILTROS_VACIOS)} className="text-xs text-indigo-600 underline pb-2">Limpiar filtros</button>}
+      </div>
+    );
+  };
+
+  const esMio = (p) => p.creadoPor === yo || p.responsableId === yo;
+  const puedeCrearActs = () => true; // cualquier usuario puede crear y asignar actividades; por defecto el responsable es quien está en la app
+  const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || esMio(p);
+  const puedeAprobar = (p, a) => a.estado === "en_revision" && (currentUser.rol === "Administrador" || p.directorId === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
+  const puedeCompletar = (p, a) => actPendiente(a) && (a.responsableId === yo || puedeEditarTodo(p));
+
+  const correo = (usuario, p, asunto, titulo, parrafos, datos) => {
+    if (!usuario?.email || usuario.id === yo) return;
+    const emp = empresas.find((e) => e.id === p?.empresaId);
+    Promise.resolve(enviarCorreo(usuario.email, asunto, plantillaCorreo({ empresas: emp ? [emp] : [], titulo, saludo: `Hola ${usuario.nombre},`, parrafos, datos, boton: { texto: "Abrir en la aplicación", url: `${URL_APP}#/proyectos` } }))).catch(() => {});
+  };
+  const evento = (tipo, nota) => ({ id: nextId(), fecha: ahoraISO(), tipo, por: currentUser.nombre, nota: nota || "" });
+  const guardarAct = (a) => onGuardarActividad(a);
+
+  // ---------- acciones sobre una actividad ----------
+  const confirmarCompletada = async () => {
+    const { a, fecha, nota } = completando; const p = proyectos.find((x) => x.id === a.proyectoId);
+    if (!fecha) { mostrarToast("Indica la fecha real de entrega.", "alerta"); return; }
+    setGuardando(true);
+    const director = usuarios.find((u) => u.id === p?.directorId);
+    const sinRevision = !director;
+    await guardarAct({ ...a, estado: sinRevision ? "finalizada" : "en_revision", avance: 100, fechaReal: fecha, observaciones: nota || a.observaciones || "", historial: [...(a.historial || []), evento("completada", nota), ...(sinRevision ? [evento("aprobada", "Proyecto sin director asignado: se aprobó automáticamente")] : [])] });
+    if (director) correo(director, p, `Actividad por aprobar: ${a.descripcion}`, "Una actividad espera tu aprobación", [`<b>${escaparHtml(nombreUsuario(a.responsableId))}</b> marcó como completada una actividad del proyecto «${escaparHtml(p.nombre)}». Revísala y apruébala, o reábrela con un motivo.`], [["Actividad", a.descripcion], ["Fecha estimada", fechaCortaRep(a.fechaEstimada)], ["Entregada", fechaCortaRep(fecha)], ["Comentario", nota]]);
+    setGuardando(false); setCompletando(null);
+    mostrarToast(sinRevision ? "Actividad finalizada (el proyecto no tiene director, no requiere aprobación)" : `Actividad enviada a aprobación de ${director.nombre}`);
+  };
+  const aprobar = async (a) => {
+    setGuardando(true);
+    await guardarAct({ ...a, estado: "finalizada", historial: [...(a.historial || []), evento("aprobada")] });
+    setGuardando(false); mostrarToast("Actividad aprobada");
+  };
+  const confirmarReapertura = async () => {
+    const { a, motivo, nueva } = reabriendo; const p = proyectos.find((x) => x.id === a.proyectoId);
+    if (!motivo.trim()) { mostrarToast("Escribe el motivo de la reapertura.", "alerta"); return; }
+    setGuardando(true);
+    await guardarAct({ ...a, estado: "en_proceso", avance: Math.min(Number(a.avance) || 0, 90), fechaReal: "", fechaEstimada: nueva || a.fechaEstimada, reaperturas: (a.reaperturas || 0) + 1, historial: [...(a.historial || []), evento("reabierta", motivo.trim())] });
+    correo(usuarios.find((u) => u.id === a.responsableId), p, `Actividad reabierta: ${a.descripcion}`, "Tu actividad fue reabierta", [`<b>${escaparHtml(currentUser.nombre)}</b> reabrió una actividad del proyecto «${escaparHtml(p?.nombre)}».`], [["Actividad", a.descripcion], ["Motivo", motivo.trim()], ["Nueva fecha estimada", nueva ? fechaCortaRep(nueva) : ""]]);
+    setGuardando(false); setReabriendo(null); mostrarToast("Actividad reabierta — se le avisó al responsable");
+  };
+
+  // ---------- guardar proyecto ----------
+  const guardarProyecto = async () => {
+    const f = editandoProy;
+    if (!f.nombre.trim() || !f.empresaId) { mostrarToast("Falta el nombre o la empresa del proyecto.", "alerta"); return; }
+    if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) { mostrarToast("La fecha de fin no puede ser anterior a la fecha de inicio.", "alerta"); return; }
+    setGuardando(true);
+    const { id, ...resto } = f;
+    await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
+    setGuardando(false); setEditandoProy(null);
+    mostrarToast(f.id ? "Proyecto actualizado" : "Proyecto creado — ahora agrega sus actividades");
+  };
+  const eliminarProyecto = async (p) => {
+    if (!window.confirm(`¿Eliminar el proyecto «${p.nombre}» y todas sus actividades? No se puede deshacer.`)) return;
+    for (const a of actsDe(p.id)) await onEliminarActividad(a.id);
+    await onEliminarProyecto(p.id); setAbiertoId(null); mostrarToast("Proyecto eliminado");
+  };
+
+  // ---------- guardar actividad (una o varias repetidas) ----------
+  const frecDe = (v) => FRECUENCIAS_ACT.find((f) => f.value === v) || FRECUENCIAS_ACT[3];
+  const fechasPrevia = (f) => {
+    if (!f?.repetir || !f.fechaEstimada) return f?.fechaEstimada ? [f.fechaEstimada] : [];
+    const n = Math.max(1, Math.min(60, parseInt(f.veces, 10) || 1)); const fr = frecDe(f.frecuencia);
+    return Array.from({ length: n }, (_, i) => fechaSerieAct(f.fechaEstimada, fr, i));
+  };
+  const nombreRepetida = (f, fecha, i, n) => (n === 1 ? f.descripcion.trim() : frecDe(f.frecuencia).value === "mensual" ? `${f.descripcion.trim()} — ${NOMBRES_MES[fechaDeISOLocal(fecha).getMonth()]} ${fechaDeISOLocal(fecha).getFullYear()}` : `${f.descripcion.trim()} — ${i + 1} de ${n}`);
+  const guardarActividad = async () => {
+    const f = editandoAct; const p = proyectos.find((x) => x.id === f.proyectoId);
+    if (!f.descripcion.trim() || !f.responsableId || !f.fechaEstimada) { mostrarToast("Faltan la descripción, el responsable o la fecha estimada.", "alerta"); return; }
+    setGuardando(true);
+    if (f.id) {
+      const { repetir, frecuencia, veces, ...resto } = f;
+      await guardarAct({ ...resto, estado: resto.estado === "por_iniciar" && Number(resto.avance) > 0 ? "en_proceso" : resto.estado, historial: [...(resto.historial || []), evento("editada")] });
+      mostrarToast("Actividad actualizada");
+    } else {
+      const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
+      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
+      if (lote.length === 1) await guardarAct(lote[0]); else await onGuardarActividades(lote);
+      const resp = usuarios.find((u) => u.id === f.responsableId);
+      correo(resp, p, lote.length === 1 ? `Nueva actividad asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} actividades: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una actividad" : `Se te asignaron ${lote.length} actividades`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una actividad" : `${lote.length} actividades`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Actividad", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
+      mostrarToast(lote.length === 1 ? "Actividad creada" : `${lote.length} actividades creadas`);
+    }
+    setGuardando(false); setEditandoAct(null);
+  };
+  const eliminarActividad = async (a) => { if (!window.confirm(`¿Eliminar la actividad «${a.descripcion}»?`)) return; await onEliminarActividad(a.id); mostrarToast("Actividad eliminada"); };
+
+  // ---------- resumen semanal (día y hora) ----------
+  const valParam = (clave, defecto) => parametros.find((x) => x.clave === clave)?.valor ?? defecto;
+  const guardarResumen = async () => {
+    const pares = [["proyectos_resumen_dia", diaResumen ?? valParam("proyectos_resumen_dia", 1)], ["proyectos_resumen_hora", horaResumen ?? valParam("proyectos_resumen_hora", 7)]];
+    for (const [clave, valor] of pares) {
+      const actual = parametros.find((x) => x.clave === clave);
+      if (actual && actual.valor === Number(valor)) continue;
+      const r = await guardarParametro({ ...(actual || { clave }), valor: Number(valor) });
+      if (r instanceof Error) { mostrarToast(`No se pudo guardar: ${r.message}`, "alerta"); return; }
+    }
+    mostrarToast("Día y hora del resumen semanal guardados");
+  };
+
+  // =================== PANTALLAS ===================
+  const Tarjeta = ({ titulo, valor, sub, tono }) => (
+    <div className="bg-white rounded-xl border border-slate-200 p-4">
+      <div className="text-xs text-slate-500">{titulo}</div>
+      <div className={`text-2xl font-bold mt-1 ${tono === "rojo" ? "text-rose-700" : tono === "amarillo" ? "text-amber-700" : tono === "verde" ? "text-emerald-700" : "text-slate-800"}`}>{valor}</div>
+      {sub && <div className="text-[11px] text-slate-400 mt-0.5">{sub}</div>}
+    </div>
+  );
+  const ChipCumpl = ({ n }) => { const t = tonoCumplimiento(n); const e = ESTILO_SEMAFORO[t]; return <span className={`inline-flex items-center gap-1.5 text-xs font-medium border rounded-full px-2 py-0.5 ${e.chip}`}><span className={`w-2 h-2 rounded-full ${e.dot}`} />{n == null ? "Sin entregas aún" : `Cumplimiento ${n}%`}</span>; };
+  const Barra = ({ n }) => <div className="flex items-center gap-2"><div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-indigo-600" style={{ width: `${Math.max(0, Math.min(100, n))}%` }} /></div><span className="text-xs font-medium text-slate-600 w-9 text-right">{n}%</span></div>;
+
+  // ---- formulario de proyecto ----
+  if (editandoProy) {
+    const f = editandoProy; const set = (k, v) => setEditandoProy({ ...f, [k]: v });
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setEditandoProy(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver</button>
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar proyecto" : "Nuevo proyecto"}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Nombre del proyecto *</label><input value={f.nombre} onChange={(e) => set("nombre", e.target.value)} placeholder="Ej. Servicios públicos 2027" className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Empresa *</label><select value={f.empresaId} onChange={(e) => set("empresaId", e.target.value)} className={clsC}><option value="">Elegir…</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+            <div><label className="text-xs font-medium text-slate-500">Descripción</label><input value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} className={clsC} /></div>
+            {puedeGestionar ? (
+              <>
+                <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
+                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las actividades)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las actividades se finalizan solas al completarlas.</div></div>
+              </>
+            ) : (
+              <>
+                <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{nombreUsuario(f.responsableId)}</div><div className="text-[11px] text-slate-400 mt-1">Es quien registra el proyecto.</div></div>
+                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las actividades)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las actividades se finalizan solas al completarlas."}</div></div>
+              </>
+            )}
+            <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}><option value="">Sin definir</option>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select><div className="text-[11px] text-slate-400 mt-1">Año al que corresponde el trabajo (ej. cierres 2027), aunque se empiece antes.</div></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de inicio</label><input type="date" value={f.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" min={f.fechaInicio || undefined} value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
+          </div>
+          <div className="flex justify-end gap-2 mt-6">
+            <button onClick={() => setEditandoProy(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
+            <button disabled={guardando} onClick={guardarProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">{guardando ? "Guardando..." : "Guardar proyecto"}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---- formulario de actividad ----
+  if (editandoAct) {
+    const f = editandoAct; const set = (k, v) => setEditandoAct({ ...f, [k]: v }); const p = proyectos.find((x) => x.id === f.proyectoId);
+    const fechas = fechasPrevia(f); const total = fechas.length;
+    const soloAvance = !!f.id && !puedeEditarTodo(p);
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setEditandoAct(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Gestión de tareas</button>
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+          <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200 p-6">
+            <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar actividad" : "Nueva actividad"}</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Descripción *</label><input disabled={soloAvance} value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} placeholder="Ej. Pago de servicios públicos (energía, agua, gas)" className={clsC} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Responsable *</label><div className="mt-1"><SelectorBuscable disabled={soloAvance} opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
+              <div><label className="text-xs font-medium text-slate-500">Nivel de desafío</label><div className="flex gap-2 mt-1">{DESAFIOS_ACT.map((d) => <button key={d.value} type="button" disabled={soloAvance} onClick={() => set("desafio", d.value)} className={`flex-1 text-sm border rounded-lg py-2 ${f.desafio === d.value ? "border-indigo-600 bg-indigo-50 text-indigo-700 font-medium" : "border-slate-200 text-slate-600"}`}>{d.label}</button>)}</div></div>
+              <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
+              {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={f.avance} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
+            </div>
+            {!f.id && (
+              <div className="mt-4 border border-slate-200 bg-slate-50 rounded-lg p-4">
+                <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={!!f.repetir} onChange={(e) => set("repetir", e.target.checked)} /> Repetir esta actividad</label>
+                {f.repetir && (
+                  <div className="grid grid-cols-2 gap-3 mt-3 max-w-md">
+                    <div><label className="text-xs text-slate-500">Frecuencia</label><select value={f.frecuencia} onChange={(e) => set("frecuencia", e.target.value)} className={clsC}>{FRECUENCIAS_ACT.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></div>
+                    <div><label className="text-xs text-slate-500">¿Cuántas veces? (2 a 60)</label><input type="number" min="2" max="60" value={f.veces} onChange={(e) => set("veces", e.target.value)} className={clsC} /></div>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="mt-4"><label className="text-xs font-medium text-slate-500">Observaciones</label><textarea rows={2} value={f.observaciones} onChange={(e) => set("observaciones", e.target.value)} className={`${clsC} resize-none`} /></div>
+            <div className="mt-4"><label className="text-xs font-medium text-slate-500 block mb-1">Documentos adjuntos (opcional)</label>
+              <div className="flex flex-wrap items-center gap-3">
+                {(f.adjuntos || []).map((r, i) => <span key={r + i} className="inline-flex items-center gap-1 text-xs"><EnlacePrivado path={r} className="text-indigo-600 underline">{decodeURIComponent(r.split("/").pop().replace(/^\d+_/, ""))}</EnlacePrivado><button type="button" onClick={() => set("adjuntos", f.adjuntos.filter((_, j) => j !== i))} className="text-slate-400 hover:text-rose-600">×</button></span>)}
+                <AdjuntarArchivo carpeta="proyectos" label="Adjuntar archivo" onSeleccionar={(ruta) => set("adjuntos", [...(f.adjuntos || []), ruta])} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-6">
+              <button onClick={() => setEditandoAct(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
+              <button disabled={guardando} onClick={guardarActividad} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">{guardando ? "Guardando..." : f.id ? "Guardar cambios" : total > 1 ? `Crear ${total} actividades` : "Crear actividad"}</button>
+            </div>
+          </div>
+          {!f.id && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 h-fit">
+              <div className="font-medium text-slate-700 text-sm mb-2">Vista previa: se {total === 1 ? "creará 1 actividad" : `crearán ${total} actividades`}</div>
+              {!fechas.length ? <div className="text-xs text-slate-400">Elige la fecha estimada para ver las fechas.</div> : (
+                <div className="text-xs divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                  {fechas.map((fe, i) => <div key={i} className="flex justify-between gap-2 py-1.5"><span className="text-slate-700 truncate">{f.descripcion.trim() ? nombreRepetida(f, fe, i, total) : "(sin descripción)"}</span><span className="text-slate-500 shrink-0">{fechaCortaRep(fe)}</span></div>)}
+                </div>
+              )}
+              <div className="text-[11px] text-slate-400 mt-3">Cada una nace «Por iniciar», con 0% de avance, y se cierra por separado. Si una fecha cae en festivo, la puedes mover después.</div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ---- detalle de un proyecto ----
+  if (proyecto) {
+    const acts = actsDe(proyecto.id).slice().sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
+    const verActsBase = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || esMio(proyecto)) ? acts : acts.filter((a) => a.responsableId === yo);
+    const verActs = verActsBase.filter((a) => filtraActividad(a, proyecto, flDet));
+    const m = metricasAct(acts);
+    const est = estadoProyecto(acts);
+    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Gestión de tareas</button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-semibold text-slate-800">{proyecto.nombre}</h2>
+            <div className="text-xs text-slate-500 mt-1">{nombreEmpresa(proyecto.empresaId)}{proyecto.anioEjecucion ? ` · Año ${proyecto.anioEjecucion}` : ""} · {est} · Responsable: {nombreUsuario(proyecto.responsableId)} · Director: {proyecto.directorId ? nombreUsuario(proyecto.directorId) : "sin director"}{proyecto.fechaInicio ? ` · ${fechaCortaRep(proyecto.fechaInicio)} a ${fechaCortaRep(proyecto.fechaFin)}` : ""}</div>
+            {proyecto.descripcion && <div className="text-sm text-slate-600 mt-1">{proyecto.descripcion}</div>}
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            {puedeEditarTodo(proyecto) && <button onClick={() => setEditandoProy({ ...proyecto })} className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 flex items-center gap-1"><Pencil size={13} /> Editar proyecto</button>}
+            {esAdminOCompras && <button onClick={() => eliminarProyecto(proyecto)} className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-500 hover:text-rose-600 flex items-center gap-1"><Trash2 size={13} /> Eliminar</button>}
+            {puedeCrearActs(proyecto) && <button onClick={nuevaAct} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium flex items-center gap-1"><Plus size={14} /> Agregar actividad</button>}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <Tarjeta titulo="Cumplimiento" valor={m.cumplimiento == null ? "—" : `${m.cumplimiento}%`} tono={tonoCumplimiento(m.cumplimiento) === "nada" ? undefined : tonoCumplimiento(m.cumplimiento)} sub={`${m.aTiempo} a tiempo de ${m.entregadas + m.vencidas}`} />
+          <div className="bg-white rounded-xl border border-slate-200 p-4"><div className="text-xs text-slate-500">Avance del proyecto</div><div className="text-2xl font-bold text-slate-800 mt-1">{m.avance}%</div><div className="mt-1"><Barra n={m.avance} /></div></div>
+          <Tarjeta titulo="Por estado" valor={`${acts.filter((a) => a.estado === "finalizada").length} / ${m.total}`} sub={`${m.enRevision} por aprobar · ${acts.filter((a) => a.estado === "por_iniciar").length} por iniciar`} />
+          <Tarjeta titulo="Vencidas / por vencer" valor={`${m.vencidas} / ${m.porVencer}`} tono={m.vencidas ? "rojo" : undefined} sub="Por vencer = próximos 7 días" />
+          <Tarjeta titulo="Reabiertas" valor={m.reabiertas} sub={`Retraso promedio ${String(m.retrasoProm).replace(".", ",")} d (solo tardías)`} />
+        </div>
+        {renderFiltros(flDet, setFlDet, { proyecto: false, empresa: false, estados: ESTADOS_ACT_OPC, fechas: "Fecha estimada" })}
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+          <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Actividades ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
+          {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna actividad coincide con los filtros." : acts.length ? "No tienes actividades asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
+            <table className="w-full text-xs min-w-[900px]">
+              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+              <tbody>
+                {verActs.map((a) => {
+                  const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a); const tarde = actEntregada(a) && !actATiempo(a);
+                  return (
+                    <tr key={a.id} className="border-t border-slate-100 align-top">
+                      <td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}{a.reaperturas > 0 && <span className="ml-1.5 text-[10px] text-amber-700">· reabierta {a.reaperturas} vez(ces)</span>}{(a.historial || []).some((h) => h.tipo === "reabierta") && ultimoEventoAct(a)?.tipo === "reabierta" && <div className="text-[11px] text-amber-700 font-normal">Motivo: «{ultimoEventoAct(a).nota}»</div>}{(a.historial || []).length > 0 && <details className="mt-1 font-normal"><summary className="text-[11px] text-indigo-600 cursor-pointer">Historial ({(a.historial || []).length})</summary><div className="mt-1 space-y-0.5 text-[11px] text-slate-500">{(a.historial || []).map((h) => <div key={h.id}>{new Date(h.fecha).toLocaleDateString("es-CO")} · <b>{{ creada: "Creada", editada: "Editada", completada: "Completada", aprobada: "Aprobada", reabierta: "Reabierta" }[h.tipo] || h.tipo}</b> por {h.por}{h.nota ? ` — «${h.nota}»` : ""}</div>)}</div></details>}</td>
+                      <td className="px-3 py-2 text-slate-600">{DESAFIOS_ACT.find((d) => d.value === a.desafio)?.label || "—"}</td>
+                      <td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td>
+                      <td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc && <div className="text-[10px]">vencida hace {-diasHastaISO(a.fechaEstimada)} d</div>}</td>
+                      <td className="px-3 py-2 text-slate-600">{a.fechaReal ? fechaCortaRep(a.fechaReal) : "—"}{actEntregada(a) && <div className={`text-[10px] ${tarde ? "text-rose-700" : "text-emerald-700"}`}>{tarde ? `tarde ${Math.max(1, diasEntreISO(a.fechaEstimada, a.fechaReal))} d` : "a tiempo"}</div>}</td>
+                      <td className="px-3 py-2 w-28"><Barra n={actEntregada(a) ? 100 : Number(a.avance) || 0} /></td>
+                      <td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td>
+                      <td className="px-3 py-2 whitespace-nowrap text-right">
+                        {puedeAprobar(proyecto, a) && <><button disabled={guardando} onClick={() => aprobar(a)} className="text-[11px] bg-emerald-600 text-white rounded-md px-2 py-1 font-medium mr-1">Aprobar</button><button onClick={() => setReabriendo({ a, motivo: "", nueva: "" })} className="text-[11px] border border-rose-300 text-rose-700 rounded-md px-2 py-1 font-medium mr-1">Reabrir</button></>}
+                        {puedeCompletar(proyecto, a) && <button onClick={() => setCompletando({ a, fecha: hoyLocalISO(), nota: "" })} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}
+                        {(puedeEditarTodo(proyecto) || (a.responsableId === yo && actPendiente(a))) && <button title="Editar" onClick={() => setEditandoAct({ ...a, adjuntos: a.adjuntos || [], observaciones: a.observaciones || "", repetir: false, frecuencia: "mensual", veces: 12 })} className="text-slate-400 hover:text-indigo-600 p-1"><Pencil size={13} /></button>}
+                        {esAdminOCompras && <button title="Eliminar" onClick={() => eliminarActividad(a)} className="text-slate-400 hover:text-rose-600 p-1"><Trash2 size={13} /></button>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+        {completando && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-semibold text-slate-800">Marcar como completada</h3>
+              <div className="text-xs text-slate-500">{completando.a.descripcion}</div>
+              <div><label className="text-xs font-medium text-slate-500">Fecha real de entrega *</label><input type="date" value={completando.fecha} onChange={(e) => setCompletando({ ...completando, fecha: e.target.value })} className={clsC} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Comentario (opcional)</label><textarea rows={2} value={completando.nota} onChange={(e) => setCompletando({ ...completando, nota: e.target.value })} className={`${clsC} resize-none`} /></div>
+              <div><label className="text-xs font-medium text-slate-500 block mb-1">Evidencia (opcional)</label><AdjuntarArchivo carpeta="proyectos" label="Adjuntar evidencia" onSeleccionar={(ruta) => setCompletando({ ...completando, a: { ...completando.a, adjuntos: [...(completando.a.adjuntos || []), ruta] } })} /></div>
+              <div className="text-[11px] text-slate-400">{proyecto.directorId ? `Pasará a revisión de ${nombreUsuario(proyecto.directorId)}, que la aprueba o la reabre.` : "Este proyecto no tiene director: se finalizará directamente."}</div>
+              <div className="flex justify-end gap-2"><button onClick={() => setCompletando(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando} onClick={confirmarCompletada} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Confirmar</button></div>
+            </div>
+          </div>
+        )}
+        {reabriendo && (
+          <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl p-6 w-full max-w-md space-y-3">
+              <h3 className="font-semibold text-slate-800">Reabrir actividad</h3>
+              <div className="text-xs text-slate-500">{reabriendo.a.descripcion} · Responsable: {nombreUsuario(reabriendo.a.responsableId)}</div>
+              <div><label className="text-xs font-medium text-slate-500">Motivo de la reapertura *</label><textarea rows={3} value={reabriendo.motivo} onChange={(e) => setReabriendo({ ...reabriendo, motivo: e.target.value })} className={`${clsC} resize-none`} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Nueva fecha estimada (opcional)</label><input type="date" value={reabriendo.nueva} onChange={(e) => setReabriendo({ ...reabriendo, nueva: e.target.value })} className={clsC} /></div>
+              <div className="text-[11px] text-slate-400">Vuelve a «En proceso», se le avisa al responsable (campanita y correo) y queda en el historial.</div>
+              <div className="flex justify-end gap-2"><button onClick={() => setReabriendo(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando || !reabriendo.motivo.trim()} onClick={confirmarReapertura} className="bg-rose-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Reabrir actividad</button></div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ---- lista de proyectos / actividades ----
+  const visActsDe = (p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo));
+  const filas = visibles.map((p) => { const acts = actsDe(p.id); return { p, acts, m: metricasAct(acts), est: estadoProyecto(acts) }; })
+    .filter((x) => filtraProyecto(x.p, x.acts, fl) && (vista !== "proyectos" || !fl.estado || x.est === fl.estado));
+  const actsVisibles = filas.flatMap(({ p }) => visActsDe(p));
+  const gen = metricasAct(actsVisibles);
+  const porPersona = Object.values(actsVisibles.reduce((acc, a) => { const k = a.responsableId || "-"; (acc[k] || (acc[k] = { id: k, acts: [] })).acts.push(a); return acc; }, {})).map((x) => ({ ...x, m: metricasAct(x.acts) })).filter((x) => x.m.entregadas + x.m.vencidas > 0).sort((a, b) => (a.m.cumplimiento ?? 101) - (b.m.cumplimiento ?? 101));
+  const filasActs = visibles.flatMap((p) => visActsDe(p).map((a) => ({ a, p })))
+    .filter(({ a, p }) => (alcanceActs === "todas" || a.responsableId === yo) && filtraActividad(a, p, vista === "actividades" ? fl : { ...fl, estado: "" }))
+    .sort((x, y) => (x.a.fechaEstimada || "").localeCompare(y.a.fechaEstimada || ""));
+  // el responsable es quien lo crea y el director es el que tiene asignado su área (Catálogo → Áreas)
+  // tarea sin proyecto: se guarda en un proyecto personal «Tareas sueltas — Nombre» que se crea solo la primera vez
+  const nuevaTareaSuelta = async () => {
+    const nombre = `Tareas sueltas — ${currentUser.nombre}`;
+    let p = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombre);
+    if (!p) {
+      p = { id: nextId(), nombre, empresaId: empresas[0]?.id || "", descripcion: "Tareas que no pertenecen a ningún proyecto", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear(), creadoPor: yo };
+      await onGuardarProyecto(p);
+    }
+    setEditandoAct({ proyectoId: p.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+  };
+  const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear() });
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 className="text-xl font-semibold text-slate-800">Gestión de tareas</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
+        <div className="flex gap-2">
+        {<button onClick={nuevaTareaSuelta} title="Una tarea que no pertenece a ningún proyecto" className="border border-indigo-200 text-indigo-700 bg-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nueva tarea</button>}
+        {puedeCrear && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tarjeta titulo="Cumplimiento general" valor={gen.cumplimiento == null ? "—" : `${gen.cumplimiento}%`} tono={tonoCumplimiento(gen.cumplimiento) === "nada" ? undefined : tonoCumplimiento(gen.cumplimiento)} sub="Entregadas a tiempo ÷ ya vencidas o entregadas" />
+        <Tarjeta titulo="Avance promedio" valor={`${gen.avance}%`} sub="Promedio del % de cada actividad" />
+        <Tarjeta titulo="Actividades vencidas" valor={gen.vencidas} tono={gen.vencidas ? "rojo" : undefined} sub="Sin entregar y con fecha pasada" />
+        <Tarjeta titulo="Vencen en 7 días" valor={gen.porVencer} tono={gen.porVencer ? "amarillo" : undefined} sub="También salen en la campanita" />
+      </div>
+      <div className="flex gap-2 border-b border-slate-200">
+        {[["proyectos", `Proyectos (${filas.length})`], ["actividades", `Actividades (${filasActs.length})`]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+      </div>
+      {renderFiltros(fl, setFl, { estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
+      {vista === "actividades" ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm text-slate-600"><span>Mostrar:</span>
+            {[["mias", "Mis actividades"], ["todas", "Todas las que puedo ver"]].map(([k, l]) => <button key={k} onClick={() => setAlcanceActs(k)} className={`text-xs rounded-full px-3 py-1 border ${alcanceActs === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{l}</button>)}
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            {filasActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No hay actividades con esos filtros.</div> : (
+              <table className="w-full text-xs min-w-[820px]">
+                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+                <tbody>{filasActs.map(({ a, p }) => { const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
+                  return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+          <div className="xl:col-span-2 space-y-3">
+            {filas.length === 0 ? <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{proyectos.length === 0 ? (puedeCrear ? "Aún no hay proyectos. Crea el primero con «Nuevo proyecto»." : "Aún no hay proyectos.") : "No hay proyectos con esos filtros."}</div> :
+              filas.map(({ p, m, est }) => {
+                const abierto = !!desplegados[p.id];
+                const lista = visActsDe(p).filter((a) => filtraActividad(a, p, { ...fl, estado: "", desde: "", hasta: "" })).sort((x, y) => (Number(x.avance) || 0) - (Number(y.avance) || 0) || (x.fechaEstimada || "").localeCompare(y.fechaEstimada || ""));
+                const color = (a) => a.estado === "finalizada" ? "bg-emerald-50 border-emerald-300 text-emerald-800" : a.estado === "por_iniciar" ? "bg-rose-50 border-rose-300 text-rose-800" : "bg-amber-50 border-amber-300 text-amber-800";
+                const punto = (a) => a.estado === "finalizada" ? "bg-emerald-500" : a.estado === "por_iniciar" ? "bg-rose-500" : "bg-amber-500";
+                return (
+                <div key={p.id} className="bg-white rounded-xl border border-slate-200 hover:border-indigo-300">
+                  <button onClick={() => setAbiertoId(p.id)} className="w-full text-left p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><ChipCumpl n={m.cumplimiento} /><span className="text-xs text-slate-500">{nombreEmpresa(p.empresaId)}{p.anioEjecucion ? ` · Año ${p.anioEjecucion}` : ""} · {est}</span></div>
+                    <div className="font-semibold text-slate-800">{p.nombre}</div>
+                    <Barra n={m.avance} />
+                    <div className="text-xs text-slate-500">Responsable: {nombreUsuario(p.responsableId)} · {m.entregadas} de {m.total} entregadas{m.vencidas ? ` · ${m.vencidas} vencida(s)` : ""}{m.enRevision && p.directorId === yo ? ` · ${m.enRevision} por aprobar` : ""}</div>
+                  </button>
+                  <div className="border-t border-slate-100 px-4 py-2">
+                    <button onClick={() => setDesplegados({ ...desplegados, [p.id]: !abierto })} className="text-xs text-indigo-600 font-medium">{abierto ? "▲ Ocultar actividades" : `▼ Ver actividades (${lista.length})`}</button>
+                    {abierto && (lista.length === 0 ? <div className="text-xs text-slate-400 py-2">Sin actividades para mostrar.</div> : (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="text-[11px] text-slate-400">Ordenadas de menor a mayor avance · <span className="text-rose-600">rojo: por iniciar</span> · <span className="text-amber-600">amarillo: en proceso</span> · <span className="text-emerald-600">verde: terminada</span></div>
+                        {lista.map((a) => <div key={a.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 border rounded-lg px-3 py-1.5 text-xs ${color(a)}`}><span className={`w-2 h-2 rounded-full ${punto(a)}`} /><span className="font-medium flex-1 min-w-[160px]">{a.descripcion}</span><span>{nombreUsuario(a.responsableId)}</span><span>{fechaCortaRep(a.fechaEstimada)}</span><span className="font-semibold w-10 text-right">{Number(a.avance) || 0}%</span></div>)}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                );
+              })}
+          </div>
+          <div className="space-y-3">
+            <div className="bg-white rounded-xl border border-slate-200 p-4">
+              <div className="font-medium text-slate-700 text-sm mb-3">Eficiencia por responsable</div>
+              {porPersona.length === 0 ? <div className="text-xs text-slate-400">Aparece cuando haya actividades entregadas o vencidas.</div> : <div className="space-y-3">{porPersona.map((x) => { const t = tonoCumplimiento(x.m.cumplimiento); return <div key={x.id}><div className="flex justify-between text-sm"><span className="font-medium text-slate-700">{nombreUsuario(x.id)}</span><span className={`font-bold ${t === "rojo" ? "text-rose-700" : t === "amarillo" ? "text-amber-700" : "text-emerald-700"}`}>{x.m.cumplimiento}%</span></div><div className="text-[11px] text-slate-400">{x.m.total} actividades · {x.m.tarde} tarde · {x.m.vencidas} vencida(s)</div></div>; })}</div>}
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-600 leading-relaxed">
+              <div className="font-medium text-slate-700 text-sm mb-1">Cómo se calcula</div>
+              <b>Cumplimiento</b> = entregadas a tiempo ÷ (entregadas + vencidas sin entregar). La fecha que cuenta es cuando el responsable la marcó completada.<br /><b>Semáforo:</b> verde sobre 90%, amarillo de 70% a 90%, rojo bajo 70%.
+            </div>
+            {puedeConfigurarResumen && (
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                <div className="font-medium text-slate-700 text-sm">Resumen semanal por correo</div>
+                <div className="text-[11px] text-slate-400">Un correo por persona con sus actividades vencidas y por vencer (el director recibe además las que esperan su aprobación). Hora de Colombia.</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div><label className="text-[11px] text-slate-500">Día</label><select value={diaResumen ?? valParam("proyectos_resumen_dia", 1)} onChange={(e) => setDiaResumen(Number(e.target.value))} className={clsC}>{DIAS_SEMANA.map((d, i) => <option key={i} value={i}>{d}</option>)}</select></div>
+                  <div><label className="text-[11px] text-slate-500">Hora</label><select value={horaResumen ?? valParam("proyectos_resumen_hora", 7)} onChange={(e) => setHoraResumen(Number(e.target.value))} className={clsC}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${h % 12 || 12}:00 ${h < 12 ? "a. m." : "p. m."}`}</option>)}</select></div>
+                </div>
+                <button onClick={guardarResumen} disabled={diaResumen === null && horaResumen === null} className="text-xs bg-indigo-600 text-white rounded-md px-3 py-1.5 font-medium disabled:opacity-40">Guardar día y hora</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CampoRep({ label, children, className }) { return <div className={className}><label className="text-[11px] text-slate-500 block mb-0.5">{label}</label>{children}</div>; }
+
+function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, puedeGestionar, puedeAsignar, puedeVerTodos, onGuardar, onEliminar, onGuardarVarios }) {
+  const [fEmpresa, setFEmpresa] = useState("");
+  const [fResp, setFResp] = useState("");
+  const [fSem, setFSem] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [editando, setEditando] = useState(null);
+  const [registrando, setRegistrando] = useState(null);
+  const [asignando, setAsignando] = useState(null);
+  const [abierto, setAbierto] = useState(null);
+  const [mensaje, setMensaje] = useState("");
+  const [verAvisos, setVerAvisos] = useState(false);
+
+  const nombreResp = (r) => usuarios.find((u) => u.id === r.responsableId)?.nombre || r.responsableTexto || "Sin responsable";
+  const nombresRevisores = (r) => [...(r.revisoresIds || []).map((id) => usuarios.find((u) => u.id === id)?.nombre).filter(Boolean), ...(r.revisoresTexto ? [r.revisoresTexto] : [])].join(", ") || "—";
+  const nombreEmpresa = (id) => empresas.find((e) => e.id === id)?.nombre || "—";
+
+  const visibles = (puedeVerTodos ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).map((r) => ({ ...r, sem: semaforoReporte(r) }));
+  const q = textoSinTildes(busqueda);
+  const base = visibles.filter((r) =>
+    (!fEmpresa || r.empresaId === fEmpresa) &&
+    (!fResp || nombreResp(r) === fResp) &&
+    (!q || textoSinTildes(`${r.autoridad} ${r.descripcion} ${r.categoria}`).includes(q)));
+  const filas = base.filter((r) => !fSem || r.sem.clave === fSem).sort((a, b) => ORDEN_SEMAFORO[a.sem.clave] - ORDEN_SEMAFORO[b.sem.clave] || (a.sem.dias ?? 1e9) - (b.sem.dias ?? 1e9));
+  const conteo = (c) => base.filter((r) => r.sem.clave === c).length;
+  const carga = Object.values(visibles.reduce((acc, r) => {
+    const n = nombreResp(r); const x = acc[n] || (acc[n] = { nombre: n, rojos: 0, total: 0 });
+    x.total++; if (r.sem.clave === "rojo") x.rojos++; return acc;
+  }, {})).sort((a, b) => b.rojos - a.rojos || b.total - a.total);
+
+  const puedeRegistrar = (r) => puedeGestionar || r.responsableId === currentUser?.id;
+  const nuevoVacio = { id: "", empresaId: empresas[0]?.id || "", autoridad: "", contactoNombre: "", contactoEmail: "", contactoCelular: "", descripcion: "", categoria: "", medioEnvio: "", responsableId: currentUser?.id || "", responsableTexto: "", revisoresIds: [], revisoresTexto: "", periodicidad: "mensual", ultimoEnvio: "", proximoEnvio: "", historial: [] };
+
+  const guardarForm = () => {
+    if (!editando.autoridad.trim() || !editando.descripcion.trim() || !editando.empresaId) { alert("Falta la empresa, la autoridad o la descripción del reporte."); return; }
+    onGuardar({ ...editando, id: editando.id || nextId() });
+    setEditando(null);
+  };
+
+  const exportarExcel = () => {
+    const filasXls = [["Empresa", "Autoridad", "Contacto", "Email", "Celular", "Descripción del reporte", "Categoría", "Medio de envío", "Responsable", "Revisor", "Periodicidad", "Último envío", "Próximo vencimiento", "Semáforo"],
+      ...filas.map((r) => [nombreEmpresa(r.empresaId), r.autoridad, r.contactoNombre, r.contactoEmail, r.contactoCelular, r.descripcion, r.categoria, r.medioEnvio, nombreResp(r), nombresRevisores(r), PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label || "", r.ultimoEnvio || "", r.proximoEnvio || "", r.sem.texto])];
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filasXls), "Reportabilidad");
+    XLSX.writeFile(libro, `reportabilidad_autoridades_${hoyLocalISO()}.xlsx`);
+  };
+
+  // ---- importar desde el Excel de reportabilidad (encabezado en dos filas: Contacto → Nombre / Email / Celular) ----
+  const parseFechaTexto = (t) => {
+    const s = String(t ?? "").trim().toLowerCase();
+    if (!s || ["nd", "na", "n/a", "-", "—"].includes(s)) return "";
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+    m = s.match(/^(\d{1,2})[-\s/]([a-záéíóú]{3,})\.?[-\s/](\d{2,4})$/);
+    if (m) { const mi = MESES_REP.indexOf(textoSinTildes(m[2]).slice(0, 3)); if (mi >= 0) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${String(mi + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    return "";
+  };
+  const periodicidadDeTexto = (t) => {
+    const s = textoSinTildes(t);
+    if (!s) return "";
+    if (s.includes("semanal")) return "semanal";
+    if (s.includes("bimestr")) return "bimestral";
+    if (s.includes("trimestr")) return "trimestral";
+    if (s.includes("cuatrimestr")) return "cuatrimestral";
+    if (s.includes("semestr")) return "semestral";
+    if (s.includes("mensual")) return "mensual";
+    if (s.includes("anual")) return "anual";
+    return "eventual";
+  };
+  const usuarioDeTexto = (t) => {
+    const palabras = textoSinTildes(t).split(/\s+/).filter((p) => p.length > 1);
+    if (!palabras.length) return null;
+    const exactos = usuarios.filter((u) => textoSinTildes(u.nombre) === textoSinTildes(t));
+    if (exactos.length === 1) return exactos[0];
+    const coinciden = usuarios.filter((u) => palabras.every((p) => textoSinTildes(u.nombre).split(/\s+/).includes(p)));
+    return coinciden.length === 1 ? coinciden[0] : null;
+  };
+  const importarExcel = async (file) => {
+    try {
+      const libro = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const matriz = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, defval: "", raw: false });
+      const idx = matriz.findIndex((f) => f.some((v) => textoSinTildes(v) === "autoridad") && f.some((v) => textoSinTildes(v).startsWith("periodicidad")));
+      if (idx < 0) { setMensaje("No encontré la fila de encabezados (Empresa, Autoridad, Periodicidad…)."); setTimeout(() => setMensaje(""), 7000); return; }
+      const sub = matriz[idx + 1] || [];
+      const tieneSub = sub.some((v) => textoSinTildes(v) === "email" || textoSinTildes(v) === "nombre");
+      const enc = matriz[idx].map((h, i) => textoSinTildes(tieneSub && String(sub[i] ?? "").trim() ? sub[i] : h));
+      const col = (...claves) => enc.findIndex((h) => claves.some((c) => h.includes(c)));
+      const c = { empresa: col("empresa"), autoridad: enc.indexOf("autoridad"), cNombre: col("nombre"), cEmail: col("email", "correo"), cCel: col("celular", "telefono"), desc: col("descripcion"), cat: col("categoria"), medio: col("medio"), resp: col("responsable"), rev: col("revisor"), per: col("periodicidad"), ult: col("ultimo"), prox: col("proximo", "proxima") };
+      const val = (f, i) => (i >= 0 ? String(f[i] ?? "").trim() : "");
+      const sinND = (t) => (["nd", "na", "n/a", "-"].includes(textoSinTildes(t)) ? "" : t);
+      const existentes = new Set(reportes.map((r) => textoSinTildes(`${r.empresaId}|${r.autoridad}|${r.descripcion}`)));
+      const lote = []; let omitidos = 0; const sinUsuario = new Set(); let sinEmpresa = 0;
+      matriz.slice(idx + (tieneSub ? 2 : 1)).forEach((f) => {
+        const autoridad = val(f, c.autoridad); const descripcion = val(f, c.desc);
+        if (!autoridad || !descripcion) return;
+        const txtEmp = textoSinTildes(val(f, c.empresa)).replace(/\s+/g, "");
+        const emp = empresas.find((e) => textoSinTildes(e.nombre).replace(/\s+/g, "") === txtEmp) || empresas.find((e) => txtEmp && (textoSinTildes(e.nombre).replace(/\s+/g, "").includes(txtEmp) || txtEmp.includes(textoSinTildes(e.nombre).replace(/\s+/g, ""))));
+        if (!emp) { sinEmpresa++; return; }
+        if (existentes.has(textoSinTildes(`${emp.id}|${autoridad}|${descripcion}`))) { omitidos++; return; }
+        const textoResp = val(f, c.resp); const resp = usuarioDeTexto(textoResp);
+        if (textoResp && !resp) sinUsuario.add(textoResp);
+        const revisoresIds = []; const revisoresSinMatch = [];
+        val(f, c.rev).split(/,|\sy\s|\//).map((x) => x.trim()).filter((x) => x && textoSinTildes(x) !== "na").forEach((n) => { const u = usuarioDeTexto(n); if (u) revisoresIds.push(u.id); else revisoresSinMatch.push(n); });
+        const periodicidad = periodicidadDeTexto(val(f, c.per)) || "eventual";
+        const ultimoEnvio = parseFechaTexto(val(f, c.ult));
+        let proximoEnvio = parseFechaTexto(val(f, c.prox));
+        const per = PERIODICIDADES.find((p) => p.value === periodicidad);
+        if (!proximoEnvio && ultimoEnvio && per && per.value !== "eventual") proximoEnvio = sumarPeriodoRep(ultimoEnvio, per);
+        lote.push({ id: nextId(), empresaId: emp.id, autoridad, contactoNombre: sinND(val(f, c.cNombre)), contactoEmail: sinND(val(f, c.cEmail)), contactoCelular: sinND(val(f, c.cCel)), descripcion, categoria: val(f, c.cat), medioEnvio: val(f, c.medio), responsableId: resp?.id || "", responsableTexto: resp ? "" : textoResp, revisoresIds, revisoresTexto: revisoresSinMatch.join(", "), periodicidad, ultimoEnvio, proximoEnvio, historial: [] });
+        existentes.add(textoSinTildes(`${emp.id}|${autoridad}|${descripcion}`));
+      });
+      if (lote.length) await onGuardarVarios(lote);
+      setMensaje(`${lote.length} reporte(s) importado(s).${omitidos ? ` ${omitidos} ya existían.` : ""}${sinEmpresa ? ` ${sinEmpresa} fila(s) omitidas porque la empresa no coincide con el catálogo.` : ""}${sinUsuario.size ? ` Responsables que no encontré entre los usuarios (asígnalos editando el reporte): ${[...sinUsuario].slice(0, 6).join(", ")}.` : ""}`);
+      setTimeout(() => setMensaje(""), 15000);
+    } catch (e) { console.error(e); setMensaje("No se pudo leer el archivo Excel."); setTimeout(() => setMensaje(""), 5000); }
+  };
+
+  const inp = "border border-slate-200 rounded-md px-2 py-1.5 text-xs w-full";
+  const clsPag = "w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm";
+  const set = (k, v) => setEditando({ ...editando, [k]: v });
+
+  if (editando) {
+    const usuariosOrdenados = [...usuarios].sort((a, b) => a.nombre.localeCompare(b.nombre));
+    return (
+      <div className="space-y-4">
+        <button onClick={() => setEditando(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a reportabilidad</button>
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <h2 className="text-lg font-semibold text-slate-800 mb-5">{editando.id ? "Editar reporte" : "Nuevo reporte a autoridad"}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-4 mb-5">
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Empresa</label><select value={editando.empresaId} onChange={(e) => set("empresaId", e.target.value)} className={clsPag}>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Autoridad</label><input value={editando.autoridad} onChange={(e) => set("autoridad", e.target.value)} placeholder="Ej. UIAF, Supertransporte, DANE" className={clsPag} /></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Categoría</label><input value={editando.categoria} onChange={(e) => set("categoria", e.target.value)} placeholder="Ej. Medio ambiente, SST, Sarlaft" className={clsPag} /></div>
+            <div className="md:col-span-2 xl:col-span-8"><label className="text-xs font-medium text-slate-500 flex items-center gap-1"><ClipboardList size={12} /> Descripción del reporte</label><input value={editando.descripcion} onChange={(e) => set("descripcion", e.target.value)} className={clsPag} /></div>
+            <div className="md:col-span-2 xl:col-span-4"><label className="text-xs font-medium text-slate-500">Medio de envío</label><input value={editando.medioEnvio} onChange={(e) => set("medioEnvio", e.target.value)} placeholder="Ej. A través de la web, correo" className={clsPag} /></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Contacto en la autoridad <span className="text-slate-400 font-normal">(opcional)</span></label><input value={editando.contactoNombre} onChange={(e) => set("contactoNombre", e.target.value)} className={clsPag} /></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Correo del contacto</label><input value={editando.contactoEmail} onChange={(e) => set("contactoEmail", e.target.value)} className={clsPag} /></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Celular del contacto</label><input value={editando.contactoCelular} onChange={(e) => set("contactoCelular", e.target.value)} className={clsPag} /></div>
+            <div className="md:col-span-2 xl:col-span-6">
+              <label className="text-xs font-medium text-slate-500">Responsable{editando.responsableTexto && !editando.responsableId ? <span className="text-amber-600 font-normal"> — el Excel decía «{editando.responsableTexto}»: elige al usuario</span> : ""}</label>
+              <div className="mt-1"><SelectorBuscable opciones={usuariosOrdenados.map((u) => ({ value: u.id, label: u.nombre }))} value={editando.responsableId} onChange={(v) => setEditando({ ...editando, responsableId: v, responsableTexto: "" })} placeholder="Buscar al responsable…" /></div>
+            </div>
+            <div className="md:col-span-2 xl:col-span-6">
+              <label className="text-xs font-medium text-slate-500">Revisor(es){editando.revisoresTexto ? <span className="text-amber-600 font-normal"> — el Excel decía «{editando.revisoresTexto}»</span> : ""}</label>
+              <div className="mt-1"><SelectorBuscable opciones={usuariosOrdenados.filter((u) => !(editando.revisoresIds || []).includes(u.id)).map((u) => ({ value: u.id, label: u.nombre }))} value="" onChange={(v) => v && setEditando({ ...editando, revisoresIds: [...(editando.revisoresIds || []), v] })} placeholder="Buscar y agregar un revisor…" /></div>
+              {(editando.revisoresIds || []).length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {editando.revisoresIds.map((id) => <span key={id} className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 text-xs rounded-full pl-2.5 pr-1.5 py-0.5">{usuarios.find((u) => u.id === id)?.nombre || id}<button type="button" title="Quitar" onClick={() => setEditando({ ...editando, revisoresIds: editando.revisoresIds.filter((x) => x !== id) })} className="text-slate-400 hover:text-rose-600 leading-none">×</button></span>)}
+                </div>
+              )}
+            </div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Periodicidad</label><select value={editando.periodicidad} onChange={(e) => set("periodicidad", e.target.value)} className={clsPag}>{PERIODICIDADES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Último envío</label><input type="date" value={editando.ultimoEnvio || ""} onChange={(e) => set("ultimoEnvio", e.target.value)} className={clsPag} /></div>
+            <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Próximo vencimiento <span className="text-slate-400 font-normal">(de aquí sale el semáforo)</span></label><input type="date" value={editando.proximoEnvio || ""} onChange={(e) => set("proximoEnvio", e.target.value)} className={clsPag} /></div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setEditando(null)} className="text-sm border border-slate-200 text-slate-600 px-4 py-2 rounded-lg font-medium">Cancelar</button>
+            <button onClick={guardarForm} className="text-sm bg-indigo-600 text-white px-5 py-2 rounded-lg font-medium">Guardar reporte</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-800">{puedeVerTodos ? "Reportabilidad a autoridades" : "Mis reportes a autoridades"}</h2>
+          <p className="text-xs text-slate-400 mt-1">{puedeVerTodos ? "Reportes periódicos que la Dirección de Operaciones de Zofranca y SPD debe enviar a las autoridades." : "Solo ves los reportes donde eres responsable o revisor."} Hoy: {fechaCortaRep(hoyLocalISO())}.</p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={() => setVerAvisos((v) => !v)} className="text-xs bg-white border border-slate-200 text-slate-600 px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><Info size={13} /> ¿Cómo funcionan los avisos?</button>
+          <button onClick={exportarExcel} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><FileText size={13} /> Excel</button>
+          {puedeGestionar && (
+            <label className="text-xs bg-white border border-slate-200 text-slate-600 px-3 py-1.5 rounded-md font-medium flex items-center gap-1 cursor-pointer"><UploadIcon size={13} /> Importar Excel
+              <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => { if (e.target.files[0]) importarExcel(e.target.files[0]); e.target.value = ""; }} />
+            </label>
+          )}
+          {puedeGestionar && <button onClick={() => setEditando({ ...nuevoVacio })} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><Plus size={13} /> Nuevo reporte</button>}
+        </div>
+      </div>
+
+      {mensaje && <div className="text-xs bg-indigo-50 border border-indigo-100 text-indigo-700 rounded-lg px-3 py-2">{mensaje}</div>}
+
+      {verAvisos && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-600 space-y-1.5">
+          <div className="font-semibold text-slate-700">Semáforo y avisos</div>
+          <div>El color se calcula solo con la fecha del próximo vencimiento: <b className="text-rose-700">rojo</b> 7 días o menos (incluye vencidos), <b className="text-amber-700">amarillo</b> de 8 a 20 días y <b className="text-emerald-700">verde</b> más de 20 días.</div>
+          <div>Cuando un reporte tuyo (como responsable o revisor) está en rojo o amarillo, aparece en la <b>campanita</b> y en el menú. El aviso se quita solo cuando registras el envío.</div>
+          <div>Al registrar un envío (con su evidencia) el reporte queda en el historial y el próximo vencimiento se calcula según su periodicidad.</div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {["rojo", "amarillo", "verde", "nada"].map((c) => (
+          <button key={c} onClick={() => setFSem(fSem === c ? "" : c)} className={`text-left bg-white rounded-xl border p-3 ${fSem === c ? "border-indigo-500 ring-1 ring-indigo-500" : "border-slate-200"}`}>
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-700"><span className={`w-2.5 h-2.5 rounded-full ${ESTILO_SEMAFORO[c].dot}`} />{ESTILO_SEMAFORO[c].nombre}</div>
+            <div className="text-2xl font-semibold text-slate-800 mt-1">{conteo(c)}</div>
+            <div className="text-[11px] text-slate-400">{ESTILO_SEMAFORO[c].ayuda}</div>
+          </button>
+        ))}
+      </div>
+
+      {puedeVerTodos && carga.length > 1 && (
+        <div className="bg-white rounded-xl border border-slate-200 p-3">
+          <div className="text-xs font-medium text-slate-700 mb-2">Carga por responsable <span className="font-normal text-slate-400">· clic para filtrar</span></div>
+          <div className="flex flex-wrap gap-2">
+            {carga.map((x) => (
+              <button key={x.nombre} onClick={() => setFResp(fResp === x.nombre ? "" : x.nombre)} className={`flex items-center gap-1.5 border rounded-full px-3 py-1 text-xs ${fResp === x.nombre ? "border-indigo-500 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-slate-50 text-slate-700"}`}>
+                <span className="font-medium">{x.nombre}</span>
+                {x.rojos > 0 && <span className="bg-rose-100 text-rose-700 rounded-full px-1.5 font-semibold">{x.rojos}</span>}
+                <span className="text-slate-400">de {x.total}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 flex-wrap">
+        <select value={fEmpresa} onChange={(e) => setFEmpresa(e.target.value)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs bg-white">
+          <option value="">Todas las empresas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+        </select>
+        <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar autoridad o reporte…" className="border border-slate-200 rounded-md px-2 py-1.5 text-xs bg-white min-w-[220px]" />
+        {(fEmpresa || fResp || fSem || busqueda) && <button onClick={() => { setFEmpresa(""); setFResp(""); setFSem(""); setBusqueda(""); }} className="text-xs text-indigo-600 font-medium">Quitar filtros</button>}
+        <span className="text-[11px] text-slate-400 ml-auto">{filas.length} reporte(s)</span>
+      </div>
+
+      <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+        {filas.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-400">{reportes.length === 0 ? (puedeGestionar ? "Aún no hay reportes. Importa el Excel de reportabilidad o crea uno con «Nuevo reporte»." : "Aún no hay reportes cargados.") : "No hay reportes con esos filtros."}</div>
+        ) : (
+          <table className="w-full text-xs min-w-[1000px]">
+            <thead className="bg-slate-50 text-slate-500 text-left">
+              <tr>
+                <th className="px-3 py-2 font-medium">Semáforo</th><th className="px-3 py-2 font-medium">Empresa</th><th className="px-3 py-2 font-medium">Autoridad</th>
+                <th className="px-3 py-2 font-medium">Reporte</th><th className="px-3 py-2 font-medium">Responsable</th><th className="px-3 py-2 font-medium">Periodicidad</th>
+                <th className="px-3 py-2 font-medium">Último envío</th><th className="px-3 py-2 font-medium">Próximo</th><th className="px-3 py-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((r) => (
+                <React.Fragment key={r.id}>
+                  <tr onClick={() => setAbierto(abierto === r.id ? null : r.id)} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer">
+                    <td className="px-3 py-2 whitespace-nowrap"><span className={`inline-flex items-center gap-1.5 border rounded-full px-2 py-0.5 font-medium ${ESTILO_SEMAFORO[r.sem.clave].chip}`}><span className={`w-2 h-2 rounded-full ${ESTILO_SEMAFORO[r.sem.clave].dot}`} />{r.sem.texto}</span></td>
+                    <td className="px-3 py-2">{nombreEmpresa(r.empresaId)}</td>
+                    <td className="px-3 py-2 font-medium text-slate-700">{r.autoridad}</td>
+                    <td className="px-3 py-2">{r.descripcion}{r.categoria && <div className="text-[10px] text-slate-400">{r.categoria}</div>}</td>
+                    <td className="px-3 py-2">{nombreResp(r)}</td>
+                    <td className="px-3 py-2">{PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label.replace(" (sin fecha fija)", "") || "—"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{fechaCortaRep(r.ultimoEnvio)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{fechaCortaRep(r.proximoEnvio)}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
+                      {puedeRegistrar(r) && <button onClick={() => setRegistrando({ r, fecha: hoyLocalISO(), proximo: calcularProximoReporte(r, hoyLocalISO()), evidencia: "", nota: "" })} className="text-[11px] border border-indigo-600 text-indigo-600 px-2 py-1 rounded-md font-medium">Registrar envío</button>}
+                    </td>
+                  </tr>
+                  {abierto === r.id && (
+                    <tr className="bg-slate-50/70">
+                      <td colSpan={9} className="px-4 py-3">
+                        <div className="grid md:grid-cols-3 gap-4 text-xs text-slate-600">
+                          <div className="space-y-0.5">
+                            <div className="font-medium text-slate-700">Contacto en la autoridad</div>
+                            <div>{r.contactoNombre || "—"}</div>
+                            <div>{r.contactoEmail ? <a href={`mailto:${r.contactoEmail.split(/[;,\s]+/)[0]}`} onClick={(e) => e.stopPropagation()} className="text-indigo-600 underline">{r.contactoEmail}</a> : "—"}</div>
+                            <div className="flex items-center gap-2 flex-wrap">{r.contactoCelular || "—"}
+                              {urlWhatsApp(r.contactoCelular, `Hola${r.contactoNombre ? " " + r.contactoNombre.split(/\s+/)[0] : ""}, le escribo de ${nombreEmpresa(r.empresaId)} sobre el reporte «${r.descripcion}».`) && (
+                                <a href={urlWhatsApp(r.contactoCelular, `Hola${r.contactoNombre ? " " + r.contactoNombre.split(/\s+/)[0] : ""}, le escribo de ${nombreEmpresa(r.empresaId)} sobre el reporte «${r.descripcion}».`)} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title="Abrir chat de WhatsApp con el contacto" className="inline-flex items-center gap-1 bg-emerald-600 text-white rounded-md px-2 py-0.5 text-[11px] font-medium"><MessageCircle size={12} /> WhatsApp</a>
+                              )}
+                            </div>
+                          </div>
+                          <div className="space-y-0.5">
+                            <div className="font-medium text-slate-700">Cómo se envía</div>
+                            <div>{r.medioEnvio || "—"}</div>
+                            <div className="pt-1"><span className="text-slate-400">Responsable:</span> <span className="font-medium text-slate-700">{nombreResp(r)}</span></div>
+                            <div><span className="text-slate-400">Revisor(es):</span> {nombresRevisores(r)}</div>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="font-medium text-slate-700">Historial de envíos</div>
+                            {(r.historial || []).length === 0 ? <div className="text-slate-400">Todavía no hay envíos registrados en la aplicación.</div> : (r.historial || []).slice(0, 8).map((h) => (
+                              <div key={h.id} className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium">{fechaCortaRep(h.fecha)}</span><span className="text-slate-400">por {h.porNombre}</span>
+                                {h.evidencia && <EnlacePrivado path={h.evidencia} className="text-indigo-600 underline">evidencia</EnlacePrivado>}
+                                {h.nota && <span className="text-slate-500">· {h.nota}</span>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        {puedeAsignar && (
+                          <div className="flex gap-3 mt-3">
+                            <button onClick={() => setAsignando({ id: r.id, responsableId: r.responsableId || "", revisoresIds: [...(r.revisoresIds || [])], r })} className="text-xs text-indigo-600 font-medium flex items-center gap-1"><Users size={12} /> Asignar responsable</button>
+                          </div>
+                        )}
+                        {puedeGestionar && (
+                          <div className="flex gap-3 mt-3">
+                            <button onClick={() => setEditando({ ...nuevoVacio, ...r, sem: undefined })} className="text-xs text-indigo-600 font-medium flex items-center gap-1"><Pencil size={12} /> Editar</button>
+                            <button onClick={() => { if (window.confirm(`¿Eliminar el reporte «${r.descripcion}» de ${r.autoridad}? Se pierde también su historial.`)) onEliminar(r.id); }} className="text-xs text-rose-600 font-medium flex items-center gap-1"><Trash2 size={12} /> Eliminar</button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {asignando && (() => {
+        const ordenados = [...usuarios].sort((a, b) => a.nombre.localeCompare(b.nombre));
+        return (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setAsignando(null)}>
+            <div className="bg-white rounded-xl w-full max-w-lg p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-sm font-semibold text-slate-800">Asignar responsable</h3>
+              <div className="text-xs text-slate-500">{asignando.r.autoridad} — {asignando.r.descripcion} ({nombreEmpresa(asignando.r.empresaId)})</div>
+              <div><label className="text-xs font-medium text-slate-500">Responsable</label>
+                <div className="mt-1"><SelectorBuscable opciones={ordenados.map((u) => ({ value: u.id, label: u.nombre }))} value={asignando.responsableId} onChange={(v) => setAsignando({ ...asignando, responsableId: v })} placeholder="Buscar al responsable…" /></div>
+              </div>
+              <div><label className="text-xs font-medium text-slate-500">Revisor(es)</label>
+                <div className="mt-1"><SelectorBuscable opciones={ordenados.filter((u) => !asignando.revisoresIds.includes(u.id)).map((u) => ({ value: u.id, label: u.nombre }))} value="" onChange={(v) => v && setAsignando({ ...asignando, revisoresIds: [...asignando.revisoresIds, v] })} placeholder="Buscar y agregar un revisor…" /></div>
+                {asignando.revisoresIds.length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{asignando.revisoresIds.map((id) => <span key={id} className="inline-flex items-center gap-1 bg-slate-100 text-slate-700 text-xs rounded-full pl-2.5 pr-1.5 py-0.5">{usuarios.find((u) => u.id === id)?.nombre || id}<button type="button" title="Quitar" onClick={() => setAsignando({ ...asignando, revisoresIds: asignando.revisoresIds.filter((x) => x !== id) })} className="text-slate-400 hover:text-rose-600 leading-none">×</button></span>)}</div>}
+              </div>
+              <div className="text-[11px] text-slate-400">La persona asignada verá este reporte en «Mis reportes» y recibirá los avisos en la campanita.</div>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setAsignando(null)} className="text-xs border border-slate-200 text-slate-600 px-3 py-1.5 rounded-md font-medium">Cancelar</button>
+                <button onClick={() => { if (!asignando.responsableId) { alert("Elige al responsable."); return; } const { sem, ...limpio } = asignando.r; onGuardar({ ...limpio, responsableId: asignando.responsableId, responsableTexto: "", revisoresIds: asignando.revisoresIds, revisoresTexto: "" }); setAsignando(null); }} className="text-xs bg-indigo-600 text-white px-4 py-1.5 rounded-md font-medium">Guardar</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {registrando && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setRegistrando(null)}>
+          <div className="bg-white rounded-xl w-full max-w-lg p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-sm font-semibold text-slate-800">Registrar envío</h3>
+            <div className="text-xs text-slate-500">{registrando.r.autoridad} — {registrando.r.descripcion} ({nombreEmpresa(registrando.r.empresaId)})</div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <CampoRep label="Fecha en que se envió"><input type="date" value={registrando.fecha} max={hoyLocalISO()} onChange={(e) => setRegistrando({ ...registrando, fecha: e.target.value, proximo: calcularProximoReporte(registrando.r, e.target.value) })} className={inp} /></CampoRep>
+              <CampoRep label={registrando.r.periodicidad === "eventual" ? "Próximo vencimiento (no aplica)" : "Próximo vencimiento (automático, ajustable)"}><input type="date" disabled={registrando.r.periodicidad === "eventual"} value={registrando.proximo} onChange={(e) => setRegistrando({ ...registrando, proximo: e.target.value })} className={inp} /></CampoRep>
+            </div>
+            <CampoRep label="Evidencia del envío (PDF o imagen, opcional)"><AdjuntarArchivo nombre={registrando.evidencia} carpeta="reportes-autoridades" label="Adjuntar evidencia" onSeleccionar={(ruta) => setRegistrando({ ...registrando, evidencia: ruta })} /></CampoRep>
+            <CampoRep label="Nota (opcional)"><input value={registrando.nota} onChange={(e) => setRegistrando({ ...registrando, nota: e.target.value })} placeholder="Ej. radicado 12345" className={inp} /></CampoRep>
+            <div className="text-[11px] text-slate-400">Al guardar, el reporte pasa a su siguiente fecha y queda este envío en el historial.</div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setRegistrando(null)} className="text-xs border border-slate-200 text-slate-600 px-3 py-1.5 rounded-md font-medium">Cancelar</button>
+              <button onClick={() => {
+                if (!registrando.fecha) { alert("Escribe la fecha del envío."); return; }
+                const r = registrando.r;
+                const { sem, ...limpio } = r;
+                onGuardar({ ...limpio, ultimoEnvio: registrando.fecha, proximoEnvio: registrando.proximo || "", historial: [{ id: nextId(), fecha: registrando.fecha, evidencia: registrando.evidencia, nota: registrando.nota.trim(), vencia: r.proximoEnvio || "", porId: currentUser.id, porNombre: currentUser.nombre }, ...(r.historial || [])] });
+                setRegistrando(null);
+              }} className="text-xs bg-indigo-600 text-white px-4 py-1.5 rounded-md font-medium">Guardar envío</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NotificacionesBell({ notificaciones, onMarcarLeida, onMarcarTodasLeidas, onAbrir, onBorrar, onBorrarTodas, onAbrirReporte, onAbrirProyecto }) {
+  const [abierto, setAbierto] = useState(false);
+  const ref = useRef(null);
+  const sinLeer = notificaciones.filter((n) => !n.leida).length;
+
+  useEffect(() => {
+    const cerrarSiFuera = (e) => { if (ref.current && !ref.current.contains(e.target)) setAbierto(false); };
+    document.addEventListener("mousedown", cerrarSiFuera);
+    return () => document.removeEventListener("mousedown", cerrarSiFuera);
+  }, []);
+
+  const clickNotificacion = (n) => {
+    if (n.proyectoId) { if (onAbrirProyecto) onAbrirProyecto(n.proyectoId); setAbierto(false); return; }
+    if (n.reporteId) { if (onAbrirReporte) onAbrirReporte(n.reporteId); setAbierto(false); return; }
+    if (!n.leida) onMarcarLeida(n.id);
+    if (n.solicitudId) onAbrir(n.solicitudId);
+    setAbierto(false);
+  };
+
+  const hace = (fechaISO) => {
+    const dif = Date.now() - new Date(fechaISO).getTime();
+    const min = Math.floor(dif / 60000);
+    if (min < 1) return "Ahora";
+    if (min < 60) return `Hace ${min} min`;
+    const horas = Math.floor(min / 60);
+    if (horas < 24) return `Hace ${horas} h`;
+    return `Hace ${Math.floor(horas / 24)} d`;
+  };
+
+  return (
+    <div ref={ref} className="relative z-40">
+      <button onClick={() => setAbierto((v) => !v)} className="relative bg-white border border-slate-200 rounded-full p-2.5 shadow-sm hover:bg-slate-50">
+        <Bell size={18} className="text-slate-600" />
+        {sinLeer > 0 && <span className="absolute -top-1 -right-1 bg-rose-600 text-white text-[10px] font-semibold rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">{sinLeer > 9 ? "9+" : sinLeer}</span>}
+      </button>
+      {abierto && (
+        <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+            <span className="text-sm font-medium text-slate-700">Notificaciones</span>
+            <div className="flex items-center gap-3">
+              {sinLeer > 0 && <button onClick={onMarcarTodasLeidas} className="text-[11px] text-indigo-600 font-medium">Marcar todas leídas</button>}
+              {onBorrarTodas && notificaciones.length > 0 && <button onClick={() => { if (window.confirm("¿Borrar todas tus notificaciones?")) onBorrarTodas(); }} className="text-[11px] text-slate-500 hover:text-rose-600 font-medium">Borrar todas</button>}
+            </div>
+          </div>
+          <div className="max-h-96 overflow-y-auto">
+            {notificaciones.length === 0 ? (
+              <div className="px-4 py-8 text-center text-xs text-slate-400">No tienes notificaciones todavía.</div>
+            ) : (
+              notificaciones.map((n) => (
+                <div key={n.id} onClick={() => clickNotificacion(n)} className={`px-4 py-2.5 border-b border-slate-50 cursor-pointer hover:bg-slate-50 ${!n.leida ? "bg-indigo-50/40" : ""}`}>
+                  <div className="flex items-start gap-2">
+                    {!n.leida && <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${n.reporteId ? (n.clave === "rojo" ? "bg-rose-600" : "bg-amber-500") : "bg-indigo-600"}`} />}
+                    <div className="min-w-0 flex-1">
+                      <div className={`text-xs ${!n.leida ? "text-slate-700 font-medium" : "text-slate-500"}`}>{n.mensaje}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">{n.reporteId ? "Reportabilidad a autoridades" : hace(n.creadoEn)}</div>
+                    </div>
+                    {onBorrar && !n.reporteId && <button title="Borrar esta notificación" onClick={(e) => { e.stopPropagation(); onBorrar(n.id); }} className="text-slate-300 hover:text-rose-500 text-sm leading-none shrink-0">×</button>}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  // --- Catálogos leídos/guardados en Supabase (áreas, departamentos, empresas, proveedores, ítems, centros de costo, conceptos de gasto, usuarios) ---
+  const { datos: areas, cargando: cargandoAreas, guardar: guardarArea, eliminar: eliminarArea, guardarLote: guardarAreasLote } = useSupabaseTable('areas', {
+    desdeDb: areaDesdeDb,
+    haciaDb: areaHaciaDb,
+    orderBy: 'nombre',
+  });
+  // se actualiza durante el render (no en un efecto) para que ningún componente hijo lea un mapa viejo
+  useMemo(() => { __directorPorArea = construirMapaDirectores(areas); }, [areas]);
+  const { datos: departamentos, cargando: cargandoDepartamentos, guardar: guardarDepartamento, eliminar: eliminarDepartamento } = useSupabaseTable('departamentos', {
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, areaId: r.area_id }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, area_id: r.areaId }),
+    orderBy: 'nombre',
+  });
+  const { datos: empresas, cargando: cargandoEmpresas, guardar: guardarEmpresa, eliminar: eliminarEmpresa } = useSupabaseTable('empresas', {
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, nit: r.nit, logoUrl: r.logo_url }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, nit: r.nit, logo_url: r.logoUrl }),
+    orderBy: 'nombre',
+  });
+  const { datos: proveedores, cargando: cargandoProveedores, guardar: guardarProveedor, eliminar: eliminarProveedor, guardarVarios: importarProveedores, recargar: recargarProveedores } = useSupabaseTable('proveedores', {
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, tipoProveedor: r.tipo_proveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representanteLegal: r.representante_legal, actividadEconomica: r.actividad_economica, suministra: r.servicio_producto || "", categoria: r.categoria || "", datosPendientes: r.datos_pendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2 }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, tipo_proveedor: r.tipoProveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representante_legal: r.representanteLegal, actividad_economica: r.actividadEconomica, servicio_producto: r.suministra || null, categoria: r.categoria || null, datos_pendientes: r.datosPendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2 }),
+    orderBy: 'nombre',
+  });
+  const { datos: reportes, guardar: guardarReporte, eliminar: eliminarReporte, guardarVarios: importarReportes } = useSupabaseTable('reportes_autoridades', {
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id, autoridad: r.autoridad || "", contactoNombre: r.contacto_nombre || "", contactoEmail: r.contacto_email || "", contactoCelular: r.contacto_celular || "", descripcion: r.descripcion || "", categoria: r.categoria || "", medioEnvio: r.medio_envio || "", responsableId: r.responsable_id || "", responsableTexto: r.responsable_texto || "", revisoresIds: r.revisores_ids || [], revisoresTexto: r.revisores_texto || "", periodicidad: r.periodicidad || "mensual", ultimoEnvio: r.ultimo_envio || "", proximoEnvio: r.proximo_envio || "", historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId, autoridad: r.autoridad, contacto_nombre: r.contactoNombre || null, contacto_email: r.contactoEmail || null, contacto_celular: r.contactoCelular || null, descripcion: r.descripcion, categoria: r.categoria || null, medio_envio: r.medioEnvio || null, responsable_id: r.responsableId || null, responsable_texto: r.responsableTexto || null, revisores_ids: r.revisoresIds || [], revisores_texto: r.revisoresTexto || null, periodicidad: r.periodicidad || "mensual", ultimo_envio: r.ultimoEnvio || null, proximo_envio: r.proximoEnvio || null, historial: r.historial || [] }),
+    orderBy: 'autoridad',
+  });
+  const { datos: proyectos, guardar: guardarProyecto, eliminar: eliminarProyecto } = useSupabaseTable('proyectos', {
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id || "", nombre: r.nombre || "", descripcion: r.descripcion || "", responsableId: r.responsable_id || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", fechaFin: r.fecha_fin || "", creadoPor: r.creado_por || "", anioEjecucion: r.anio_ejecucion || "" }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, nombre: r.nombre, descripcion: r.descripcion || null, responsable_id: r.responsableId || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, fecha_fin: r.fechaFin || null, creado_por: r.creadoPor || null, anio_ejecucion: r.anioEjecucion || null }),
+    orderBy: 'nombre',
+  });
+  const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
+    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    orderBy: 'fecha_estimada',
+  });
+  const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol }),
+    orderBy: 'nombre',
+  });
+  const { datos: parametros, guardar: guardarParametro } = useSupabaseTable('parametros', {
+    desdeDb: (r) => ({ id: r.id, clave: r.clave, valor: Number(r.valor) }),
+    haciaDb: (r) => ({ id: r.id, clave: r.clave, valor: r.valor }),
+  });
+  // los umbrales vigentes: se toman de la tabla en cada pintado, así el cambio aplica a toda la app de inmediato
+  { const d = parametros.find((x) => x.clave === "umbral_direccion"), g = parametros.find((x) => x.clave === "umbral_gerencia");
+    if (d && d.valor >= 0) UMBRAL_DIRECCION = d.valor; if (g && g.valor >= 0) UMBRAL_GERENCIA = g.valor; }
+  const { datos: permisos, cargando: cargandoPermisos, guardar: guardarPermiso } = useSupabaseTable('permisos', {
+    desdeDb: (r) => ({ id: r.id, rol: r.rol, permiso: r.permiso, activo: r.activo }),
+    haciaDb: (r) => ({ id: r.id, rol: r.rol, permiso: r.permiso, activo: r.activo }),
+    orderBy: 'rol',
+  });
+  // sincroniza el mapa en memoria que usan todas las funciones "puedeXxx" cada vez que
+  // cambian los permisos — así se reflejan de inmediato en toda la app, sin recargar.
+  useEffect(() => { __permisosPorRol = construirMapaPermisos(permisos); }, [permisos]);
+  // con el fondo de color, los campos donde se digita deben verse en blanco para distinguirlos del resto de la pantalla.
+  // Va en la capa "base" de Tailwind: cualquier clase propia (bg-slate-50 en un campo bloqueado, por ejemplo) sigue mandando.
+  useEffect(() => {
+    if (document.getElementById("campos-blancos")) return;
+    const st = document.createElement("style");
+    st.id = "campos-blancos";
+    st.textContent = "@layer base { input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]), select, textarea { background-color: #fff; } }";
+    document.head.appendChild(st);
+  }, []);
+  const togglePermiso = (rol, permisoKey) => {
+    const actual = permisos.find((p) => p.rol === rol && p.permiso === permisoKey);
+    if (actual) guardarPermiso({ ...actual, activo: !actual.activo });
+    else guardarPermiso({ id: nextId(), rol, permiso: permisoKey, activo: true });
+  };
+  const { datos: itemsCatalogo, cargando: cargandoItems, guardar: guardarItemCatalogo, eliminar: eliminarItemCatalogo, guardarVarios: importarItems } = useSupabaseTable('items_catalogo', {
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, unidadDefault: r.unidad_default, categoria: r.categoria }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, unidad_default: r.unidadDefault, categoria: r.categoria }),
+    orderBy: 'nombre',
+  });
+  const { datos: conceptosGasto, cargando: cargandoConceptos, guardar: guardarConceptoGasto, eliminar: eliminarConceptoGasto, guardarVarios: importarConceptos } = useSupabaseTable('conceptos_gasto', {
+    orderBy: 'nombre',
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id, grupo: r.grupo || "", codigo: r.codigo || "", nombre: r.nombre, centroCosto: r.centro_costo || "" }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId || null, grupo: r.grupo || "", codigo: r.codigo || "", nombre: r.nombre, centro_costo: r.centroCosto || "" }),
+  });
+  const cargandoCatalogos = cargandoAreas || cargandoDepartamentos || cargandoEmpresas || cargandoProveedores || cargandoUsuarios || cargandoItems || cargandoConceptos;
+
+  const [historico, setHistorico] = useState(HISTORICO_INIT);
+  const { solicitudes: solicitudesDB, cargando: cargandoSolicitudes, crear: crearSolicitudDB, actualizar: actualizarSolicitudDB, eliminar: eliminarSolicitudDB, recargar: recargarSolicitudes } = useSolicitudes();
+  const solicitudes = useMemo(() => solicitudesDB.map(normalizarEstadoLegado), [solicitudesDB]);
+  // unidades de medida: las crea Compras en Catálogo → Unidades de medida. Mientras ese catálogo esté vacío (o la tabla aún no exista) se usan las base.
+  const { datos: unidadesCat, guardar: guardarUnidad, eliminar: eliminarUnidad } = useSupabaseTable('unidades_medida', { orderBy: 'nombre' });
+  const unidadesLista = useMemo(() => (unidadesCat.length ? unidadesCat.map((u) => u.nombre) : UNIDADES), [unidadesCat]);
+  const valorUnidades = useMemo(() => ({ lista: unidadesLista }), [unidadesLista]);
+  const [tab, setTab] = useState("inicio");
+  const [abierta, setAbierta] = useState(null);
+  const [catSubInicial, setCatSubInicial] = useState(null);
+  const [proyectoInicial, setProyectoInicial] = useState(null);
+  // los proveedores los crean y editan varios usuarios: se vuelven a leer al abrir una solicitud, al volver a la pestaña y cada 30 s,
+  // para que lo que guardó otro usuario (nombre, NIT…) aparezca sin tener que recargar la página
+  // el traductor automático de Chrome reescribe el contenido de la página y rompe React (pantalla en blanco al cambiar de vista): se avisa que la app ya está en español
+  useEffect(() => {
+    document.documentElement.lang = "es"; document.documentElement.setAttribute("translate", "no");
+    // ícono y título de la pestaña del navegador: logo Gestión CAP
+    try {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 92 92" font-family="Arial,sans-serif" font-weight="800" font-size="18" text-anchor="middle" fill="#fff"><circle cx="46" cy="28" r="26" fill="#6F6700"/><circle cx="27" cy="62" r="26" fill="#2E8B57" fill-opacity=".9"/><circle cx="65" cy="62" r="26" fill="#E0A100" fill-opacity=".9"/><text x="46" y="34">C</text><text x="21" y="68">A</text><text x="71" y="68">P</text></svg>';
+      document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach((l) => l.remove());
+      const l = document.createElement("link"); l.rel = "icon"; l.type = "image/svg+xml"; l.href = "data:image/svg+xml," + encodeURIComponent(svg); document.head.appendChild(l);
+      document.title = "Gestión CAP";
+    } catch { /* el ícono es solo decorativo */ }
+    if (!document.querySelector('meta[name="google"]')) { const m = document.createElement("meta"); m.name = "google"; m.content = "notranslate"; document.head.appendChild(m); }
+  }, []);
+  useEffect(() => { recargarProveedores(); recargarSolicitudes(); }, [abierta, recargarProveedores, recargarSolicitudes]);
+  useEffect(() => {
+    // lo mismo con las solicitudes: cada usuario veía el paso en que estaba la solicitud al cargar la página, no el que le dejó otro usuario
+    const alVolver = () => { if (document.visibilityState === "visible") { recargarProveedores(); recargarSolicitudes(); } };
+    document.addEventListener("visibilitychange", alVolver);
+    window.addEventListener("focus", alVolver);
+    const t = setInterval(alVolver, 30000);
+    return () => { document.removeEventListener("visibilitychange", alVolver); window.removeEventListener("focus", alVolver); clearInterval(t); };
+  }, [recargarProveedores, recargarSolicitudes]);
+  const [creando, setCreando] = useState(false);
+  const [duplicando, setDuplicando] = useState(null); // solicitud que se está duplicando (muestra la pregunta de precios)
+  const [borrador, setBorrador] = useState(null); // datos de la copia que se está armando en «Nueva solicitud»
+  const [perfil, setPerfil] = useState(false);
+  const [menuExpandido, setMenuExpandido] = useState(true);
+  const [gruposAbiertos, setGruposAbiertos] = useState({}); // vacío = todos plegados; se abre solo el grupo de la pantalla actual
+  const [busquedaMenu, setBusquedaMenu] = useState("");
+  const toggleGrupo = (g) => setGruposAbiertos((prev) => ({ ...prev, [g]: !prev[g] }));
+  const [exportando, setExportando] = useState(null);
+
+  useEffect(() => {
+    if (!exportando) return;
+    const t = setTimeout(() => window.print(), 150);
+    const limpiar = () => setExportando(null);
+    window.addEventListener("afterprint", limpiar);
+    return () => { clearTimeout(t); window.removeEventListener("afterprint", limpiar); };
+  }, [exportando]);
+
+  // --- Sesión real con Supabase Auth ---
+  const { session, perfil: perfilAuth, cargando: cargandoSesion, iniciarSesion, cerrarSesion, actualizarPerfil, cambiarContrasena, guardarTema } = useAuth();
+  // ---- paleta de colores de ESTA persona: viene de su cuenta (y de una copia en este navegador); se aplica a toda la interfaz ----
+  const idUsuarioSesion = session?.user?.id || null;
+  const temaDeLaCuenta = sanitizarTema(session?.user?.user_metadata?.tema);
+  const leerTemaLocal = (id) => { try { return sanitizarTema(JSON.parse(localStorage.getItem(`tema:${id}`) || "null")); } catch { return null; } };
+  const [temaElegido, setTemaElegido] = useState(null); // lo que la persona eligió en esta sesión (se muestra al instante)
+  const temaActual = temaElegido || temaDeLaCuenta || (idUsuarioSesion ? leerTemaLocal(idUsuarioSesion) : null) || TEMA_ORIGINAL;
+  const claveTema = JSON.stringify(temaActual) + "|" + (idUsuarioSesion || "");
+  useEffect(() => { aplicarTema(idUsuarioSesion ? temaActual : TEMA_ORIGINAL); }, [claveTema]); // eslint-disable-line react-hooks/exhaustive-deps
+  const temporizadorTema = useRef(null);
+  useEffect(() => { setTemaElegido(null); clearTimeout(temporizadorTema.current); }, [idUsuarioSesion]); // otra persona: se parte de SU paleta
+  const elegirTema = (t) => {
+    const nuevo = sanitizarTema(t);
+    if (!nuevo) return;
+    setTemaElegido(nuevo); // se ve al instante
+    if (idUsuarioSesion) { try { localStorage.setItem(`tema:${idUsuarioSesion}`, JSON.stringify(nuevo)); } catch { /* sin almacenamiento local */ } }
+    clearTimeout(temporizadorTema.current); // al escoger un color con el selector salen muchos cambios seguidos: se guarda el último
+    temporizadorTema.current = setTimeout(async () => {
+      const error = guardarTema ? await guardarTema(nuevo) : new Error("sin guardarTema");
+      if (error) mostrarToast("Tu paleta se aplicó, pero no se pudo guardar en tu cuenta: solo se recordará en este navegador.", "alerta", { duracion: 7000 });
+      else mostrarToast("Paleta guardada en tu cuenta", "ok");
+    }, 700);
+  };
+  const { notificaciones: notisCrudas, cargando: cargandoNotis, crear: crearNotiUsuario, marcarLeida: marcarNotiLeida, marcarTodasLeidas: marcarTodasNotisLeidas, eliminar: eliminarNoti, recargar: recargarNotis } = useNotificaciones(perfilAuth?.id);
+  // una notificación de una solicitud que ya no existe (se borró) no se muestra: quedaría un aviso que no lleva a ningún lado
+  const notisUsuario = useMemo(() => (cargandoSolicitudes ? notisCrudas : notisCrudas.filter((n) => !n.solicitudId || solicitudes.some((s) => s.id === n.solicitudId))), [notisCrudas, solicitudes, cargandoSolicitudes]);
+  const borrarTodasNotis = async () => {
+    if (!perfilAuth?.id) return;
+    const { error } = await supabase.from("notificaciones_usuario").delete().eq("usuario_id", perfilAuth.id);
+    if (error) mostrarToast(`No se pudieron borrar las notificaciones: ${error.message}`, "alerta");
+    recargarNotis();
+  };
+
+  // ---- avisos globales ----
+  const [toasts, setToasts] = useState([]);
+  const idToast = useRef(0);
+  const cerrarToast = (id) => setToasts((prev) => prev.filter((t) => t.id !== id));
+  const mostrarToast = (mensaje, tipo = "ok", opciones = {}) => {
+    const id = ++idToast.current;
+    const texto = String(mensaje).replace(/^✓\s*/, "");
+    // un mismo mensaje no se apila dos veces (ej. varios errores seguidos)
+    setToasts((prev) => (prev.some((t) => t.mensaje === texto) ? prev : [...prev.slice(-3), { id, mensaje: texto, tipo, onClick: opciones.onClick }]));
+    setTimeout(() => cerrarToast(id), opciones.duracion || (tipo === "info" ? 7000 : tipo === "alerta" ? 6000 : 3500));
+  };
+  // ---- las notificaciones que llegan también salen como aviso ----
+  const notisVistas = useRef({ uid: null, ids: new Set() });
+  useEffect(() => {
+    if (!perfilAuth?.id || cargandoNotis) return;
+    const vistas = notisVistas.current;
+    if (vistas.uid !== perfilAuth.id) { // primera carga (o cambió el usuario): no se avisa cada una, solo cuántas hay sin leer
+      notisVistas.current = { uid: perfilAuth.id, ids: new Set(notisUsuario.map((n) => n.id)) };
+      const sinLeer = notisUsuario.filter((n) => !n.leida).length;
+      // al ingresar no sale ningún aviso emergente: el contador de la campana ya dice cuántas hay sin leer
+      return;
+    }
+    const nuevas = notisUsuario.filter((n) => !vistas.ids.has(n.id) && !String(n.mensaje).startsWith("✓ "));
+    notisUsuario.forEach((n) => vistas.ids.add(n.id));
+    const sinLeerNuevas = nuevas.filter((n) => !n.leida);
+    // con varias nuevas a la vez sale un solo aviso resumido (nunca una pila de avisos)
+    if (sinLeerNuevas.length === 1) { const n = sinLeerNuevas[0]; mostrarToast(n.mensaje, "info", { duracion: 6000, onClick: () => { marcarNotiLeida(n.id); if (n.solicitudId) { setAbierta(n.solicitudId); setCreando(false); setPerfil(false); } } }); }
+    else if (sinLeerNuevas.length > 1) mostrarToast(`Tienes ${sinLeerNuevas.length} notificaciones nuevas (campana)`, "info", { duracion: 5000 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notisUsuario, cargandoNotis, perfilAuth?.id]);
+
+  // ---- la dirección del navegador sigue a la pantalla (y al revés: atrás / adelante / enlaces directos) ----
+  const [rutaLista, setRutaLista] = useState(false);
+  const primeraEscrituraRuta = useRef(true);
+  const listoRuta = !cargandoSesion && !!perfilAuth && !cargandoCatalogos && !cargandoSolicitudes;
+  const aplicarRuta = (inicial = false) => {
+    let r = estadoDesdeHash(window.location.hash);
+    // al iniciar sesión (primera carga) siempre se entra por «Inicio»; solo se respetan los enlaces a una solicitud concreta
+    if (inicial === true && !r?.folio) r = null;
+    const limpiar = () => { setAbierta(null); setCreando(false); setPerfil(false); };
+    if (r?.nueva) { setBorrador(null); setAbierta(null); setPerfil(false); setCreando(true); }
+    else if (r?.perfil) { setAbierta(null); setCreando(false); setPerfil(true); }
+    else if (r?.folio) {
+      const sol = solicitudes.find((x) => x.folio === r.folio);
+      if (sol) { setCreando(false); setPerfil(false); setAbierta(sol.id); } else { limpiar(); setTab("inicio"); }
+    } else if (r?.tab && pantallaPermitida(r.tab, { rol: perfilAuth?.rol })) { limpiar(); setTab(r.tab); }
+    else { limpiar(); setTab("inicio"); }
+  };
+  useEffect(() => { if (!listoRuta) return; aplicarRuta(true); setRutaLista(true); }, [listoRuta]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!rutaLista) return;
+    const alCambiarHash = () => aplicarRuta();
+    window.addEventListener("hashchange", alCambiarHash);
+    return () => window.removeEventListener("hashchange", alCambiarHash);
+  }, [rutaLista, solicitudes]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!rutaLista) return;
+    const folio = abierta ? solicitudes.find((x) => x.id === abierta)?.folio : null;
+    const nuevo = hashDesdeEstado({ tab, folio, creando, perfil });
+    if (window.location.hash === nuevo) return;
+    if (primeraEscrituraRuta.current) window.history.replaceState(null, "", nuevo); else window.history.pushState(null, "", nuevo);
+    primeraEscrituraRuta.current = false;
+  }, [rutaLista, tab, abierta, creando, perfil]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (cargandoSesion) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Cargando...</div>;
+  }
+  if (!perfilAuth) return <LoginReal onIniciarSesion={iniciarSesion} />;
+  if (cargandoCatalogos || cargandoSolicitudes) {
+    return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Cargando catálogos y solicitudes...</div>;
+  }
+
+  // Adapta el perfil que viene de Supabase (snake_case) a la forma que usa el resto de la app (camelCase).
+  const currentUser = {
+    id: perfilAuth.id,
+    nombre: perfilAuth.nombre,
+    email: perfilAuth.email,
+    cargo: perfilAuth.cargo,
+    rol: perfilAuth.rol,
+    firmaFotoUrl: perfilAuth.firma_foto_url,
+    areaId: perfilAuth.area_id,
+    areasAdicionales: perfilAuth.areas_adicionales || [],
+  };
+
+  const crearSolicitud = async (nueva) => {
+    const resultadoCrear = await crearSolicitudDB(nueva);
+    // el hook nuevo devuelve { error } o { id }; el anterior devolvía el error directamente (o nada si todo salió bien)
+    const error = resultadoCrear?.error || (resultadoCrear && !("id" in resultadoCrear) && resultadoCrear.message ? resultadoCrear : null);
+    const idReal = resultadoCrear?.id;
+    // si no se pudo guardar, el formulario se queda abierto para no perder lo escrito
+    if (error) { mostrarToast(`No se pudo crear la solicitud: ${error.message || "error desconocido"}. Inténtalo de nuevo.`, "alerta"); return; }
+    setCreando(false); setBorrador(null); setTab("solicitudes");
+    const destinos = { aprobacion_director: "aprobación del director de área", cotizando: "Compras para cotizar" };
+    const textoToast = `Solicitud ${nueva.folio} creada y enviada a ${destinos[nueva.status] || PASOS.find((p) => p.key === nueva.status)?.label || "aprobación"}`;
+    const siguientes = nueva.status === "aprobacion_director"
+      ? [directorDelArea(nueva.areaId, usuarios)].filter(Boolean)
+      : usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol));
+    anunciarCambio({ mostrar: mostrarToast, crearNotificacion: crearNotiUsuario, currentUser, solicitud: { ...nueva, id: idReal || null }, texto: textoToast, para: siguientes,
+      mensajePara: nueva.status === "aprobacion_director" ? `${currentUser.nombre} envió la solicitud ${nueva.folio}: está pendiente de tu aprobación como director de área.` : `La solicitud ${nueva.folio} está lista para cotizar.` });
+  };
+  // devuelve el error (si lo hubo) para que quien llama sepa si el cambio quedó guardado de verdad
+  const actualizarSolicitud = async (upd) => {
+    const error = await actualizarSolicitudDB(upd);
+    if (error) mostrarToast(`⚠ El cambio NO se guardó: ${error.message || "error desconocido"}`, "alerta", { duracion: 12000 });
+    return error;
+  };
+
+  const confirmarDuplicado = async (solicitud, mantenerPrecios) => {
+    try {
+      const b = await construirBorrador(solicitud, mantenerPrecios);
+      setBorrador(b); setDuplicando(null); setCreando(true); setAbierta(null); setPerfil(false);
+    } catch (e) {
+      mostrarToast(`No se pudo duplicar la solicitud: ${e.message || "error desconocido"}`, "alerta");
+    }
+  };
+  const eliminarSolicitud = async (id, folio) => {
+    if (!puedeBorrarSolicitud(solicitudes.find((x) => x.id === id), currentUser)) return;
+    if (!window.confirm(`¿Eliminar por completo la solicitud ${folio}? Esta acción no se puede deshacer — se borra todo su historial, cotizaciones, firmas y evaluación.`)) return;
+    const error = await eliminarSolicitudDB(id);
+    if (error) { mostrarToast(`No se pudo eliminar la solicitud: ${error.message || "error desconocido"}`, "alerta"); return; }
+    supabase.from("notificaciones_usuario").delete().eq("solicitud_id", id).then(() => recargarNotis(), () => {});
+    setAbierta(null);
+    mostrarToast(`Solicitud ${folio} eliminada`);
+  };
+  const eliminarSolicitudesSeleccionadas = async (ids) => {
+    if (currentUser.rol !== "Administrador") return;
+    let eliminadas = 0;
+    for (const id of ids) { const error = await eliminarSolicitudDB(id); if (!error) { eliminadas++; supabase.from("notificaciones_usuario").delete().eq("solicitud_id", id).then(() => {}, () => {}); } }
+    recargarNotis();
+    mostrarToast(eliminadas === ids.length ? `${eliminadas} solicitud(es) eliminada(s)` : `Se eliminaron ${eliminadas} de ${ids.length} solicitudes — revisa las que no se pudieron borrar`, eliminadas === ids.length ? "ok" : "alerta");
+  };
+  // La foto de firma del perfil, por ahora, solo se guarda en memoria durante la sesión.
+  // Falta conectar esto a un "update" real sobre la tabla usuarios (próximo módulo a migrar).
+  const guardarPerfil = async (u) => { await actualizarPerfil({ firma_foto_url: u.firmaFotoUrl }); setPerfil(false); };
+  const solicitudAbierta = solicitudes.find((s) => s.id === abierta);
+  const solicitudesVisibles = puedeVerTodasSolicitudes(currentUser) ? solicitudes : solicitudes.filter((s) => s.solicitanteId === currentUser.id);
+  const solicitudesPorFirmar = solicitudes.filter((s) => s.status === "orden" && !todasOrdenesFirmadas(s, proveedores));
+  const solicitudesMisPendientes = solicitudes.filter((s) => requiereMiAccion(currentUser, s, proveedores));
+  const alertasReportesUsuario = alertasDeReportes(reportes, currentUser);
+  const verTodosReportes = puedeVerTodosReportes(currentUser);
+  const accesoReportes = verTodosReportes || reportes.some((r) => esReporteDe(r, currentUser));
+  const reportesRojos = (verTodosReportes ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).filter((r) => semaforoReporte(r).clave === "rojo").length;
+  const alertasProyectosUsuario = alertasDeActividades(actividadesProy, proyectos, currentUser);
+  const verTodosProyectos = puedeVerTodosProyectos(currentUser);
+  const accesoProyectos = verTodosProyectos || puedeCrearProyectos(currentUser) || proyectos.some((p) => p.creadoPor === currentUser.id || p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id);
+  const proyectosRojos = alertasProyectosUsuario.filter((x) => x.clave === "rojo").length;
+
+  const abrirNuevaSolicitud = () => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); };
+  const misActividadesPend = actividadesProy.filter((a) => a.responsableId === currentUser.id && a.estado !== "finalizada").length;
+  const gruposMenu = [
+    { key: "compras", titulo: "Gestión de compras", tono: "compras", items: [
+      { key: "nueva", icon: Plus, label: "Nueva solicitud", desc: "Crear una solicitud de compra", accion: abrirNuevaSolicitud },
+      { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes", desc: "Consulta y seguimiento de las solicitudes", resumen: `${solicitudesVisibles.length} en total` },
+      puedeVerMisPendientes(currentUser) && { id: "misPendientes", icon: Clock, label: "Pendientes", desc: "Solicitudes que esperan tu acción", badge: solicitudesMisPendientes.length, resumen: `${solicitudesMisPendientes.length} por atender` },
+      puedeAprobarFinanciera(currentUser) && { id: "porFirmar", icon: PenTool, label: "Órdenes por firmar", desc: "Órdenes que debes firmar", badge: solicitudesPorFirmar.length, resumen: `${solicitudesPorFirmar.length} por firmar` },
+      { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto", desc: "Presupuesto ejecutado y disponible" },
+      { id: "estadisticas", icon: BarChart3, label: "Estadísticas", desc: "Indicadores de las compras" },
+      puedeVerEvaluaciones(currentUser) && { id: "evalProveedores", icon: Award, label: "Evaluación proveedores", desc: "Calificación del desempeño de proveedores" },
+      puedeVerOrdenesEnviadas(currentUser) && { id: "ordenesEnviadas", icon: FileText, label: "Gestión integral de OC/OS/OT", desc: "Órdenes de compra, servicio y trabajo" },
+      puedeVerPlanInversion(currentUser) && { id: "planInversion", icon: DollarSign, label: "Cronograma de pagos", desc: "Calendario de pagos programados" },
+      puedeVerCatalogos(currentUser) && { id: "catalogos", icon: Settings, label: "Catálogo", desc: "Proveedores, ítems y parámetros" },
+    ] },
+    { key: "autoridades", titulo: "Gestión de autoridades", tono: "autoridades", items: [
+      accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
+    ] },
+    { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
+      accesoProyectos && { id: "proyectos", icon: Target, label: "Gestión de tareas", desc: "Proyectos, actividades y eficiencia de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} actividad(es) mía(s) pendiente(s)` },
+    ] },
+  ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
+
+  const NavBtn = ({ id, icon: Icon, label, badge, tono }) => (
+    <button title={label} onClick={() => { setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? (TONOS_MENU[tono]?.activo || "bg-indigo-600 text-white") : "text-slate-600 hover:bg-slate-100"}`}>
+      <Icon size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">{label}</span>}
+      {!!badge && <span className={`text-[10px] font-bold rounded-full px-1.5 py-0.5 ${tab === id ? "bg-white text-indigo-600" : "bg-rose-500 text-white"}`}>{badge}</span>}
+    </button>
+  );
+
+  return (
+    <ToastContext.Provider value={{ mostrar: mostrarToast }}>
+    <UnidadesContext.Provider value={valorUnidades}>
+    <div className="min-h-screen bg-slate-50 flex text-slate-800" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
+      <aside className={`${menuExpandido ? "w-60" : "w-16"} bg-white border-r border-slate-200 p-3 flex flex-col gap-1 shrink-0 transition-all duration-200`}>
+        <div className={`flex items-center gap-2 mb-4 ${menuExpandido ? "px-1 justify-between" : "justify-center"}`}>
+          {menuExpandido && (
+            <div className="flex items-center gap-2 min-w-0">
+              <button title="Ir al inicio" onClick={() => { setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); setGruposAbiertos({}); setBusquedaMenu(""); }} className="shrink-0"><LogoCAP className="h-11 w-auto" /></button>
+            </div>
+          )}
+          <button title={menuExpandido ? "Contraer menú" : "Expandir menú"} onClick={() => setMenuExpandido(!menuExpandido)} className="text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg p-1.5 shrink-0">
+            {menuExpandido ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+          </button>
+        </div>
+
+        {menuExpandido && (
+          <div className="relative mb-2">
+            <Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" />
+            <input value={busquedaMenu} onChange={(e) => setBusquedaMenu(e.target.value)} placeholder="Buscar en el menú…" className="w-full border border-slate-200 rounded-lg pl-8 pr-6 py-1.5 text-xs bg-slate-50 focus:bg-white" />
+            {busquedaMenu && <button title="Limpiar" onClick={() => setBusquedaMenu("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-sm leading-none">×</button>}
+          </div>
+        )}
+        <button title="Inicio" onClick={() => { setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); setGruposAbiertos({}); setBusquedaMenu(""); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${tab === "inicio" && !abierta && !creando && !perfil ? "bg-slate-200 text-slate-800" : "text-slate-600 hover:bg-slate-100"}`}>
+          <Home size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">Inicio</span>}
+        </button>
+        {(() => {
+          const q = textoSinTildes(busquedaMenu);
+          const pintar = (it) => it.accion ? (
+            <button key={it.key} title={it.label} onClick={it.accion} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${TONOS_MENU[it.tono]?.chip || "bg-indigo-50 text-indigo-700"} hover:brightness-95`}>
+              <it.icon size={16} className="shrink-0" /> {menuExpandido && it.label}
+            </button>
+          ) : <NavBtn key={it.id} id={it.id} icon={it.icon} label={it.label} badge={it.badge} tono={it.tono} />;
+          if (menuExpandido && q) {
+            const res = gruposMenu.flatMap((g) => g.items.filter((it) => textoSinTildes(`${it.label} ${g.titulo}`).includes(q)));
+            return res.length ? res.map(pintar) : <div className="text-xs text-slate-400 px-2 py-3">Nada coincide con «{busquedaMenu}».</div>;
+          }
+          return gruposMenu.map((g, i) => {
+            const abiertoG = g.key in gruposAbiertos ? gruposAbiertos[g.key] : (g.items.some((it) => it.id && it.id === tab) || (creando && g.key === "compras"));
+            return (
+            <div key={g.key}>
+              {menuExpandido ? (
+                <button onClick={() => setGruposAbiertos((prev) => ({ ...prev, [g.key]: !abiertoG }))} className={`flex items-center justify-between gap-1 px-3 py-2 ${i ? "mt-1" : ""} mb-0.5 w-full text-left text-[13px] font-semibold text-slate-700 rounded-lg hover:bg-slate-100`}>
+                  <span className="flex items-center gap-2 min-w-0"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: TONOS_MENU[g.tono].punto }} /><span className="whitespace-nowrap">{g.titulo}</span></span><ChevronRight size={14} className={`shrink-0 text-slate-400 transition-transform ${abiertoG ? "rotate-90" : ""}`} />
+                </button>
+              ) : <div className={i ? "mt-3 border-t border-slate-100 pt-2" : "mt-1"} />}
+              {(abiertoG || !menuExpandido) && g.items.map(pintar)}
+            </div>
+            );
+          });
+        })()}
+
+        <div className="mt-auto pt-4 border-t border-slate-100">
+          <button title="Mi perfil" onClick={() => { setPerfil(true); setAbierta(null); setCreando(false); }} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 w-full mb-1 ${!menuExpandido ? "justify-center" : ""}`}><UserCircle size={13} className="shrink-0" /> {menuExpandido && "Mi perfil"}</button>
+          {menuExpandido && (
+            <div className="px-2 mb-2">
+              <div className="text-sm font-medium text-slate-700 truncate">{currentUser.nombre}</div>
+              <div className="text-[11px] text-slate-400 truncate" title={[areas.find((a) => a.id === currentUser.areaId)?.nombre, ...(currentUser.areasAdicionales || []).map((id) => areas.find((a) => a.id === id)?.nombre)].filter(Boolean).join(", ")}>
+                {currentUser.rol} · {[areas.find((a) => a.id === currentUser.areaId)?.nombre, ...(currentUser.areasAdicionales || []).map((id) => areas.find((a) => a.id === id)?.nombre)].filter(Boolean).join(", ")}
+              </div>
+            </div>
+          )}
+          <button title="Cerrar sesión" onClick={() => { cerrarSesion(); setAbierta(null); setCreando(false); }} className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-500 hover:bg-slate-100 w-full ${!menuExpandido ? "justify-center" : ""}`}><LogOut size={13} className="shrink-0" /> {menuExpandido && "Cerrar sesión"}</button>
+          {menuExpandido && <div className="text-[11px] text-slate-400 px-2 leading-relaxed mt-2">Umbral Dir. Financiera: {fmt(UMBRAL_DIRECCION)}<br />Umbral Gerencia: {fmt(UMBRAL_GERENCIA)}<br /><span className="text-slate-300">Versión: {VERSION_APP}</span></div>}
+        </div>
+      </aside>
+
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <div className="flex justify-end items-center gap-2 px-4 pt-3 shrink-0">
+          <BotonPaleta tema={temaActual} onElegir={elegirTema} />
+          <NotificacionesBell notificaciones={[...alertasProyectosUsuario, ...alertasReportesUsuario, ...notisUsuario]} onAbrirProyecto={(id) => { setProyectoInicial(id); setTab("proyectos"); setAbierta(null); setCreando(false); setPerfil(false); }} onAbrirReporte={() => { setTab("reportabilidad"); setAbierta(null); setCreando(false); setPerfil(false); }} onMarcarLeida={marcarNotiLeida} onMarcarTodasLeidas={marcarTodasNotisLeidas} onBorrar={eliminarNoti} onBorrarTodas={borrarTodasNotis} onAbrir={(id) => { setAbierta(id); setCreando(false); setPerfil(false); }} />
+        </div>
+
+      <main className="flex-1 p-6 pt-2 overflow-auto">
+        {MODO_DEMO && (
+          <div className="no-print flex items-center gap-3 flex-wrap bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg px-3 py-2 mb-3">
+            <b>Versión de prueba</b>
+            <span>Datos de ejemplo — no ingreses información real.</span>
+            <label className="flex items-center gap-1.5 ml-auto">Ver como:
+              <select value={currentUser.rol} onChange={async (e) => { await actualizarPerfil({ rol: e.target.value }); setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); }} className="border border-amber-300 rounded-md px-1.5 py-1 bg-white text-slate-700">
+                {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+            <button onClick={async () => { if (!window.confirm("¿Borrar todas las solicitudes de prueba y empezar de cero?")) return; const { error } = await supabase.rpc("demo_restablecer"); if (error) alert("No se pudo restablecer: " + error.message); else window.location.reload(); }} className="bg-white border border-amber-300 text-amber-800 px-2 py-1 rounded-md font-medium">Restablecer demo</button>
+          </div>
+        )}
+        {empresas.some((e) => e.logoUrl) && (
+          <div className="no-print flex items-center justify-end gap-6 pb-2 mb-3 border-b border-slate-200">
+            {empresas.filter((e) => e.logoUrl).map((e) => <img key={e.id} src={e.logoUrl} alt={e.nombre} title={e.nombre} className="h-10 max-w-[140px] object-contain" />)}
+          </div>
+        )}
+        {creando ? (
+          <NuevaSolicitud areas={areas} departamentos={departamentos} empresas={empresas} itemsCatalogo={itemsCatalogo} guardarItemCatalogo={guardarItemCatalogo} proveedores={proveedores} guardarProveedor={guardarProveedor} conceptosGasto={conceptosGasto} guardarConceptoGasto={guardarConceptoGasto} usuarios={usuarios} currentUser={currentUser} solicitudes={solicitudes} onCrear={crearSolicitud} onCancel={() => { setCreando(false); setBorrador(null); }} borrador={borrador} key={borrador?.clave || "nueva"} />
+        ) : perfil ? (
+          <PerfilUsuario currentUser={currentUser} onGuardar={guardarPerfil} onCambiarContrasena={cambiarContrasena} tema={temaActual} onElegirTema={elegirTema} />
+        ) : solicitudAbierta ? (
+          <SolicitudDetalle solicitudes={solicitudes} guardarItemCatalogo={guardarItemCatalogo} solicitud={solicitudAbierta} areas={areas} departamentos={departamentos} empresas={empresas} usuarios={usuarios} proveedores={proveedores} guardarProveedor={guardarProveedor} itemsCatalogo={itemsCatalogo} conceptosGasto={conceptosGasto} historico={historico} setHistorico={setHistorico} currentUser={currentUser} onUpdate={actualizarSolicitud} onEliminar={eliminarSolicitud} onDuplicar={setDuplicando} onVolver={() => setAbierta(null)} crearNotificacion={crearNotiUsuario} />
+        ) : tab === "inicio" ? (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-xl font-semibold text-slate-800">Hola, {String(currentUser.nombre || "").split(" ")[0]}</h2>
+              <div className="text-sm text-slate-500">Estos son los módulos a los que tienes acceso. Entra a cualquiera desde aquí.</div>
+            </div>
+            {gruposMenu.map((g) => (
+              <div key={g.key} className="space-y-2">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><span className="w-3 h-3 rounded-full" style={{ background: TONOS_MENU[g.tono].punto }} />{g.titulo}</div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {g.items.map((it) => (
+                    <button key={it.id || it.key} onClick={() => it.accion ? it.accion() : (setTab(it.id), setAbierta(null), setCreando(false), setPerfil(false))} className="relative text-left bg-white rounded-xl border border-slate-200 p-4 hover:shadow-sm hover:border-slate-300 overflow-hidden">
+                      <span className={`absolute left-0 top-0 bottom-0 w-1 ${TONOS_MENU[g.tono].barra}`} />
+                      <div className="flex items-start gap-3">
+                        <span className={`rounded-lg p-2 ${TONOS_MENU[g.tono].chip}`}><it.icon size={18} /></span>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-slate-800 text-sm">{it.label}</div>
+                          <div className="text-xs text-slate-500 mt-0.5">{it.desc}</div>
+                          {it.resumen && <div className={`text-xs mt-2 font-medium ${it.badge ? "text-rose-600" : "text-slate-600"}`}>{it.resumen}</div>}
+                        </div>
+                        {!!it.badge && <span className="text-[10px] font-bold rounded-full px-1.5 py-0.5 bg-rose-500 text-white">{it.badge}</span>}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : tab === "dashboard" ? (
+          <Dashboard areas={areas} solicitudes={solicitudesVisibles} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onVerCalendario={puedeVerPlanInversion(currentUser) ? () => setTab("planInversion") : undefined} />
+        ) : tab === "misPendientes" && puedeVerMisPendientes(currentUser) ? (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-800">Mis pendientes</h2>
+              <p className="text-xs text-slate-400 mt-1">Solicitudes que están esperando una acción tuya en este momento, según tu rol.</p>
+            </div>
+            {puedeGestionarCotizaciones(currentUser) && proveedores.some((pv) => pv.datosPendientes === "si") && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
+                <div className="text-sm font-semibold text-amber-800">Proveedores nuevos por completar ({proveedores.filter((pv) => pv.datosPendientes === "si").length})</div>
+                <div className="text-xs text-amber-700">Un solicitante escribió estos proveedores solo con el nombre (o sin NIT/correo). Completa su información real en el catálogo; al terminar, cambia «¿Datos por completar?» a «No».</div>
+                <ul className="text-xs text-slate-700 list-disc pl-5">
+                  {proveedores.filter((pv) => pv.datosPendientes === "si").map((pv) => <li key={pv.id}>{pv.nombre}{!pv.nit ? " — falta NIT" : ""}{!pv.email ? " — falta correo" : ""}</li>)}
+                </ul>
+                {puedeVerCatalogos(currentUser) && <button onClick={() => { setCatSubInicial("proveedores"); setTab("catalogos"); setAbierta(null); setCreando(false); setPerfil(false); }} className="text-xs bg-amber-600 text-white px-3 py-1.5 rounded-md font-medium">Completar en el catálogo →</button>}
+              </div>
+            )}
+            {solicitudesMisPendientes.length ? (
+              <ListaSolicitudes solicitudes={solicitudesMisPendientes} areas={areas} empresas={empresas} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} />
+            ) : (
+              <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">No tienes solicitudes pendientes de tu acción en este momento.</div>
+            )}
+          </div>
+        ) : tab === "porFirmar" && puedeAprobarFinanciera(currentUser) ? (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-800">Órdenes por firmar</h2>
+              <p className="text-xs text-slate-400 mt-1">Solicitudes en el paso "Orden generada" que tienen al menos una orden de proveedor pendiente de tu firma.</p>
+            </div>
+            {solicitudesPorFirmar.length ? (
+              <ListaSolicitudes solicitudes={solicitudesPorFirmar} areas={areas} empresas={empresas} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} />
+            ) : (
+              <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">No hay órdenes pendientes de firma en este momento.</div>
+            )}
+          </div>
+        ) : tab === "estadisticas" ? (
+          <Estadisticas solicitudes={solicitudesVisibles} areas={areas} empresas={empresas} proveedores={proveedores} />
+        ) : tab === "evalProveedores" && puedeVerEvaluaciones(currentUser) ? (
+          <ReporteEvaluacionesProveedores solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} />
+        ) : tab === "ordenesEnviadas" && puedeVerOrdenesEnviadas(currentUser) ? (
+          <ReporteOrdenesEnviadas solicitudes={solicitudes} proveedores={proveedores} empresas={empresas} onAbrir={setAbierta} currentUser={currentUser} onActualizar={actualizarSolicitud} />
+        ) : tab === "reportabilidad" && accesoReportes ? (
+          <ReportabilidadAutoridades reportes={reportes} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarReportes(currentUser)} puedeAsignar={puedeAsignarReportes(currentUser)} puedeVerTodos={verTodosReportes} onGuardar={guardarReporte} onEliminar={eliminarReporte} onGuardarVarios={importarReportes} />
+        ) : tab === "proyectos" && accesoProyectos ? (
+          <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeCrear={puedeCrearProyectos(currentUser)} puedeVerTodos={verTodosProyectos} puedeConfigurarResumen={puedeConfigurarResumenProyectos(currentUser)} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
+        ) : tab === "planInversion" && puedeVerPlanInversion(currentUser) ? (
+          <PlanInversion empresas={empresas} currentUser={currentUser} solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} onActualizarSolicitud={actualizarSolicitudDB} />
+        ) : tab === "catalogos" && puedeVerCatalogos(currentUser) ? (
+          <Catalogos
+            subInicial={catSubInicial}
+            currentUser={currentUser}
+            solicitudes={solicitudes}
+            empresas={empresas} guardarEmpresa={guardarEmpresa} eliminarEmpresa={eliminarEmpresa}
+            areas={areas} guardarArea={guardarArea} eliminarArea={eliminarArea} guardarAreasLote={guardarAreasLote}
+            departamentos={departamentos} guardarDepartamento={guardarDepartamento} eliminarDepartamento={eliminarDepartamento}
+            proveedores={proveedores} guardarProveedor={guardarProveedor} eliminarProveedor={eliminarProveedor}
+            usuarios={usuarios} guardarUsuario={guardarUsuario} eliminarUsuario={eliminarUsuario} recargarUsuarios={recargarUsuarios} importarProveedores={importarProveedores} unidadesCat={unidadesCat} guardarUnidad={guardarUnidad} eliminarUnidad={eliminarUnidad}
+            itemsCatalogo={itemsCatalogo} guardarItemCatalogo={guardarItemCatalogo} eliminarItemCatalogo={eliminarItemCatalogo}
+            conceptosGasto={conceptosGasto} guardarConceptoGasto={guardarConceptoGasto} eliminarConceptoGasto={eliminarConceptoGasto}
+            permisos={permisos} togglePermiso={togglePermiso} parametros={parametros} guardarParametro={guardarParametro}
+          />
+        ) : (
+          <VistaSolicitudes solicitudes={solicitudesVisibles} areas={areas} empresas={empresas} usuarios={usuarios} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} titulo={puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes"} />
+        )}
+      </main>
+      </div>
+
+      {exportando && !solicitudAbierta && (
+        <div className="print-wrapper-oculto" style={{ display: "none" }}>
+          <OrdenDocumento
+            solicitud={exportando}
+            empresa={empresas.find((e) => e.id === exportando.empresaId)}
+            area={areas.find((a) => a.id === exportando.areaId)}
+            departamento={departamentos.find((d) => d.id === exportando.departamentoId)}
+            solicitante={usuarios.find((u) => u.id === exportando.solicitanteId)}
+            proveedores={proveedores}
+            conceptosGasto={conceptosGasto}
+          />
+        </div>
+      )}
+    </div>
+    {duplicando && <DuplicarModal solicitud={duplicando} onCancelar={() => setDuplicando(null)} onConfirmar={confirmarDuplicado} />}
+    <ToastHost toasts={toasts} onCerrar={cerrarToast} />
+    </UnidadesContext.Provider>
+    </ToastContext.Provider>
+  );
+}
