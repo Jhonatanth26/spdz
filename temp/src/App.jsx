@@ -754,7 +754,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v64";
+const VERSION_APP = "novedades v65";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8359,6 +8359,17 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
   const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
+  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+  const nombreTareasSueltas = `Tareas sueltas — ${currentUser.nombre}`;
+  const proyectoSuelto = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombreTareasSueltas);
+  // al crear el proyecto la base le asigna su propio id; por eso se espera a que aparezca en la lista y se usa ese id real
+  const [esperandoSuelto, setEsperandoSuelto] = useState(false);
+  useEffect(() => {
+    if (!esperandoSuelto) return;
+    if (proyectoSuelto) { setEsperandoSuelto(false); formTareaSuelta(proyectoSuelto.id); return; }
+    const t = setTimeout(() => { setEsperandoSuelto(false); mostrarToast("No se pudo preparar el espacio de tareas sueltas. Inténtalo de nuevo.", "alerta"); }, 8000);
+    return () => clearTimeout(t);
+  }, [esperandoSuelto, proyectoSuelto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
   const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
@@ -8694,13 +8705,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   // el responsable es quien lo crea y el director es el que tiene asignado su área (Catálogo → Áreas)
   // tarea sin proyecto: se guarda en un proyecto personal «Tareas sueltas — Nombre» que se crea solo la primera vez
   const nuevaTareaSuelta = async () => {
-    const nombre = `Tareas sueltas — ${currentUser.nombre}`;
-    let p = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombre);
-    if (!p) {
-      p = { id: nextId(), nombre, empresaId: empresas[0]?.id || "", descripcion: "Tareas que no pertenecen a ningún proyecto", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear(), creadoPor: yo };
-      await onGuardarProyecto(p);
-    }
-    setEditandoAct({ proyectoId: p.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+    if (proyectoSuelto) { formTareaSuelta(proyectoSuelto.id); return; }
+    setEsperandoSuelto(true);
+    await onGuardarProyecto({ id: nextId(), nombre: nombreTareasSueltas, empresaId: empresas[0]?.id || "", descripcion: "Tareas que no pertenecen a ningún proyecto", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear(), creadoPor: yo });
   };
   const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear() });
   return (
