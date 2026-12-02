@@ -747,7 +747,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v56";
+const VERSION_APP = "novedades v57";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -9318,6 +9318,13 @@ export default function App() {
   // el traductor automático de Chrome reescribe el contenido de la página y rompe React (pantalla en blanco al cambiar de vista): se avisa que la app ya está en español
   useEffect(() => {
     document.documentElement.lang = "es"; document.documentElement.setAttribute("translate", "no");
+    // ícono y título de la pestaña del navegador: logo Gestión CAP
+    try {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 92 92" font-family="Arial,sans-serif" font-weight="800" font-size="18" text-anchor="middle" fill="#fff"><circle cx="46" cy="28" r="26" fill="#6F6700"/><circle cx="27" cy="62" r="26" fill="#2E8B57" fill-opacity=".9"/><circle cx="65" cy="62" r="26" fill="#E0A100" fill-opacity=".9"/><text x="46" y="34">C</text><text x="21" y="68">A</text><text x="71" y="68">P</text></svg>';
+      document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach((l) => l.remove());
+      const l = document.createElement("link"); l.rel = "icon"; l.type = "image/svg+xml"; l.href = "data:image/svg+xml," + encodeURIComponent(svg); document.head.appendChild(l);
+      document.title = "Gestión CAP";
+    } catch { /* el ícono es solo decorativo */ }
     if (!document.querySelector('meta[name="google"]')) { const m = document.createElement("meta"); m.name = "google"; m.content = "notranslate"; document.head.appendChild(m); }
   }, []);
   useEffect(() => { recargarProveedores(); recargarSolicitudes(); }, [abierta, recargarProveedores, recargarSolicitudes]);
