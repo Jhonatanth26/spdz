@@ -733,7 +733,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v53";
+const VERSION_APP = "novedades v54";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8670,12 +8670,25 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     .filter(({ a, p }) => (alcanceActs === "todas" || a.responsableId === yo) && filtraActividad(a, p, vista === "actividades" ? fl : { ...fl, estado: "" }))
     .sort((x, y) => (x.a.fechaEstimada || "").localeCompare(y.a.fechaEstimada || ""));
   // el responsable es quien lo crea y el director es el que tiene asignado su área (Catálogo → Áreas)
+  // tarea sin proyecto: se guarda en un proyecto personal «Tareas sueltas — Nombre» que se crea solo la primera vez
+  const nuevaTareaSuelta = async () => {
+    const nombre = `Tareas sueltas — ${currentUser.nombre}`;
+    let p = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombre);
+    if (!p) {
+      p = { id: nextId(), nombre, empresaId: empresas[0]?.id || "", descripcion: "Tareas que no pertenecen a ningún proyecto", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear(), creadoPor: yo };
+      await onGuardarProyecto(p);
+    }
+    setEditandoAct({ proyectoId: p.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+  };
   const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear() });
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><h2 className="text-xl font-semibold text-slate-800">Gestión de tareas</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
+        <div className="flex gap-2">
+        {<button onClick={nuevaTareaSuelta} title="Una tarea que no pertenece a ningún proyecto" className="border border-indigo-200 text-indigo-700 bg-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nueva tarea</button>}
         {puedeCrear && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
+        </div>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Tarjeta titulo="Cumplimiento general" valor={gen.cumplimiento == null ? "—" : `${gen.cumplimiento}%`} tono={tonoCumplimiento(gen.cumplimiento) === "nada" ? undefined : tonoCumplimiento(gen.cumplimiento)} sub="Entregadas a tiempo ÷ ya vencidas o entregadas" />
