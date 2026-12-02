@@ -754,7 +754,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v62";
+const VERSION_APP = "novedades v63";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8262,7 +8262,7 @@ function alertasDeReportes(reportes, u) {
 }
 
 // =====================================================================
-// PROYECTOS Y ACTIVIDADES (v43) — seguimiento de proyectos con actividades programadas, aprobación y eficiencia de ejecución
+// PROYECTOS Y ACTIVIDADES (v43) — seguimiento de proyectos con tareas programadas, aprobación y eficiencia de ejecución
 // =====================================================================
 const DESAFIOS_ACT = [{ value: "alto", label: "Alto" }, { value: "medio", label: "Medio" }, { value: "bajo", label: "Bajo" }];
 const ESTADOS_ACT = { por_iniciar: { label: "Por iniciar", tone: "slate" }, en_proceso: { label: "En proceso", tone: "amber" }, en_revision: { label: "Por aprobar", tone: "blue" }, finalizada: { label: "Finalizada", tone: "green" } };
@@ -8274,7 +8274,7 @@ const FRECUENCIAS_ACT = [
 const NOMBRES_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const DIAS_AVISO_ACT = 7;
-const FILTROS_VACIOS = { proyecto: "", responsable: "", empresa: "", desde: "", hasta: "", estado: "", anio: "" };
+const FILTROS_VACIOS = { proyecto: "", responsable: "", empresa: "", desde: "", hasta: "", estado: "", anio: "", tarea: "" };
 const ESTADOS_PROY = [["Por iniciar", "Por iniciar"], ["En proceso", "En proceso"], ["Finalizado", "Finalizado"]];
 const ESTADOS_ACT_OPC = Object.entries(ESTADOS_ACT).map(([k, v]) => [k, v.label]);
 const DIAS_REVISION_ATRASADA = 3;
@@ -8317,15 +8317,15 @@ function alertasDeActividades(actividades, proyectos, u) {
     const nombre = `${a.descripcion} (${p.nombre})`;
     const base = { proyectoId: p.id, creadoEn: new Date().toISOString() };
     if (a.responsableId === u.id) {
-      if (actVencida(a)) out.push({ ...base, id: `act:v:${a.id}`, leida: false, clave: "rojo", orden: diasHastaISO(a.fechaEstimada), mensaje: `Actividad VENCIDA hace ${-diasHastaISO(a.fechaEstimada)} día(s): ${nombre}` });
-      else if (actPorVencer(a)) out.push({ ...base, id: `act:p:${a.id}`, leida: false, clave: "amarillo", orden: diasHastaISO(a.fechaEstimada), mensaje: `${diasHastaISO(a.fechaEstimada) === 0 ? "Actividad que vence HOY" : `Actividad por vencer en ${diasHastaISO(a.fechaEstimada)} día(s)`}: ${nombre}` });
+      if (actVencida(a)) out.push({ ...base, id: `act:v:${a.id}`, leida: false, clave: "rojo", orden: diasHastaISO(a.fechaEstimada), mensaje: `Tarea VENCIDA hace ${-diasHastaISO(a.fechaEstimada)} día(s): ${nombre}` });
+      else if (actPorVencer(a)) out.push({ ...base, id: `act:p:${a.id}`, leida: false, clave: "amarillo", orden: diasHastaISO(a.fechaEstimada), mensaje: `${diasHastaISO(a.fechaEstimada) === 0 ? "Tarea que vence HOY" : `Tarea por vencer en ${diasHastaISO(a.fechaEstimada)} día(s)`}: ${nombre}` });
       const ult = ultimoEventoAct(a);
-      if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Actividad REABIERTA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
-      if (a.estado === "finalizada" && ult?.tipo === "aprobada" && ult.fecha && Date.now() - new Date(ult.fecha).getTime() < 3 * 86400000) out.push({ ...base, id: `act:a:${a.id}`, leida: true, clave: "verde", orden: 99, mensaje: `✓ Actividad aprobada por ${ult.por}: ${nombre}` });
+      if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Tarea REABIERTA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
+      if (a.estado === "finalizada" && ult?.tipo === "aprobada" && ult.fecha && Date.now() - new Date(ult.fecha).getTime() < 3 * 86400000) out.push({ ...base, id: `act:a:${a.id}`, leida: true, clave: "verde", orden: 99, mensaje: `✓ Tarea aprobada por ${ult.por}: ${nombre}` });
     }
     if (p.directorId === u.id && a.estado === "en_revision" && a.responsableId !== u.id) {
       const dias = fechaCompletadaAct(a) ? Math.floor((Date.now() - new Date(fechaCompletadaAct(a)).getTime()) / 86400000) : 0;
-      out.push({ ...base, id: `act:d:${a.id}`, leida: false, clave: dias >= DIAS_REVISION_ATRASADA ? "rojo" : "amarillo", orden: -dias, mensaje: `Actividad por aprobar${dias >= DIAS_REVISION_ATRASADA ? ` (hace ${dias} días)` : ""}: ${nombre}` });
+      out.push({ ...base, id: `act:d:${a.id}`, leida: false, clave: dias >= DIAS_REVISION_ATRASADA ? "rojo" : "amarillo", orden: -dias, mensaje: `Tarea por aprobar${dias >= DIAS_REVISION_ATRASADA ? ` (hace ${dias} días)` : ""}: ${nombre}` });
     }
   });
   return out.sort((x, y) => x.orden - y.orden);
@@ -8336,9 +8336,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const yo = currentUser.id;
   const [abiertoId, setAbiertoId] = useState(proyectoInicial || null);
   useEffect(() => { if (proyectoInicial) setAbiertoId(proyectoInicial); }, [proyectoInicial]);
-  const [vista, setVista] = useState("proyectos"); // proyectos | actividades
-  const [fl, setFl] = useState(FILTROS_VACIOS);       // filtros de la lista de proyectos y de actividades
-  const [flDet, setFlDet] = useState(FILTROS_VACIOS); // filtros de las actividades dentro de un proyecto
+  const [vista, setVista] = useState("proyectos"); // proyectos | tareas
+  const [fl, setFl] = useState(FILTROS_VACIOS);       // filtros de la lista de proyectos y de tareas
+  const [flDet, setFlDet] = useState(FILTROS_VACIOS); // filtros de las tareas dentro de un proyecto
   const [desplegados, setDesplegados] = useState({});
   const [alcanceActs, setAlcanceActs] = useState(puedeGestionar || puedeVerTodos ? "todas" : "mias");
   const cambiarVista = (k) => { setVista(k); setFl({ ...fl, estado: "" }); };
@@ -8362,10 +8362,10 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
 
   // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
   const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
-  const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio))
+  const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!String(v.tarea).trim() || acts.some((a) => coincide(a.descripcion, v.tarea))) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio))
     && (!String(v.responsable).trim() || [p.responsableId, ...acts.map((a) => a.responsableId)].some((id) => coincide(nombreUsuario(id), v.responsable)))
     && (!v.desde || !p.fechaFin || p.fechaFin >= v.desde) && (!v.hasta || !p.fechaInicio || p.fechaInicio <= v.hasta);
-  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && coincide(nombreUsuario(a.responsableId), v.responsable)
+  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && coincide(nombreUsuario(a.responsableId), v.responsable)
     && (!v.desde || (a.fechaEstimada || "") >= v.desde) && (!v.hasta || (a.fechaEstimada || "") <= v.hasta) && (!v.estado || a.estado === v.estado);
   // función (no componente) para que los campos no pierdan el cursor al escribir
   const aniosProy = (extra) => [...new Set([...proyectos.map((x) => x.anioEjecucion).filter(Boolean), new Date().getFullYear(), new Date().getFullYear() + 1, extra].filter(Boolean).map(Number))].sort();
@@ -8376,19 +8376,20 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     return (
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
         {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
+        <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Tarea</label><input value={v.tarea} onChange={(e) => set("tarea", e.target.value)} placeholder="Buscar tarea…" className={cls} /></div>
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><input value={v.responsable} onChange={(e) => set("responsable", e.target.value)} placeholder="Buscar responsable…" className={cls} /></div>
         {conEmpresa && <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Empresa</label><select value={v.empresa} onChange={(e) => set("empresa", e.target.value)} className={cls}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>}
         {conEmpresa && <div className="min-w-[110px]"><label className="text-[11px] text-slate-500">Año de ejecución</label><select value={v.anio} onChange={(e) => set("anio", e.target.value)} className={cls}><option value="">Todos</option>{aniosProy().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>}
         <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Estado</label><select value={v.estado} onChange={(e) => set("estado", e.target.value)} className={cls}><option value="">Todos</option>{estados.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-        <div className="min-w-[140px]"><label className="text-[11px] text-slate-500">{fechas} — desde</label><input type="date" value={v.desde} onChange={(e) => set("desde", e.target.value)} className={cls} /></div>
-        <div className="min-w-[140px]"><label className="text-[11px] text-slate-500">hasta</label><input type="date" min={v.desde || undefined} value={v.hasta} onChange={(e) => set("hasta", e.target.value)} className={cls} /></div>
+        <div className="min-w-[270px]"><label className="text-[11px] text-slate-500">{fechas}</label>
+          <div className="flex items-center gap-1.5"><input type="date" title="Desde" value={v.desde} onChange={(e) => set("desde", e.target.value)} className={`${cls} flex-1 min-w-0`} /><span className="text-xs text-slate-400">a</span><input type="date" title="Hasta" min={v.desde || undefined} value={v.hasta} onChange={(e) => set("hasta", e.target.value)} className={`${cls} flex-1 min-w-0`} /></div></div>
         {hay && <button onClick={() => setV(FILTROS_VACIOS)} className="text-xs text-indigo-600 underline pb-2">Limpiar filtros</button>}
       </div>
     );
   };
 
   const esMio = (p) => p.creadoPor === yo || p.responsableId === yo;
-  const puedeCrearActs = () => true; // cualquier usuario puede crear y asignar actividades; por defecto el responsable es quien está en la app
+  const puedeCrearActs = () => true; // cualquier usuario puede crear y asignar tareas; por defecto el responsable es quien está en la app
   const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || esMio(p);
   const puedeAprobar = (p, a) => a.estado === "en_revision" && (currentUser.rol === "Administrador" || p.directorId === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
   const puedeCompletar = (p, a) => actPendiente(a) && (a.responsableId === yo || puedeEditarTodo(p));
@@ -8401,7 +8402,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const evento = (tipo, nota) => ({ id: nextId(), fecha: ahoraISO(), tipo, por: currentUser.nombre, nota: nota || "" });
   const guardarAct = (a) => onGuardarActividad(a);
 
-  // ---------- acciones sobre una actividad ----------
+  // ---------- acciones sobre una tarea ----------
   const confirmarCompletada = async () => {
     const { a, fecha, nota } = completando; const p = proyectos.find((x) => x.id === a.proyectoId);
     if (!fecha) { mostrarToast("Indica la fecha real de entrega.", "alerta"); return; }
@@ -8409,22 +8410,22 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const director = usuarios.find((u) => u.id === p?.directorId);
     const sinRevision = !director;
     await guardarAct({ ...a, estado: sinRevision ? "finalizada" : "en_revision", avance: 100, fechaReal: fecha, observaciones: nota || a.observaciones || "", historial: [...(a.historial || []), evento("completada", nota), ...(sinRevision ? [evento("aprobada", "Proyecto sin director asignado: se aprobó automáticamente")] : [])] });
-    if (director) correo(director, p, `Actividad por aprobar: ${a.descripcion}`, "Una actividad espera tu aprobación", [`<b>${escaparHtml(nombreUsuario(a.responsableId))}</b> marcó como completada una actividad del proyecto «${escaparHtml(p.nombre)}». Revísala y apruébala, o reábrela con un motivo.`], [["Actividad", a.descripcion], ["Fecha estimada", fechaCortaRep(a.fechaEstimada)], ["Entregada", fechaCortaRep(fecha)], ["Comentario", nota]]);
+    if (director) correo(director, p, `Tarea por aprobar: ${a.descripcion}`, "Una tarea espera tu aprobación", [`<b>${escaparHtml(nombreUsuario(a.responsableId))}</b> marcó como completada una tarea del proyecto «${escaparHtml(p.nombre)}». Revísala y apruébala, o reábrela con un motivo.`], [["Tarea", a.descripcion], ["Fecha estimada", fechaCortaRep(a.fechaEstimada)], ["Entregada", fechaCortaRep(fecha)], ["Comentario", nota]]);
     setGuardando(false); setCompletando(null);
-    mostrarToast(sinRevision ? "Actividad finalizada (el proyecto no tiene director, no requiere aprobación)" : `Actividad enviada a aprobación de ${director.nombre}`);
+    mostrarToast(sinRevision ? "Tarea finalizada (el proyecto no tiene director, no requiere aprobación)" : `Tarea enviada a aprobación de ${director.nombre}`);
   };
   const aprobar = async (a) => {
     setGuardando(true);
     await guardarAct({ ...a, estado: "finalizada", historial: [...(a.historial || []), evento("aprobada")] });
-    setGuardando(false); mostrarToast("Actividad aprobada");
+    setGuardando(false); mostrarToast("Tarea aprobada");
   };
   const confirmarReapertura = async () => {
     const { a, motivo, nueva } = reabriendo; const p = proyectos.find((x) => x.id === a.proyectoId);
     if (!motivo.trim()) { mostrarToast("Escribe el motivo de la reapertura.", "alerta"); return; }
     setGuardando(true);
     await guardarAct({ ...a, estado: "en_proceso", avance: Math.min(Number(a.avance) || 0, 90), fechaReal: "", fechaEstimada: nueva || a.fechaEstimada, reaperturas: (a.reaperturas || 0) + 1, historial: [...(a.historial || []), evento("reabierta", motivo.trim())] });
-    correo(usuarios.find((u) => u.id === a.responsableId), p, `Actividad reabierta: ${a.descripcion}`, "Tu actividad fue reabierta", [`<b>${escaparHtml(currentUser.nombre)}</b> reabrió una actividad del proyecto «${escaparHtml(p?.nombre)}».`], [["Actividad", a.descripcion], ["Motivo", motivo.trim()], ["Nueva fecha estimada", nueva ? fechaCortaRep(nueva) : ""]]);
-    setGuardando(false); setReabriendo(null); mostrarToast("Actividad reabierta — se le avisó al responsable");
+    correo(usuarios.find((u) => u.id === a.responsableId), p, `Tarea reabierta: ${a.descripcion}`, "Tu tarea fue reabierta", [`<b>${escaparHtml(currentUser.nombre)}</b> reabrió una tarea del proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", a.descripcion], ["Motivo", motivo.trim()], ["Nueva fecha estimada", nueva ? fechaCortaRep(nueva) : ""]]);
+    setGuardando(false); setReabriendo(null); mostrarToast("Tarea reabierta — se le avisó al responsable");
   };
 
   // ---------- guardar proyecto ----------
@@ -8436,15 +8437,15 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const { id, ...resto } = f;
     await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
     setGuardando(false); setEditandoProy(null);
-    mostrarToast(f.id ? "Proyecto actualizado" : "Proyecto creado — ahora agrega sus actividades");
+    mostrarToast(f.id ? "Proyecto actualizado" : "Proyecto creado — ahora agrega sus tareas");
   };
   const eliminarProyecto = async (p) => {
-    if (!window.confirm(`¿Eliminar el proyecto «${p.nombre}» y todas sus actividades? No se puede deshacer.`)) return;
+    if (!window.confirm(`¿Eliminar el proyecto «${p.nombre}» y todas sus tareas? No se puede deshacer.`)) return;
     for (const a of actsDe(p.id)) await onEliminarActividad(a.id);
     await onEliminarProyecto(p.id); setAbiertoId(null); mostrarToast("Proyecto eliminado");
   };
 
-  // ---------- guardar actividad (una o varias repetidas) ----------
+  // ---------- guardar tarea (una o varias repetidas) ----------
   const frecDe = (v) => FRECUENCIAS_ACT.find((f) => f.value === v) || FRECUENCIAS_ACT[3];
   const fechasPrevia = (f) => {
     if (!f?.repetir || !f.fechaEstimada) return f?.fechaEstimada ? [f.fechaEstimada] : [];
@@ -8459,18 +8460,18 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     if (f.id) {
       const { repetir, frecuencia, veces, ...resto } = f;
       await guardarAct({ ...resto, estado: resto.estado === "por_iniciar" && Number(resto.avance) > 0 ? "en_proceso" : resto.estado, historial: [...(resto.historial || []), evento("editada")] });
-      mostrarToast("Actividad actualizada");
+      mostrarToast("Tarea actualizada");
     } else {
       const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
       const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
       if (lote.length === 1) await guardarAct(lote[0]); else await onGuardarActividades(lote);
       const resp = usuarios.find((u) => u.id === f.responsableId);
-      correo(resp, p, lote.length === 1 ? `Nueva actividad asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} actividades: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una actividad" : `Se te asignaron ${lote.length} actividades`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una actividad" : `${lote.length} actividades`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Actividad", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
-      mostrarToast(lote.length === 1 ? "Actividad creada" : `${lote.length} actividades creadas`);
+      correo(resp, p, lote.length === 1 ? `Nueva tarea asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} tareas: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una tarea" : `Se te asignaron ${lote.length} tareas`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una tarea" : `${lote.length} tareas`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
+      mostrarToast(lote.length === 1 ? "Tarea creada" : `${lote.length} tareas creadas`);
     }
     setGuardando(false); setEditandoAct(null);
   };
-  const eliminarActividad = async (a) => { if (!window.confirm(`¿Eliminar la actividad «${a.descripcion}»?`)) return; await onEliminarActividad(a.id); mostrarToast("Actividad eliminada"); };
+  const eliminarActividad = async (a) => { if (!window.confirm(`¿Eliminar la tarea «${a.descripcion}»?`)) return; await onEliminarActividad(a.id); mostrarToast("Tarea eliminada"); };
 
   // ---------- resumen semanal (día y hora) ----------
   const valParam = (clave, defecto) => parametros.find((x) => x.clave === clave)?.valor ?? defecto;
@@ -8511,12 +8512,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
             {puedeGestionar ? (
               <>
                 <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
-                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las actividades)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las actividades se finalizan solas al completarlas.</div></div>
+                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las tareas)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las tareas se finalizan solas al completarlas.</div></div>
               </>
             ) : (
               <>
                 <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{nombreUsuario(f.responsableId)}</div><div className="text-[11px] text-slate-400 mt-1">Es quien registra el proyecto.</div></div>
-                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las actividades)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las actividades se finalizan solas al completarlas."}</div></div>
+                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las tareas)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las tareas se finalizan solas al completarlas."}</div></div>
               </>
             )}
             <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}><option value="">Sin definir</option>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select><div className="text-[11px] text-slate-400 mt-1">Año al que corresponde el trabajo (ej. cierres 2027), aunque se empiece antes.</div></div>
@@ -8532,7 +8533,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     );
   }
 
-  // ---- formulario de actividad ----
+  // ---- formulario de tarea ----
   if (editandoAct) {
     const f = editandoAct; const set = (k, v) => setEditandoAct({ ...f, [k]: v }); const p = proyectos.find((x) => x.id === f.proyectoId);
     const fechas = fechasPrevia(f); const total = fechas.length;
@@ -8542,7 +8543,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         <button onClick={() => setEditandoAct(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200 p-6">
-            <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar actividad" : "Nueva actividad"}</h2>
+            <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar tarea" : "Nueva tarea"}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Descripción *</label><input disabled={soloAvance} value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} placeholder="Ej. Pago de servicios públicos (energía, agua, gas)" className={clsC} /></div>
               <div><label className="text-xs font-medium text-slate-500">Responsable *</label><div className="mt-1"><SelectorBuscable disabled={soloAvance} opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
@@ -8552,7 +8553,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
             </div>
             {!f.id && (
               <div className="mt-4 border border-slate-200 bg-slate-50 rounded-lg p-4">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={!!f.repetir} onChange={(e) => set("repetir", e.target.checked)} /> Repetir esta actividad</label>
+                <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={!!f.repetir} onChange={(e) => set("repetir", e.target.checked)} /> Repetir esta tarea</label>
                 {f.repetir && (
                   <div className="grid grid-cols-2 gap-3 mt-3 max-w-md">
                     <div><label className="text-xs text-slate-500">Frecuencia</label><select value={f.frecuencia} onChange={(e) => set("frecuencia", e.target.value)} className={clsC}>{FRECUENCIAS_ACT.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></div>
@@ -8570,12 +8571,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
             </div>
             <div className="flex justify-end gap-2 mt-6">
               <button onClick={() => setEditandoAct(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
-              <button disabled={guardando} onClick={guardarActividad} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">{guardando ? "Guardando..." : f.id ? "Guardar cambios" : total > 1 ? `Crear ${total} actividades` : "Crear actividad"}</button>
+              <button disabled={guardando} onClick={guardarActividad} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">{guardando ? "Guardando..." : f.id ? "Guardar cambios" : total > 1 ? `Crear ${total} tareas` : "Crear tarea"}</button>
             </div>
           </div>
           {!f.id && (
             <div className="bg-white rounded-xl border border-slate-200 p-5 h-fit">
-              <div className="font-medium text-slate-700 text-sm mb-2">Vista previa: se {total === 1 ? "creará 1 actividad" : `crearán ${total} actividades`}</div>
+              <div className="font-medium text-slate-700 text-sm mb-2">Vista previa: se {total === 1 ? "creará 1 tarea" : `crearán ${total} tareas`}</div>
               {!fechas.length ? <div className="text-xs text-slate-400">Elige la fecha estimada para ver las fechas.</div> : (
                 <div className="text-xs divide-y divide-slate-100 max-h-80 overflow-y-auto">
                   {fechas.map((fe, i) => <div key={i} className="flex justify-between gap-2 py-1.5"><span className="text-slate-700 truncate">{f.descripcion.trim() ? nombreRepetida(f, fe, i, total) : "(sin descripción)"}</span><span className="text-slate-500 shrink-0">{fechaCortaRep(fe)}</span></div>)}
@@ -8609,7 +8610,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <div className="flex gap-2 flex-wrap">
             {puedeEditarTodo(proyecto) && <button onClick={() => setEditandoProy({ ...proyecto })} className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 flex items-center gap-1"><Pencil size={13} /> Editar proyecto</button>}
             {esAdminOCompras && <button onClick={() => eliminarProyecto(proyecto)} className="text-sm border border-slate-200 rounded-lg px-3 py-2 text-slate-500 hover:text-rose-600 flex items-center gap-1"><Trash2 size={13} /> Eliminar</button>}
-            {puedeCrearActs(proyecto) && <button onClick={nuevaAct} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium flex items-center gap-1"><Plus size={14} /> Agregar actividad</button>}
+            {puedeCrearActs(proyecto) && <button onClick={nuevaAct} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium flex items-center gap-1"><Plus size={14} /> Agregar tarea</button>}
           </div>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -8621,10 +8622,10 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         </div>
         {renderFiltros(flDet, setFlDet, { proyecto: false, empresa: false, estados: ESTADOS_ACT_OPC, fechas: "Fecha estimada" })}
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-          <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Actividades ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
-          {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna actividad coincide con los filtros." : acts.length ? "No tienes actividades asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
+          <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Tareas ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
+          {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna tarea coincide con los filtros." : acts.length ? "No tienes tareas asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
             <table className="w-full text-xs min-w-[900px]">
-              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
               <tbody>
                 {verActs.map((a) => {
                   const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a); const tarde = actEntregada(a) && !actATiempo(a);
@@ -8666,12 +8667,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         {reabriendo && (
           <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
             <div className="bg-white rounded-xl p-6 w-full max-w-md space-y-3">
-              <h3 className="font-semibold text-slate-800">Reabrir actividad</h3>
+              <h3 className="font-semibold text-slate-800">Reabrir tarea</h3>
               <div className="text-xs text-slate-500">{reabriendo.a.descripcion} · Responsable: {nombreUsuario(reabriendo.a.responsableId)}</div>
               <div><label className="text-xs font-medium text-slate-500">Motivo de la reapertura *</label><textarea rows={3} value={reabriendo.motivo} onChange={(e) => setReabriendo({ ...reabriendo, motivo: e.target.value })} className={`${clsC} resize-none`} /></div>
               <div><label className="text-xs font-medium text-slate-500">Nueva fecha estimada (opcional)</label><input type="date" value={reabriendo.nueva} onChange={(e) => setReabriendo({ ...reabriendo, nueva: e.target.value })} className={clsC} /></div>
               <div className="text-[11px] text-slate-400">Vuelve a «En proceso», se le avisa al responsable (campanita y correo) y queda en el historial.</div>
-              <div className="flex justify-end gap-2"><button onClick={() => setReabriendo(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando || !reabriendo.motivo.trim()} onClick={confirmarReapertura} className="bg-rose-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Reabrir actividad</button></div>
+              <div className="flex justify-end gap-2"><button onClick={() => setReabriendo(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando || !reabriendo.motivo.trim()} onClick={confirmarReapertura} className="bg-rose-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Reabrir tarea</button></div>
             </div>
           </div>
         )}
@@ -8679,7 +8680,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     );
   }
 
-  // ---- lista de proyectos / actividades ----
+  // ---- lista de proyectos / tareas ----
   const visActsDe = (p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo));
   const filas = visibles.map((p) => { const acts = actsDe(p.id); return { p, acts, m: metricasAct(acts), est: estadoProyecto(acts) }; })
     .filter((x) => filtraProyecto(x.p, x.acts, fl) && (vista !== "proyectos" || !fl.estado || x.est === fl.estado));
@@ -8687,7 +8688,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const gen = metricasAct(actsVisibles);
   const porPersona = Object.values(actsVisibles.reduce((acc, a) => { const k = a.responsableId || "-"; (acc[k] || (acc[k] = { id: k, acts: [] })).acts.push(a); return acc; }, {})).map((x) => ({ ...x, m: metricasAct(x.acts) })).filter((x) => x.m.entregadas + x.m.vencidas > 0).sort((a, b) => (a.m.cumplimiento ?? 101) - (b.m.cumplimiento ?? 101));
   const filasActs = visibles.flatMap((p) => visActsDe(p).map((a) => ({ a, p })))
-    .filter(({ a, p }) => (alcanceActs === "todas" || a.responsableId === yo) && filtraActividad(a, p, vista === "actividades" ? fl : { ...fl, estado: "" }))
+    .filter(({ a, p }) => (alcanceActs === "todas" || a.responsableId === yo) && filtraActividad(a, p, vista === "tareas" ? fl : { ...fl, estado: "" }))
     .sort((x, y) => (x.a.fechaEstimada || "").localeCompare(y.a.fechaEstimada || ""));
   // el responsable es quien lo crea y el director es el que tiene asignado su área (Catálogo → Áreas)
   // tarea sin proyecto: se guarda en un proyecto personal «Tareas sueltas — Nombre» que se crea solo la primera vez
@@ -8712,23 +8713,23 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Tarjeta titulo="Cumplimiento general" valor={gen.cumplimiento == null ? "—" : `${gen.cumplimiento}%`} tono={tonoCumplimiento(gen.cumplimiento) === "nada" ? undefined : tonoCumplimiento(gen.cumplimiento)} sub="Entregadas a tiempo ÷ ya vencidas o entregadas" />
-        <Tarjeta titulo="Avance promedio" valor={`${gen.avance}%`} sub="Promedio del % de cada actividad" />
-        <Tarjeta titulo="Actividades vencidas" valor={gen.vencidas} tono={gen.vencidas ? "rojo" : undefined} sub="Sin entregar y con fecha pasada" />
+        <Tarjeta titulo="Avance promedio" valor={`${gen.avance}%`} sub="Promedio del % de cada tarea" />
+        <Tarjeta titulo="Tareas vencidas" valor={gen.vencidas} tono={gen.vencidas ? "rojo" : undefined} sub="Sin entregar y con fecha pasada" />
         <Tarjeta titulo="Vencen en 7 días" valor={gen.porVencer} tono={gen.porVencer ? "amarillo" : undefined} sub="También salen en la campanita" />
       </div>
       <div className="flex gap-2 border-b border-slate-200">
-        {[["proyectos", `Proyectos (${filas.length})`], ["actividades", `Actividades (${filasActs.length})`]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+        {[["proyectos", `Proyectos (${filas.length})`], ["tareas", `Tareas (${filasActs.length})`]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
       </div>
       {renderFiltros(fl, setFl, { estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
-      {vista === "actividades" ? (
+      {vista === "tareas" ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm text-slate-600"><span>Mostrar:</span>
-            {[["mias", "Mis actividades"], ["todas", "Todas las que puedo ver"]].map(([k, l]) => <button key={k} onClick={() => setAlcanceActs(k)} className={`text-xs rounded-full px-3 py-1 border ${alcanceActs === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{l}</button>)}
+            {[["mias", "Mis tareas"], ["todas", "Todas las que puedo ver"]].map(([k, l]) => <button key={k} onClick={() => setAlcanceActs(k)} className={`text-xs rounded-full px-3 py-1 border ${alcanceActs === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{l}</button>)}
           </div>
           <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            {filasActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No hay actividades con esos filtros.</div> : (
+            {filasActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No hay tareas con esos filtros.</div> : (
               <table className="w-full text-xs min-w-[820px]">
-                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Actividad</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
+                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Estado</th><th className="px-3 py-2"></th></tr></thead>
                 <tbody>{filasActs.map(({ a, p }) => { const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
                   return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
               </table>
@@ -8753,8 +8754,8 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
                     <div className="text-xs text-slate-500">Responsable: {nombreUsuario(p.responsableId)} · {m.entregadas} de {m.total} entregadas{m.vencidas ? ` · ${m.vencidas} vencida(s)` : ""}{m.enRevision && p.directorId === yo ? ` · ${m.enRevision} por aprobar` : ""}</div>
                   </button>
                   <div className="border-t border-slate-100 px-4 py-2">
-                    <button onClick={() => setDesplegados({ ...desplegados, [p.id]: !abierto })} className="text-xs text-indigo-600 font-medium">{abierto ? "▲ Ocultar actividades" : `▼ Ver actividades (${lista.length})`}</button>
-                    {abierto && (lista.length === 0 ? <div className="text-xs text-slate-400 py-2">Sin actividades para mostrar.</div> : (
+                    <button onClick={() => setDesplegados({ ...desplegados, [p.id]: !abierto })} className="text-xs text-indigo-600 font-medium">{abierto ? "▲ Ocultar tareas" : `▼ Ver tareas (${lista.length})`}</button>
+                    {abierto && (lista.length === 0 ? <div className="text-xs text-slate-400 py-2">Sin tareas para mostrar.</div> : (
                       <div className="mt-2 space-y-1.5">
                         <div className="text-[11px] text-slate-400">Ordenadas de menor a mayor avance · <span className="text-rose-600">rojo: por iniciar</span> · <span className="text-amber-600">amarillo: en proceso</span> · <span className="text-emerald-600">verde: terminada</span></div>
                         {lista.map((a) => <div key={a.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 border rounded-lg px-3 py-1.5 text-xs ${color(a)}`}><span className={`w-2 h-2 rounded-full ${punto(a)}`} /><span className="font-medium flex-1 min-w-[160px]">{a.descripcion}</span><span>{nombreUsuario(a.responsableId)}</span><span>{fechaCortaRep(a.fechaEstimada)}</span><span className="font-semibold w-10 text-right">{Number(a.avance) || 0}%</span></div>)}
@@ -8768,7 +8769,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <div className="space-y-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
               <div className="font-medium text-slate-700 text-sm mb-3">Eficiencia por responsable</div>
-              {porPersona.length === 0 ? <div className="text-xs text-slate-400">Aparece cuando haya actividades entregadas o vencidas.</div> : <div className="space-y-3">{porPersona.map((x) => { const t = tonoCumplimiento(x.m.cumplimiento); return <div key={x.id}><div className="flex justify-between text-sm"><span className="font-medium text-slate-700">{nombreUsuario(x.id)}</span><span className={`font-bold ${t === "rojo" ? "text-rose-700" : t === "amarillo" ? "text-amber-700" : "text-emerald-700"}`}>{x.m.cumplimiento}%</span></div><div className="text-[11px] text-slate-400">{x.m.total} actividades · {x.m.tarde} tarde · {x.m.vencidas} vencida(s)</div></div>; })}</div>}
+              {porPersona.length === 0 ? <div className="text-xs text-slate-400">Aparece cuando haya tareas entregadas o vencidas.</div> : <div className="space-y-3">{porPersona.map((x) => { const t = tonoCumplimiento(x.m.cumplimiento); return <div key={x.id}><div className="flex justify-between text-sm"><span className="font-medium text-slate-700">{nombreUsuario(x.id)}</span><span className={`font-bold ${t === "rojo" ? "text-rose-700" : t === "amarillo" ? "text-amber-700" : "text-emerald-700"}`}>{x.m.cumplimiento}%</span></div><div className="text-[11px] text-slate-400">{x.m.total} tareas · {x.m.tarde} tarde · {x.m.vencidas} vencida(s)</div></div>; })}</div>}
             </div>
             <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-600 leading-relaxed">
               <div className="font-medium text-slate-700 text-sm mb-1">Cómo se calcula</div>
@@ -8777,7 +8778,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
             {puedeConfigurarResumen && (
               <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
                 <div className="font-medium text-slate-700 text-sm">Resumen semanal por correo</div>
-                <div className="text-[11px] text-slate-400">Un correo por persona con sus actividades vencidas y por vencer (el director recibe además las que esperan su aprobación). Hora de Colombia.</div>
+                <div className="text-[11px] text-slate-400">Un correo por persona con sus tareas vencidas y por vencer (el director recibe además las que esperan su aprobación). Hora de Colombia.</div>
                 <div className="grid grid-cols-2 gap-2">
                   <div><label className="text-[11px] text-slate-500">Día</label><select value={diaResumen ?? valParam("proyectos_resumen_dia", 1)} onChange={(e) => setDiaResumen(Number(e.target.value))} className={clsC}>{DIAS_SEMANA.map((d, i) => <option key={i} value={i}>{d}</option>)}</select></div>
                   <div><label className="text-[11px] text-slate-500">Hora</label><select value={horaResumen ?? valParam("proyectos_resumen_hora", 7)} onChange={(e) => setHoraResumen(Number(e.target.value))} className={clsC}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{`${h % 12 || 12}:00 ${h < 12 ? "a. m." : "p. m."}`}</option>)}</select></div>
@@ -9560,7 +9561,7 @@ export default function App() {
       accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
     ] },
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
-      accesoProyectos && { id: "proyectos", icon: Target, label: "Seguimiento", desc: "Proyectos, actividades y eficiencia de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} actividad(es) mía(s) pendiente(s)` },
+      accesoProyectos && { id: "proyectos", icon: Target, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
     ] },
   ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
 
