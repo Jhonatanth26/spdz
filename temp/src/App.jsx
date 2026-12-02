@@ -719,8 +719,8 @@ const PERMISOS_DISPONIBLES = [
   { key: "editar_pagos_finales", label: "Modificar fechas y montos finales de pago después de emitida la orden (Dirección Financiera / Contabilidad)" },
   { key: "ver_reportabilidad", label: "Ver todos los reportes a autoridades (Reportabilidad). Quien sea responsable o revisor de un reporte siempre ve el suyo" },
   { key: "asignar_reportabilidad", label: "Asignar o cambiar el responsable y los revisores de un reporte a autoridades (jefes / directores). Incluye ver todos los reportes" },
-  { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Gestión de tareas). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
-  { key: "configurar_resumen_proyectos", label: "Cambiar el día y la hora del resumen semanal por correo de Gestión de tareas (el Administrador siempre puede)" },
+  { key: "ver_proyectos", label: "Ver todos los proyectos y actividades (Seguimiento). Quien sea responsable o director de un proyecto, o tenga actividades asignadas, siempre ve lo suyo" },
+  { key: "configurar_resumen_proyectos", label: "Cambiar el día y la hora del resumen semanal por correo de Seguimiento (el Administrador siempre puede)" },
   { key: "gestionar_proyectos", label: "Crear proyectos y gestionar todas sus actividades: crear, editar, aprobar o reabrir (Compras y Administrador ya lo tienen)" },
   { key: "gestionar_reportabilidad", label: "Crear, editar, importar y eliminar reportes a autoridades (Reportabilidad)" },
   { key: "ver_evaluaciones_proveedores", label: "Ver el reporte de Evaluación de proveedores" },
@@ -754,7 +754,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v61";
+const VERSION_APP = "novedades v62";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8539,7 +8539,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const soloAvance = !!f.id && !puedeEditarTodo(p);
     return (
       <div className="space-y-4">
-        <button onClick={() => setEditandoAct(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Gestión de tareas</button>
+        <button onClick={() => setEditandoAct(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
           <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar actividad" : "Nueva actividad"}</h2>
@@ -8599,7 +8599,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
     return (
       <div className="space-y-4">
-        <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Gestión de tareas</button>
+        <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold text-slate-800">{proyecto.nombre}</h2>
@@ -8704,7 +8704,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h2 className="text-xl font-semibold text-slate-800">Gestión de tareas</h2><div className="text-xs text-slate-500 mt-1">Seguimiento de proyectos y actividades · eficiencia de ejecución por cumplimiento de fechas y avance</div></div>
+        <div><h2 className="text-xl font-semibold text-slate-800">Aumento de productividad empresarial</h2><div className="text-xs text-slate-500 mt-1">Efectividad de ejecución por cumplimiento de fechas y avance</div></div>
         <div className="flex gap-2">
         {<button onClick={nuevaTareaSuelta} title="Una tarea que no pertenece a ningún proyecto" className="border border-indigo-200 text-indigo-700 bg-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nueva tarea</button>}
         {puedeCrear && <button onClick={nuevoProyecto} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium flex items-center gap-1"><Plus size={14} /> Nuevo proyecto</button>}
@@ -9560,7 +9560,7 @@ export default function App() {
       accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
     ] },
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
-      accesoProyectos && { id: "proyectos", icon: Target, label: "Gestión de tareas", desc: "Proyectos, actividades y eficiencia de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} actividad(es) mía(s) pendiente(s)` },
+      accesoProyectos && { id: "proyectos", icon: Target, label: "Seguimiento", desc: "Proyectos, actividades y eficiencia de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} actividad(es) mía(s) pendiente(s)` },
     ] },
   ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
 
