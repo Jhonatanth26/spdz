@@ -16,7 +16,21 @@ import { PALETAS, TEMA_ORIGINAL, aplicarTema, sanitizarTema, soportaTema, leerOr
 import { filasExportarAreas, filasDirectoresValidos, filasInstruccionesAreas, validarAreas, registrosParaGuardarAreas } from "./lib/areasExcel";
 import { enviarCorreo } from "./lib/correo";
 import LoginReal from "./LoginReal";
-import { LOGO_FULL } from "./lib/logo";
+import { LOGO_FULL } from "./lib/logo"; // (ya no se usa en el menú; se deja por si otras pantallas lo necesitan)
+
+// Logo Gestión CAP (Compras · Autoridades · Proyectos)
+const LogoCAP = ({ className }) => (
+  <svg role="img" aria-label="Gestión CAP" viewBox="0 0 340 96" className={className} fontFamily="Inter, Arial, sans-serif">
+    <g style={{ mixBlendMode: "multiply" }}>
+      <circle cx="46" cy="32" r="24" fill="#6F6700" opacity=".88" /><circle cx="30" cy="62" r="24" fill="#2E8B57" opacity=".88" /><circle cx="62" cy="62" r="24" fill="#E0A100" opacity=".88" />
+    </g>
+    <text x="46" y="37.5" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff">C</text>
+    <text x="24" y="68" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff">A</text>
+    <text x="68" y="68" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff">P</text>
+    <text x="100" y="48" fontSize="30" fontWeight="700" fill="#2F3A1F">Gestión CAP</text>
+    <text x="101" y="70" fontSize="12.5" fill="#6B7280" letterSpacing=".3">Compras · Autoridades · Proyectos</text>
+  </svg>
+);
 import { supabase } from "./lib/supabaseClient";
 import {
   ShoppingCart, Wrench, Building2, CheckCircle2, XCircle, Clock,
@@ -733,7 +747,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v55";
+const VERSION_APP = "novedades v56";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -9526,7 +9540,7 @@ export default function App() {
         <div className={`flex items-center gap-2 mb-4 ${menuExpandido ? "px-1 justify-between" : "justify-center"}`}>
           {menuExpandido && (
             <div className="flex items-center gap-2 min-w-0">
-              <img src={LOGO_FULL} alt="SiCompras" className="h-10 w-auto shrink-0" />
+              <LogoCAP className="h-11 w-auto shrink-0" />
             </div>
           )}
           <button title={menuExpandido ? "Contraer menú" : "Expandir menú"} onClick={() => setMenuExpandido(!menuExpandido)} className="text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg p-1.5 shrink-0">
