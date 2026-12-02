@@ -25,6 +25,16 @@ const TONOS_MENU = {
   proyectos: { activo: "bg-[#FBEEC3] text-[#7A5600] shadow-[inset_3px_0_0_#E0A100]", chip: "bg-[#FBEEC3] text-[#7A5600]", barra: "bg-[#E0A100]", punto: "#E0A100" },
 };
 
+// Ícono de Seguimiento: lupa con una línea de avance dentro
+const IconoSeguimiento = ({ size = 16, className, strokeWidth = 2 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <circle cx="10.5" cy="10.5" r="7" />
+    <path d="M15.6 15.6 21 21" strokeWidth={strokeWidth + 0.6} />
+    <path d="M7 12.6 9.4 10l1.9 1.6L14 8.3" />
+    <path d="M12 8.3h2v2" />
+  </svg>
+);
+
 // Logo Gestión CAP (Compras · Autoridades · Proyectos)
 const LogoCAP = ({ className }) => (
   <svg role="img" aria-label="Gestión CAP" viewBox="0 0 340 96" className={className} fontFamily="Inter, Arial, sans-serif">
@@ -754,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v66";
+const VERSION_APP = "novedades v68";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8447,7 +8457,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) { mostrarToast("La fecha de fin no puede ser anterior a la fecha de inicio.", "alerta"); return; }
     setGuardando(true);
     const { id, ...resto } = f;
-    await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
+    const r = await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
+    const err = r?.error || (r && !("id" in r) && r.message ? r : null);
+    if (err) { setGuardando(false); mostrarToast(`No se pudo guardar el proyecto: ${err.message || "error desconocido"}`, "alerta"); return; }
     setGuardando(false); setEditandoProy(null);
     mostrarToast(f.id ? "Proyecto actualizado" : "Proyecto creado — ahora agrega sus tareas");
   };
@@ -8707,7 +8719,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const nuevaTareaSuelta = async () => {
     if (proyectoSuelto) { formTareaSuelta(proyectoSuelto.id); return; }
     setEsperandoSuelto(true);
-    await onGuardarProyecto({ id: nextId(), nombre: nombreTareasSueltas, empresaId: empresas[0]?.id || "", descripcion: "Tareas que no pertenecen a ningún proyecto", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear(), creadoPor: yo });
+    const r = await onGuardarProyecto({ id: nextId(), nombre: nombreTareasSueltas, empresaId: empresas[0]?.id || "", descripcion: "Tareas que no pertenecen a ningún proyecto", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear(), creadoPor: yo });
+    const err = r?.error || (r && !("id" in r) && r.message ? r : null);
+    if (err) { setEsperandoSuelto(false); mostrarToast(`No se pudo crear el espacio de tareas sueltas: ${err.message || "error desconocido"}`, "alerta"); }
   };
   const nuevoProyecto = () => setEditandoProy({ nombre: "", empresaId: empresas[0]?.id || "", descripcion: "", responsableId: yo, directorId: __directorPorArea[currentUser.areaId] || "", fechaInicio: "", fechaFin: "", anioEjecucion: new Date().getFullYear() });
   return (
@@ -9569,7 +9583,7 @@ export default function App() {
       accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
     ] },
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
-      accesoProyectos && { id: "proyectos", icon: Search, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
+      accesoProyectos && { id: "proyectos", icon: IconoSeguimiento, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
     ] },
   ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
 
