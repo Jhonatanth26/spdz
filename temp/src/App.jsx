@@ -754,7 +754,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v63";
+const VERSION_APP = "novedades v64";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8363,13 +8363,14 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
   const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
   const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!String(v.tarea).trim() || acts.some((a) => coincide(a.descripcion, v.tarea))) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio))
-    && (!String(v.responsable).trim() || [p.responsableId, ...acts.map((a) => a.responsableId)].some((id) => coincide(nombreUsuario(id), v.responsable)))
+    && (!v.responsable || [p.responsableId, ...acts.map((a) => a.responsableId)].includes(v.responsable))
     && (!v.desde || !p.fechaFin || p.fechaFin >= v.desde) && (!v.hasta || !p.fechaInicio || p.fechaInicio <= v.hasta);
-  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && coincide(nombreUsuario(a.responsableId), v.responsable)
+  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && (!v.responsable || a.responsableId === v.responsable)
     && (!v.desde || (a.fechaEstimada || "") >= v.desde) && (!v.hasta || (a.fechaEstimada || "") <= v.hasta) && (!v.estado || a.estado === v.estado);
   // función (no componente) para que los campos no pierdan el cursor al escribir
+  const responsablesDe = (ids) => [...new Set(ids.filter(Boolean))].sort((x, y) => nombreUsuario(x).localeCompare(nombreUsuario(y), "es"));
   const aniosProy = (extra) => [...new Set([...proyectos.map((x) => x.anioEjecucion).filter(Boolean), new Date().getFullYear(), new Date().getFullYear() + 1, extra].filter(Boolean).map(Number))].sort();
-  const renderFiltros = (v, setV, { proyecto: conProyecto = true, empresa: conEmpresa = true, estados = [], fechas = "Fecha" } = {}) => {
+  const renderFiltros = (v, setV, { proyecto: conProyecto = true, empresa: conEmpresa = true, estados = [], fechas = "Fecha", responsables = [] } = {}) => {
     const set = (k, x) => setV({ ...v, [k]: x });
     const hay = Object.values(v).some(Boolean);
     const cls = "w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white";
@@ -8377,7 +8378,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
         {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Tarea</label><input value={v.tarea} onChange={(e) => set("tarea", e.target.value)} placeholder="Buscar tarea…" className={cls} /></div>
-        <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><input value={v.responsable} onChange={(e) => set("responsable", e.target.value)} placeholder="Buscar responsable…" className={cls} /></div>
+        <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><select value={v.responsable} onChange={(e) => set("responsable", e.target.value)} className={cls}><option value="">Todos</option>{responsables.map((id) => <option key={id} value={id}>{nombreUsuario(id)}</option>)}</select></div>
         {conEmpresa && <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Empresa</label><select value={v.empresa} onChange={(e) => set("empresa", e.target.value)} className={cls}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>}
         {conEmpresa && <div className="min-w-[110px]"><label className="text-[11px] text-slate-500">Año de ejecución</label><select value={v.anio} onChange={(e) => set("anio", e.target.value)} className={cls}><option value="">Todos</option>{aniosProy().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>}
         <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Estado</label><select value={v.estado} onChange={(e) => set("estado", e.target.value)} className={cls}><option value="">Todos</option>{estados.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
@@ -8620,7 +8621,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <Tarjeta titulo="Vencidas / por vencer" valor={`${m.vencidas} / ${m.porVencer}`} tono={m.vencidas ? "rojo" : undefined} sub="Por vencer = próximos 7 días" />
           <Tarjeta titulo="Reabiertas" valor={m.reabiertas} sub={`Retraso promedio ${String(m.retrasoProm).replace(".", ",")} d (solo tardías)`} />
         </div>
-        {renderFiltros(flDet, setFlDet, { proyecto: false, empresa: false, estados: ESTADOS_ACT_OPC, fechas: "Fecha estimada" })}
+        {renderFiltros(flDet, setFlDet, { proyecto: false, empresa: false, estados: ESTADOS_ACT_OPC, fechas: "Fecha estimada", responsables: responsablesDe(verActsBase.map((a) => a.responsableId)) })}
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
           <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Tareas ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
           {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna tarea coincide con los filtros." : acts.length ? "No tienes tareas asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
@@ -8720,7 +8721,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       <div className="flex gap-2 border-b border-slate-200">
         {[["proyectos", `Proyectos (${filas.length})`], ["tareas", `Tareas (${filasActs.length})`]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
       </div>
-      {renderFiltros(fl, setFl, { estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
+      {renderFiltros(fl, setFl, { responsables: responsablesDe(visibles.flatMap((p) => [p.responsableId, ...visActsDe(p).map((a) => a.responsableId)])), estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
       {vista === "tareas" ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm text-slate-600"><span>Mostrar:</span>
