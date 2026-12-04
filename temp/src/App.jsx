@@ -764,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v70";
+const VERSION_APP = "novedades v72";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8330,7 +8330,7 @@ function alertasDeActividades(actividades, proyectos, u) {
       if (actVencida(a)) out.push({ ...base, id: `act:v:${a.id}`, leida: false, clave: "rojo", orden: diasHastaISO(a.fechaEstimada), mensaje: `Tarea VENCIDA hace ${-diasHastaISO(a.fechaEstimada)} día(s): ${nombre}` });
       else if (actPorVencer(a)) out.push({ ...base, id: `act:p:${a.id}`, leida: false, clave: "amarillo", orden: diasHastaISO(a.fechaEstimada), mensaje: `${diasHastaISO(a.fechaEstimada) === 0 ? "Tarea que vence HOY" : `Tarea por vencer en ${diasHastaISO(a.fechaEstimada)} día(s)`}: ${nombre}` });
       const ult = ultimoEventoAct(a);
-      if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Tarea REABIERTA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
+      if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Tarea RECHAZADA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
       if (a.estado === "finalizada" && ult?.tipo === "aprobada" && ult.fecha && Date.now() - new Date(ult.fecha).getTime() < 3 * 86400000) out.push({ ...base, id: `act:a:${a.id}`, leida: true, clave: "verde", orden: 99, mensaje: `✓ Tarea aprobada por ${ult.por}: ${nombre}` });
     }
     if (p.directorId === u.id && a.estado === "en_revision" && a.responsableId !== u.id) {
@@ -8369,7 +8369,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
   const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
-  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, anioEjecucion: proyectos.find((x) => x.id === proyectoId)?.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
   const nombreTareasSueltas = `Tareas sueltas — ${currentUser.nombre}`;
   const proyectoSuelto = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombreTareasSueltas);
   // al crear el proyecto la base le asigna su propio id; por eso se espera a que aparezca en la lista y se usa ese id real
@@ -8383,14 +8383,14 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
 
   // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
   const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
-  const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!String(v.tarea).trim() || acts.some((a) => coincide(a.descripcion, v.tarea))) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio))
+  const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!String(v.tarea).trim() || acts.some((a) => coincide(a.descripcion, v.tarea))) && (!v.empresa || p.empresaId === v.empresa) && (!v.anio || String(p.anioEjecucion) === String(v.anio) || acts.some((a) => String(a.anioEjecucion) === String(v.anio)))
     && (!v.responsable || [p.responsableId, ...acts.map((a) => a.responsableId)].includes(v.responsable))
     && (!v.desde || !p.fechaFin || p.fechaFin >= v.desde) && (!v.hasta || !p.fechaInicio || p.fechaInicio <= v.hasta);
-  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(p?.anioEjecucion) === String(v.anio)) && (!v.responsable || a.responsableId === v.responsable)
+  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || p?.empresaId === v.empresa) && (!v.anio || String(a.anioEjecucion || p?.anioEjecucion) === String(v.anio)) && (!v.responsable || a.responsableId === v.responsable)
     && (!v.desde || (a.fechaEstimada || "") >= v.desde) && (!v.hasta || (a.fechaEstimada || "") <= v.hasta) && (!v.estado || a.estado === v.estado);
   // función (no componente) para que los campos no pierdan el cursor al escribir
   const responsablesDe = (ids) => [...new Set(ids.filter(Boolean))].sort((x, y) => nombreUsuario(x).localeCompare(nombreUsuario(y), "es"));
-  const aniosProy = (extra) => [...new Set([...proyectos.map((x) => x.anioEjecucion).filter(Boolean), new Date().getFullYear(), new Date().getFullYear() + 1, extra].filter(Boolean).map(Number))].sort();
+  const aniosProy = (extra) => [...new Set([...proyectos.map((x) => x.anioEjecucion).filter(Boolean), ...actividades.map((x) => x.anioEjecucion).filter(Boolean), new Date().getFullYear(), new Date().getFullYear() + 1, extra].filter(Boolean).map(Number))].sort();
   const renderFiltros = (v, setV, { proyecto: conProyecto = true, empresa: conEmpresa = true, estados = [], fechas = "Fecha", responsables = [] } = {}) => {
     const set = (k, x) => setV({ ...v, [k]: x });
     const hay = Object.values(v).some(Boolean);
@@ -8443,11 +8443,11 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   };
   const confirmarReapertura = async () => {
     const { a, motivo, nueva } = reabriendo; const p = proyectos.find((x) => x.id === a.proyectoId);
-    if (!motivo.trim()) { mostrarToast("Escribe el motivo de la reapertura.", "alerta"); return; }
+    if (!motivo.trim()) { mostrarToast("Escribe el motivo del rechazo.", "alerta"); return; }
     setGuardando(true);
     await guardarAct({ ...a, estado: "en_proceso", avance: Math.min(Number(a.avance) || 0, 90), fechaReal: "", fechaEstimada: nueva || a.fechaEstimada, reaperturas: (a.reaperturas || 0) + 1, historial: [...(a.historial || []), evento("reabierta", motivo.trim())] });
-    correo(usuarios.find((u) => u.id === a.responsableId), p, `Tarea reabierta: ${a.descripcion}`, "Tu tarea fue reabierta", [`<b>${escaparHtml(currentUser.nombre)}</b> reabrió una tarea del proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", a.descripcion], ["Motivo", motivo.trim()], ["Nueva fecha estimada", nueva ? fechaCortaRep(nueva) : ""]]);
-    setGuardando(false); setReabriendo(null); mostrarToast("Tarea reabierta — se le avisó al responsable");
+    correo(usuarios.find((u) => u.id === a.responsableId), p, `Tarea rechazada: ${a.descripcion}`, "Tu tarea fue rechazada", [`<b>${escaparHtml(currentUser.nombre)}</b> rechazó una tarea del proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", a.descripcion], ["Motivo", motivo.trim()], ["Nueva fecha estimada", nueva ? fechaCortaRep(nueva) : ""]]);
+    setGuardando(false); setReabriendo(null); mostrarToast("Tarea rechazada — se le avisó al responsable");
   };
 
   // ---------- guardar proyecto ----------
@@ -8487,7 +8487,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       mostrarToast("Tarea actualizada");
     } else {
       const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
-      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
+      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, anioEjecucion: f.anioEjecucion || p?.anioEjecucion || new Date().getFullYear(), descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
       if (lote.length === 1) await guardarAct(lote[0]); else await onGuardarActividades(lote);
       const resp = usuarios.find((u) => u.id === f.responsableId);
       correo(resp, p, lote.length === 1 ? `Nueva tarea asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} tareas: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una tarea" : `Se te asignaron ${lote.length} tareas`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una tarea" : `${lote.length} tareas`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
@@ -8536,11 +8536,11 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
             <div><label className="text-xs font-medium text-slate-500">Responsable del proyecto</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Por defecto eres tú; puedes asignar a otra persona.</div></div>
             {puedeGestionar ? (
               <>
-                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las tareas)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las tareas se finalizan solas al completarlas.</div></div>
+                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o rechaza las tareas)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Sin director, las tareas se finalizan solas al completarlas.</div></div>
               </>
             ) : (
               <>
-                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o reabre las tareas)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las tareas se finalizan solas al completarlas."}</div></div>
+                <div><label className="text-xs font-medium text-slate-500">Director (aprueba o rechaza las tareas)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director asignado a tu área." : "Tu área no tiene director asignado (Catálogo → Áreas): las tareas se finalizan solas al completarlas."}</div></div>
               </>
             )}
             <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}><option value="">Sin definir</option>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select><div className="text-[11px] text-slate-400 mt-1">Año al que corresponde el trabajo (ej. cierres 2027), aunque se empiece antes.</div></div>
@@ -8565,12 +8565,13 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       <div className="space-y-4">
         <button onClick={() => setEditandoAct(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-          <div className="xl:col-span-2 bg-white rounded-xl border border-slate-200 p-6">
+          <div className="xl:col-span-2 min-w-0 bg-white rounded-xl border border-slate-200 p-6">
             <h2 className="text-lg font-semibold text-slate-800 mb-5">{f.id ? "Editar tarea" : "Nueva tarea"}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2"><label className="text-xs font-medium text-slate-500">Descripción *</label><input disabled={soloAvance} value={f.descripcion} onChange={(e) => set("descripcion", e.target.value)} placeholder="Ej. Pago de servicios públicos (energía, agua, gas)" className={clsC} /></div>
               <div><label className="text-xs font-medium text-slate-500">Responsable *</label><div className="mt-1"><SelectorBuscable disabled={soloAvance} opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
               <div><label className="text-xs font-medium text-slate-500">Nivel de desafío</label><div className="flex gap-2 mt-1">{DESAFIOS_ACT.map((d) => <button key={d.value} type="button" disabled={soloAvance} onClick={() => set("desafio", d.value)} className={`flex-1 text-sm border rounded-lg py-2 ${f.desafio === d.value ? "border-indigo-600 bg-indigo-50 text-indigo-700 font-medium" : "border-slate-200 text-slate-600"}`}>{d.label}</button>)}</div></div>
+              <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>
               <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
               {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={f.avance} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
             </div>
@@ -8620,7 +8621,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const verActs = verActsBase.filter((a) => filtraActividad(a, proyecto, flDet));
     const m = metricasAct(acts);
     const est = estadoProyecto(acts);
-    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, anioEjecucion: proyecto.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
     return (
       <div className="space-y-4">
         <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
@@ -8641,28 +8642,29 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <div className="bg-white rounded-xl border border-slate-200 p-4"><div className="text-xs text-slate-500">Avance del proyecto</div><div className="text-2xl font-bold text-slate-800 mt-1">{m.avance}%</div><div className="mt-1"><Barra n={m.avance} /></div></div>
           <Tarjeta titulo="Por estado" valor={`${acts.filter((a) => a.estado === "finalizada").length} / ${m.total}`} sub={`${m.enRevision} por aprobar · ${acts.filter((a) => a.estado === "por_iniciar").length} por iniciar`} />
           <Tarjeta titulo="Vencidas / por vencer" valor={`${m.vencidas} / ${m.porVencer}`} tono={m.vencidas ? "rojo" : undefined} sub="Por vencer = próximos 7 días" />
-          <Tarjeta titulo="Reabiertas" valor={m.reabiertas} sub={`Retraso promedio ${String(m.retrasoProm).replace(".", ",")} d (solo tardías)`} />
+          <Tarjeta titulo="Rechazadas" valor={m.reabiertas} sub={`Retraso promedio ${String(m.retrasoProm).replace(".", ",")} d (solo tardías)`} />
         </div>
         {renderFiltros(flDet, setFlDet, { proyecto: false, empresa: false, estados: ESTADOS_ACT_OPC, fechas: "Fecha estimada", responsables: responsablesDe(verActsBase.map((a) => a.responsableId)) })}
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
           <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Tareas ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
           {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna tarea coincide con los filtros." : acts.length ? "No tienes tareas asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
             <table className="w-full text-xs min-w-[900px]">
-              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="px-3 py-2"></th></tr></thead>
+              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Año</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="px-3 py-2"></th></tr></thead>
               <tbody>
                 {verActs.map((a) => {
                   const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a); const tarde = actEntregada(a) && !actATiempo(a);
                   return (
                     <tr key={a.id} className="border-t border-slate-100 align-top">
                       <td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td>
-                      <td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}{a.reaperturas > 0 && <span className="ml-1.5 text-[10px] text-amber-700">· reabierta {a.reaperturas} vez(ces)</span>}{(a.historial || []).some((h) => h.tipo === "reabierta") && ultimoEventoAct(a)?.tipo === "reabierta" && <div className="text-[11px] text-amber-700 font-normal">Motivo: «{ultimoEventoAct(a).nota}»</div>}{(a.historial || []).length > 0 && <details className="mt-1 font-normal"><summary className="text-[11px] text-indigo-600 cursor-pointer">Historial ({(a.historial || []).length})</summary><div className="mt-1 space-y-0.5 text-[11px] text-slate-500">{(a.historial || []).map((h) => <div key={h.id}>{new Date(h.fecha).toLocaleDateString("es-CO")} · <b>{{ creada: "Creada", editada: "Editada", completada: "Completada", aprobada: "Aprobada", reabierta: "Reabierta" }[h.tipo] || h.tipo}</b> por {h.por}{h.nota ? ` — «${h.nota}»` : ""}</div>)}</div></details>}</td>
+                      <td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}{a.reaperturas > 0 && <span className="ml-1.5 text-[10px] text-amber-700">· rechazada {a.reaperturas} vez(ces)</span>}{(a.historial || []).some((h) => h.tipo === "reabierta") && ultimoEventoAct(a)?.tipo === "reabierta" && <div className="text-[11px] text-amber-700 font-normal">Motivo: «{ultimoEventoAct(a).nota}»</div>}{(a.historial || []).length > 0 && <details className="mt-1 font-normal"><summary className="text-[11px] text-indigo-600 cursor-pointer">Historial ({(a.historial || []).length})</summary><div className="mt-1 space-y-0.5 text-[11px] text-slate-500">{(a.historial || []).map((h) => <div key={h.id}>{new Date(h.fecha).toLocaleDateString("es-CO")} · <b>{{ creada: "Creada", editada: "Editada", completada: "Completada", aprobada: "Aprobada", reabierta: "Rechazada" }[h.tipo] || h.tipo}</b> por {h.por}{h.nota ? ` — «${h.nota}»` : ""}</div>)}</div></details>}</td>
                       <td className="px-3 py-2 text-slate-600">{DESAFIOS_ACT.find((d) => d.value === a.desafio)?.label || "—"}</td>
+                      <td className="px-3 py-2 text-slate-600">{a.anioEjecucion || proyecto.anioEjecucion || "—"}</td>
                       <td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td>
                       <td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc && <div className="text-[10px]">vencida hace {-diasHastaISO(a.fechaEstimada)} d</div>}</td>
                       <td className="px-3 py-2 text-slate-600">{a.fechaReal ? fechaCortaRep(a.fechaReal) : "—"}{actEntregada(a) && <div className={`text-[10px] ${tarde ? "text-rose-700" : "text-emerald-700"}`}>{tarde ? `tarde ${Math.max(1, diasEntreISO(a.fechaEstimada, a.fechaReal))} d` : "a tiempo"}</div>}</td>
                       <td className="px-3 py-2 w-28"><Barra n={actEntregada(a) ? 100 : Number(a.avance) || 0} /></td>
                       <td className="px-3 py-2 whitespace-nowrap text-right">
-                        {puedeAprobar(proyecto, a) && <><button disabled={guardando} onClick={() => aprobar(a)} className="text-[11px] bg-emerald-600 text-white rounded-md px-2 py-1 font-medium mr-1">Aprobar</button><button onClick={() => setReabriendo({ a, motivo: "", nueva: "" })} className="text-[11px] border border-rose-300 text-rose-700 rounded-md px-2 py-1 font-medium mr-1">Reabrir</button></>}
+                        {puedeAprobar(proyecto, a) && <><button disabled={guardando} onClick={() => aprobar(a)} className="text-[11px] bg-emerald-600 text-white rounded-md px-2 py-1 font-medium mr-1">Aprobar</button><button onClick={() => setReabriendo({ a, motivo: "", nueva: "" })} className="text-[11px] border border-rose-300 text-rose-700 rounded-md px-2 py-1 font-medium mr-1">Rechazar</button></>}
                         {puedeCompletar(proyecto, a) && <button onClick={() => setCompletando({ a, fecha: hoyLocalISO(), nota: "" })} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}
                         {(puedeEditarTodo(proyecto) || (a.responsableId === yo && actPendiente(a))) && <button title="Editar" onClick={() => setEditandoAct({ ...a, adjuntos: a.adjuntos || [], observaciones: a.observaciones || "", repetir: false, frecuencia: "mensual", veces: 12 })} className="text-slate-400 hover:text-indigo-600 p-1"><Pencil size={13} /></button>}
                         {esAdminOCompras && <button title="Eliminar" onClick={() => eliminarActividad(a)} className="text-slate-400 hover:text-rose-600 p-1"><Trash2 size={13} /></button>}
@@ -8682,7 +8684,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               <div><label className="text-xs font-medium text-slate-500">Fecha real de entrega *</label><input type="date" value={completando.fecha} onChange={(e) => setCompletando({ ...completando, fecha: e.target.value })} className={clsC} /></div>
               <div><label className="text-xs font-medium text-slate-500">Comentario (opcional)</label><textarea rows={2} value={completando.nota} onChange={(e) => setCompletando({ ...completando, nota: e.target.value })} className={`${clsC} resize-none`} /></div>
               <div><label className="text-xs font-medium text-slate-500 block mb-1">Evidencia (opcional)</label><AdjuntarArchivo carpeta="proyectos" label="Adjuntar evidencia" onSeleccionar={(ruta) => setCompletando({ ...completando, a: { ...completando.a, adjuntos: [...(completando.a.adjuntos || []), ruta] } })} /></div>
-              <div className="text-[11px] text-slate-400">{proyecto.directorId ? `Pasará a revisión de ${nombreUsuario(proyecto.directorId)}, que la aprueba o la reabre.` : "Este proyecto no tiene director: se finalizará directamente."}</div>
+              <div className="text-[11px] text-slate-400">{proyecto.directorId ? `Pasará a revisión de ${nombreUsuario(proyecto.directorId)}, que la aprueba o la rechaza.` : "Este proyecto no tiene director: se finalizará directamente."}</div>
               <div className="flex justify-end gap-2"><button onClick={() => setCompletando(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando} onClick={confirmarCompletada} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Confirmar</button></div>
             </div>
           </div>
@@ -8690,12 +8692,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         {reabriendo && (
           <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
             <div className="bg-white rounded-xl p-6 w-full max-w-md space-y-3">
-              <h3 className="font-semibold text-slate-800">Reabrir tarea</h3>
+              <h3 className="font-semibold text-slate-800">Rechazar tarea</h3>
               <div className="text-xs text-slate-500">{reabriendo.a.descripcion} · Responsable: {nombreUsuario(reabriendo.a.responsableId)}</div>
-              <div><label className="text-xs font-medium text-slate-500">Motivo de la reapertura *</label><textarea rows={3} value={reabriendo.motivo} onChange={(e) => setReabriendo({ ...reabriendo, motivo: e.target.value })} className={`${clsC} resize-none`} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Motivo del rechazo *</label><textarea rows={3} value={reabriendo.motivo} onChange={(e) => setReabriendo({ ...reabriendo, motivo: e.target.value })} className={`${clsC} resize-none`} /></div>
               <div><label className="text-xs font-medium text-slate-500">Nueva fecha estimada (opcional)</label><input type="date" value={reabriendo.nueva} onChange={(e) => setReabriendo({ ...reabriendo, nueva: e.target.value })} className={clsC} /></div>
               <div className="text-[11px] text-slate-400">Vuelve a «En proceso», se le avisa al responsable (campanita y correo) y queda en el historial.</div>
-              <div className="flex justify-end gap-2"><button onClick={() => setReabriendo(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando || !reabriendo.motivo.trim()} onClick={confirmarReapertura} className="bg-rose-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Reabrir tarea</button></div>
+              <div className="flex justify-end gap-2"><button onClick={() => setReabriendo(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando || !reabriendo.motivo.trim()} onClick={confirmarReapertura} className="bg-rose-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Rechazar tarea</button></div>
             </div>
           </div>
         )}
@@ -8750,16 +8752,16 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
             {filasActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No hay tareas con esos filtros.</div> : (
               <table className="w-full text-xs min-w-[820px]">
-                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="px-3 py-2"></th></tr></thead>
+                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Año</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="px-3 py-2"></th></tr></thead>
                 <tbody>{filasActs.map(({ a, p }) => { const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
-                  return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
+                  return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{a.anioEjecucion || p.anioEjecucion || "—"}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
               </table>
             )}
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-          <div className="xl:col-span-2 space-y-3">
+          <div className="xl:col-span-2 min-w-0 space-y-3">
             {filas.length === 0 ? <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{proyectos.length === 0 ? (puedeCrear ? "Aún no hay proyectos. Crea el primero con «Nuevo proyecto»." : "Aún no hay proyectos.") : "No hay proyectos con esos filtros."}</div> :
               filas.map(({ p, m, est }) => {
                 const abierto = !!desplegados[p.id];
@@ -8787,7 +8789,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
                 );
               })}
           </div>
-          <div className="space-y-3">
+          <div className="min-w-0 space-y-3">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
               <div className="font-medium text-slate-700 text-sm mb-3">Eficiencia por responsable</div>
               {porPersona.length === 0 ? <div className="text-xs text-slate-400">Aparece cuando haya tareas entregadas o vencidas.</div> : <div className="space-y-3">{porPersona.map((x) => { const t = tonoCumplimiento(x.m.cumplimiento); return <div key={x.id}><div className="flex justify-between text-sm"><span className="font-medium text-slate-700">{nombreUsuario(x.id)}</span><span className={`font-bold ${t === "rojo" ? "text-rose-700" : t === "amarillo" ? "text-amber-700" : "text-emerald-700"}`}>{x.m.cumplimiento}%</span></div><div className="text-[11px] text-slate-400">{x.m.total} tareas · {x.m.tarde} tarde · {x.m.vencidas} vencida(s)</div></div>; })}</div>}
@@ -9280,8 +9282,8 @@ export default function App() {
     orderBy: 'nombre',
   });
   const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
-    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
-    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, anioEjecucion: r.anio_ejecucion || "", descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, anio_ejecucion: r.anioEjecucion || null, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
@@ -9660,13 +9662,13 @@ export default function App() {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <div className="flex justify-end items-center gap-2 px-4 pt-3 shrink-0">
           <BotonPaleta tema={temaActual} onElegir={elegirTema} />
           <NotificacionesBell notificaciones={[...alertasProyectosUsuario, ...alertasReportesUsuario, ...notisUsuario]} onAbrirProyecto={(id) => { setProyectoInicial(id); setTab("proyectos"); setAbierta(null); setCreando(false); setPerfil(false); }} onAbrirReporte={() => { setTab("reportabilidad"); setAbierta(null); setCreando(false); setPerfil(false); }} onMarcarLeida={marcarNotiLeida} onMarcarTodasLeidas={marcarTodasNotisLeidas} onBorrar={eliminarNoti} onBorrarTodas={borrarTodasNotis} onAbrir={(id) => { setAbierta(id); setCreando(false); setPerfil(false); }} />
         </div>
 
-      <main className="flex-1 p-6 pt-2 overflow-auto">
+      <main className="flex-1 min-w-0 p-6 pt-2 overflow-auto">
         {MODO_DEMO && (
           <div className="no-print flex items-center gap-3 flex-wrap bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg px-3 py-2 mb-3">
             <b>Versión de prueba</b>
