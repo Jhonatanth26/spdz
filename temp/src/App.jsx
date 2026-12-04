@@ -764,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v72";
+const VERSION_APP = "novedades v73";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8319,6 +8319,9 @@ function metricasAct(acts) {
 const estadoProyecto = (acts) => (!acts.length || acts.every((a) => a.estado === "por_iniciar") ? "Por iniciar" : acts.every((a) => a.estado === "finalizada") ? "Finalizado" : "En proceso");
 
 // avisos de la campanita: lo propio (vencidas, por vencer, reabiertas) y, para el director del proyecto, lo que espera su aprobación
+// el director que aprueba o rechaza una tarea: el de la propia tarea o, si no tiene, el del proyecto
+const directorDe = (a, p) => a?.directorId || p?.directorId || "";
+
 function alertasDeActividades(actividades, proyectos, u) {
   if (!u) return [];
   const out = [];
@@ -8333,7 +8336,7 @@ function alertasDeActividades(actividades, proyectos, u) {
       if (a.estado === "en_proceso" && ult?.tipo === "reabierta") out.push({ ...base, id: `act:r:${a.id}`, leida: false, clave: "rojo", orden: -1, mensaje: `Tarea RECHAZADA por ${ult.por}: ${nombre}${ult.nota ? ` — «${ult.nota}»` : ""}` });
       if (a.estado === "finalizada" && ult?.tipo === "aprobada" && ult.fecha && Date.now() - new Date(ult.fecha).getTime() < 3 * 86400000) out.push({ ...base, id: `act:a:${a.id}`, leida: true, clave: "verde", orden: 99, mensaje: `✓ Tarea aprobada por ${ult.por}: ${nombre}` });
     }
-    if (p.directorId === u.id && a.estado === "en_revision" && a.responsableId !== u.id) {
+    if (directorDe(a, p) === u.id && a.estado === "en_revision" && a.responsableId !== u.id) {
       const dias = fechaCompletadaAct(a) ? Math.floor((Date.now() - new Date(fechaCompletadaAct(a)).getTime()) / 86400000) : 0;
       out.push({ ...base, id: `act:d:${a.id}`, leida: false, clave: dias >= DIAS_REVISION_ATRASADA ? "rojo" : "amarillo", orden: -dias, mensaje: `Tarea por aprobar${dias >= DIAS_REVISION_ATRASADA ? ` (hace ${dias} días)` : ""}: ${nombre}` });
     }
@@ -8366,10 +8369,10 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const nombreEmpresa = (id) => empresas.find((e) => e.id === id)?.nombre || "—";
   const esAdminOCompras = currentUser.rol === "Administrador" || currentUser.rol === "Compras";
 
-  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && a.responsableId === yo));
+  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && (a.responsableId === yo || a.directorId === yo)));
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
   const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
-  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, anioEjecucion: proyectos.find((x) => x.id === proyectoId)?.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, directorId: proyectos.find((x) => x.id === proyectoId)?.directorId || __directorPorArea[currentUser.areaId] || "", anioEjecucion: proyectos.find((x) => x.id === proyectoId)?.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
   const nombreTareasSueltas = `Tareas sueltas — ${currentUser.nombre}`;
   const proyectoSuelto = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombreTareasSueltas);
   // al crear el proyecto la base le asigna su propio id; por eso se espera a que aparezca en la lista y se usa ese id real
@@ -8413,7 +8416,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const esMio = (p) => p.creadoPor === yo || p.responsableId === yo;
   const puedeCrearActs = () => true; // cualquier usuario puede crear y asignar tareas; por defecto el responsable es quien está en la app
   const puedeEditarTodo = (p) => puedeGestionar || p.directorId === yo || esMio(p);
-  const puedeAprobar = (p, a) => a.estado === "en_revision" && (currentUser.rol === "Administrador" || p.directorId === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
+  const puedeAprobar = (p, a) => a.estado === "en_revision" && (currentUser.rol === "Administrador" || directorDe(a, p) === yo) && (a.responsableId !== yo || currentUser.rol === "Administrador");
   const puedeCompletar = (p, a) => actPendiente(a) && (a.responsableId === yo || puedeEditarTodo(p));
 
   const correo = (usuario, p, asunto, titulo, parrafos, datos) => {
@@ -8429,12 +8432,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const { a, fecha, nota } = completando; const p = proyectos.find((x) => x.id === a.proyectoId);
     if (!fecha) { mostrarToast("Indica la fecha real de entrega.", "alerta"); return; }
     setGuardando(true);
-    const director = usuarios.find((u) => u.id === p?.directorId);
+    const director = usuarios.find((u) => u.id === directorDe(a, p));
     const sinRevision = !director;
     await guardarAct({ ...a, estado: sinRevision ? "finalizada" : "en_revision", avance: 100, fechaReal: fecha, observaciones: nota || a.observaciones || "", historial: [...(a.historial || []), evento("completada", nota), ...(sinRevision ? [evento("aprobada", "Proyecto sin director asignado: se aprobó automáticamente")] : [])] });
     if (director) correo(director, p, `Tarea por aprobar: ${a.descripcion}`, "Una tarea espera tu aprobación", [`<b>${escaparHtml(nombreUsuario(a.responsableId))}</b> marcó como completada una tarea del proyecto «${escaparHtml(p.nombre)}». Revísala y apruébala, o reábrela con un motivo.`], [["Tarea", a.descripcion], ["Fecha estimada", fechaCortaRep(a.fechaEstimada)], ["Entregada", fechaCortaRep(fecha)], ["Comentario", nota]]);
     setGuardando(false); setCompletando(null);
-    mostrarToast(sinRevision ? "Tarea finalizada (el proyecto no tiene director, no requiere aprobación)" : `Tarea enviada a aprobación de ${director.nombre}`);
+    mostrarToast(sinRevision ? "Tarea finalizada (no tiene director asignado, no requiere aprobación)" : `Tarea enviada a aprobación de ${director.nombre}`);
   };
   const aprobar = async (a) => {
     setGuardando(true);
@@ -8487,7 +8490,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       mostrarToast("Tarea actualizada");
     } else {
       const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
-      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, anioEjecucion: f.anioEjecucion || p?.anioEjecucion || new Date().getFullYear(), descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
+      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, anioEjecucion: f.anioEjecucion || p?.anioEjecucion || new Date().getFullYear(), directorId: f.directorId || "", descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
       if (lote.length === 1) await guardarAct(lote[0]); else await onGuardarActividades(lote);
       const resp = usuarios.find((u) => u.id === f.responsableId);
       correo(resp, p, lote.length === 1 ? `Nueva tarea asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} tareas: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una tarea" : `Se te asignaron ${lote.length} tareas`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una tarea" : `${lote.length} tareas`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
@@ -8572,6 +8575,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               <div><label className="text-xs font-medium text-slate-500">Responsable *</label><div className="mt-1"><SelectorBuscable disabled={soloAvance} opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
               <div><label className="text-xs font-medium text-slate-500">Nivel de desafío</label><div className="flex gap-2 mt-1">{DESAFIOS_ACT.map((d) => <button key={d.value} type="button" disabled={soloAvance} onClick={() => set("desafio", d.value)} className={`flex-1 text-sm border rounded-lg py-2 ${f.desafio === d.value ? "border-indigo-600 bg-indigo-50 text-indigo-700 font-medium" : "border-slate-200 text-slate-600"}`}>{d.label}</button>)}</div></div>
               <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>
+              <div><label className="text-xs font-medium text-slate-500">Director (aprueba o rechaza la tarea)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId || ""} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Por defecto es el director del proyecto. Sin director, la tarea se finaliza sola al completarla.</div></div>
               <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
               {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={f.avance} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
             </div>
@@ -8617,11 +8621,11 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   // ---- detalle de un proyecto ----
   if (proyecto) {
     const acts = actsDe(proyecto.id).slice().sort((a, b) => (a.fechaEstimada || "").localeCompare(b.fechaEstimada || ""));
-    const verActsBase = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || esMio(proyecto)) ? acts : acts.filter((a) => a.responsableId === yo);
+    const verActsBase = (puedeGestionar || puedeVerTodos || proyecto.directorId === yo || esMio(proyecto)) ? acts : acts.filter((a) => a.responsableId === yo || a.directorId === yo);
     const verActs = verActsBase.filter((a) => filtraActividad(a, proyecto, flDet));
     const m = metricasAct(acts);
     const est = estadoProyecto(acts);
-    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, anioEjecucion: proyecto.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, directorId: proyecto.directorId || "", anioEjecucion: proyecto.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
     return (
       <div className="space-y-4">
         <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
@@ -8684,7 +8688,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               <div><label className="text-xs font-medium text-slate-500">Fecha real de entrega *</label><input type="date" value={completando.fecha} onChange={(e) => setCompletando({ ...completando, fecha: e.target.value })} className={clsC} /></div>
               <div><label className="text-xs font-medium text-slate-500">Comentario (opcional)</label><textarea rows={2} value={completando.nota} onChange={(e) => setCompletando({ ...completando, nota: e.target.value })} className={`${clsC} resize-none`} /></div>
               <div><label className="text-xs font-medium text-slate-500 block mb-1">Evidencia (opcional)</label><AdjuntarArchivo carpeta="proyectos" label="Adjuntar evidencia" onSeleccionar={(ruta) => setCompletando({ ...completando, a: { ...completando.a, adjuntos: [...(completando.a.adjuntos || []), ruta] } })} /></div>
-              <div className="text-[11px] text-slate-400">{proyecto.directorId ? `Pasará a revisión de ${nombreUsuario(proyecto.directorId)}, que la aprueba o la rechaza.` : "Este proyecto no tiene director: se finalizará directamente."}</div>
+              <div className="text-[11px] text-slate-400">{directorDe(completando.a, proyecto) ? `Pasará a revisión de ${nombreUsuario(directorDe(completando.a, proyecto))}, que la aprueba o la rechaza.` : "Esta tarea no tiene director: se finalizará directamente."}</div>
               <div className="flex justify-end gap-2"><button onClick={() => setCompletando(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button><button disabled={guardando} onClick={confirmarCompletada} className="bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50">Confirmar</button></div>
             </div>
           </div>
@@ -8706,7 +8710,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   }
 
   // ---- lista de proyectos / tareas ----
-  const visActsDe = (p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo));
+  const visActsDe = (p) => ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? actsDe(p.id) : actsDe(p.id).filter((a) => a.responsableId === yo || a.directorId === yo));
   const filas = visibles.map((p) => { const acts = actsDe(p.id); return { p, acts, m: metricasAct(acts), est: estadoProyecto(acts) }; })
     .filter((x) => filtraProyecto(x.p, x.acts, fl) && (vista !== "proyectos" || !fl.estado || x.est === fl.estado));
   const actsVisibles = filas.flatMap(({ p }) => visActsDe(p));
@@ -9282,8 +9286,8 @@ export default function App() {
     orderBy: 'nombre',
   });
   const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
-    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, anioEjecucion: r.anio_ejecucion || "", descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
-    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, anio_ejecucion: r.anioEjecucion || null, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, anioEjecucion: r.anio_ejecucion || "", directorId: r.director_id || "", descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, anio_ejecucion: r.anioEjecucion || null, director_id: r.directorId || null, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
@@ -9562,7 +9566,7 @@ export default function App() {
   const reportesRojos = (verTodosReportes ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).filter((r) => semaforoReporte(r).clave === "rojo").length;
   const alertasProyectosUsuario = alertasDeActividades(actividadesProy, proyectos, currentUser);
   const verTodosProyectos = puedeVerTodosProyectos(currentUser);
-  const accesoProyectos = verTodosProyectos || puedeCrearProyectos(currentUser) || proyectos.some((p) => p.creadoPor === currentUser.id || p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id);
+  const accesoProyectos = verTodosProyectos || puedeCrearProyectos(currentUser) || proyectos.some((p) => p.creadoPor === currentUser.id || p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id || x.directorId === currentUser.id);
   const proyectosRojos = alertasProyectosUsuario.filter((x) => x.clave === "rojo").length;
 
   const abrirNuevaSolicitud = () => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); };
