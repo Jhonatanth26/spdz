@@ -764,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v75";
+const VERSION_APP = "novedades v76";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8880,7 +8880,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
   }, {})).sort((a, b) => b.rojos - a.rojos || b.total - a.total);
 
   const puedeRegistrar = (r) => puedeGestionar || r.responsableId === currentUser?.id;
-  const nuevoVacio = { id: "", empresaId: empresas[0]?.id || "", autoridad: "", contactoNombre: "", contactoEmail: "", contactoCelular: "", descripcion: "", categoria: "", medioEnvio: "", responsableId: currentUser?.id || "", responsableTexto: "", revisoresIds: [], revisoresTexto: "", periodicidad: "mensual", ultimoEnvio: "", proximoEnvio: "", historial: [] };
+  const nuevoVacio = { id: "", empresaId: empresas[0]?.id || "", autoridad: "", contactoNombre: "", contactoEmail: "", contactoCelular: "", descripcion: "", categoria: "", medioEnvio: "", responsableId: currentUser?.id || "", responsableTexto: "", revisoresIds: [], revisoresTexto: "", periodicidad: "mensual", ultimoEnvio: "", proximoEnvio: "", observaciones: "", historial: [] };
 
   const guardarForm = () => {
     if (!editando.autoridad.trim() || !editando.descripcion.trim() || !editando.empresaId) { alert("Falta la empresa, la autoridad o la descripción del reporte."); return; }
@@ -8889,8 +8889,8 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
   };
 
   const exportarExcel = () => {
-    const filasXls = [["Empresa", "Autoridad", "Contacto", "Email", "Celular", "Descripción del reporte", "Categoría", "Medio de envío", "Responsable", "Revisor", "Periodicidad", "Último envío", "Próximo vencimiento", "Semáforo"],
-      ...filas.map((r) => [nombreEmpresa(r.empresaId), r.autoridad, r.contactoNombre, r.contactoEmail, r.contactoCelular, r.descripcion, r.categoria, r.medioEnvio, nombreResp(r), nombresRevisores(r), PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label || "", r.ultimoEnvio || "", r.proximoEnvio || "", r.sem.texto])];
+    const filasXls = [["Empresa", "Autoridad", "Contacto", "Email", "Celular", "Descripción del reporte", "Categoría", "Medio de envío", "Responsable", "Revisor", "Periodicidad", "Último envío", "Próximo vencimiento", "Observaciones", "Semáforo"],
+      ...filas.map((r) => [nombreEmpresa(r.empresaId), r.autoridad, r.contactoNombre, r.contactoEmail, r.contactoCelular, r.descripcion, r.categoria, r.medioEnvio, nombreResp(r), nombresRevisores(r), PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label || "", r.ultimoEnvio || "", r.proximoEnvio || "", r.observaciones || "", r.sem.texto])];
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filasXls), "Reportabilidad");
     XLSX.writeFile(libro, `reportabilidad_autoridades_${hoyLocalISO()}.xlsx`);
@@ -8903,7 +8903,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
     let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
     m = s.match(/^(\d{1,2})[-\s/]([a-záéíóú]{3,})\.?[-\s/](\d{2,4})$/);
-    if (m) { const mi = MESES_REP.indexOf(textoSinTildes(m[2]).slice(0, 3)); if (mi >= 0) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${String(mi + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+    if (m) { const m3 = textoSinTildes(m[2]).slice(0, 3); const mi = MESES_REP.indexOf({ jan: "ene", apr: "abr", aug: "ago", dec: "dic" }[m3] || m3); if (mi >= 0) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${String(mi + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
     m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
     if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
     return "";
@@ -8932,13 +8932,13 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
     try {
       const libro = XLSX.read(await file.arrayBuffer(), { type: "array" });
       const matriz = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, defval: "", raw: false });
-      const idx = matriz.findIndex((f) => f.some((v) => textoSinTildes(v) === "autoridad") && f.some((v) => textoSinTildes(v).startsWith("periodicidad")));
+      const idx = matriz.findIndex((f) => f.some((v) => textoSinTildes(v) === "autoridad") && f.some((v) => textoSinTildes(v).startsWith("perio")));
       if (idx < 0) { setMensaje("No encontré la fila de encabezados (Empresa, Autoridad, Periodicidad…)."); setTimeout(() => setMensaje(""), 7000); return; }
       const sub = matriz[idx + 1] || [];
       const tieneSub = sub.some((v) => textoSinTildes(v) === "email" || textoSinTildes(v) === "nombre");
       const enc = matriz[idx].map((h, i) => textoSinTildes(tieneSub && String(sub[i] ?? "").trim() ? sub[i] : h));
       const col = (...claves) => enc.findIndex((h) => claves.some((c) => h.includes(c)));
-      const c = { empresa: col("empresa"), autoridad: enc.indexOf("autoridad"), cNombre: col("nombre"), cEmail: col("email", "correo"), cCel: col("celular", "telefono"), desc: col("descripcion"), cat: col("categoria"), medio: col("medio"), resp: col("responsable"), rev: col("revisor"), per: col("periodicidad"), ult: col("ultimo"), prox: col("proximo", "proxima") };
+      const c = { empresa: col("empresa"), autoridad: enc.indexOf("autoridad"), cNombre: col("nombre"), cEmail: col("email", "correo"), cCel: col("celular", "telefono"), desc: col("descripcion"), cat: col("categoria"), medio: col("medio"), resp: col("responsable"), rev: col("revisor"), per: col("periodicidad", "periocidad"), ult: col("ultimo"), prox: col("proximo", "proxima"), obs: col("observacion") };
       const val = (f, i) => (i >= 0 ? String(f[i] ?? "").trim() : "");
       const sinND = (t) => (["nd", "na", "n/a", "-"].includes(textoSinTildes(t)) ? "" : t);
       const existentes = new Set(reportes.map((r) => textoSinTildes(`${r.empresaId}|${r.autoridad}|${r.descripcion}`)));
@@ -8959,7 +8959,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
         let proximoEnvio = parseFechaTexto(val(f, c.prox));
         const per = PERIODICIDADES.find((p) => p.value === periodicidad);
         if (!proximoEnvio && ultimoEnvio && per && per.value !== "eventual") proximoEnvio = sumarPeriodoRep(ultimoEnvio, per);
-        lote.push({ id: nextId(), empresaId: emp.id, autoridad, contactoNombre: sinND(val(f, c.cNombre)), contactoEmail: sinND(val(f, c.cEmail)), contactoCelular: sinND(val(f, c.cCel)), descripcion, categoria: val(f, c.cat), medioEnvio: val(f, c.medio), responsableId: resp?.id || "", responsableTexto: resp ? "" : textoResp, revisoresIds, revisoresTexto: revisoresSinMatch.join(", "), periodicidad, ultimoEnvio, proximoEnvio, historial: [] });
+        lote.push({ id: nextId(), empresaId: emp.id, autoridad, contactoNombre: sinND(val(f, c.cNombre)), contactoEmail: sinND(val(f, c.cEmail)), contactoCelular: sinND(val(f, c.cCel)), descripcion, categoria: val(f, c.cat), medioEnvio: val(f, c.medio), responsableId: resp?.id || "", responsableTexto: resp ? "" : textoResp, revisoresIds, revisoresTexto: revisoresSinMatch.join(", "), periodicidad, ultimoEnvio, proximoEnvio, observaciones: val(f, c.obs), historial: [] });
         existentes.add(textoSinTildes(`${emp.id}|${autoridad}|${descripcion}`));
       });
       if (lote.length) await onGuardarVarios(lote);
@@ -9004,6 +9004,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
             <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Periodicidad</label><select value={editando.periodicidad} onChange={(e) => set("periodicidad", e.target.value)} className={clsPag}>{PERIODICIDADES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></div>
             <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Último envío</label><input type="date" value={editando.ultimoEnvio || ""} onChange={(e) => set("ultimoEnvio", e.target.value)} className={clsPag} /></div>
             <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Próximo vencimiento <span className="text-slate-400 font-normal">(de aquí sale el semáforo)</span></label><input type="date" value={editando.proximoEnvio || ""} onChange={(e) => set("proximoEnvio", e.target.value)} className={clsPag} /></div>
+            <div className="md:col-span-2 xl:col-span-12"><label className="text-xs font-medium text-slate-500">Observaciones</label><textarea rows={2} value={editando.observaciones || ""} onChange={(e) => set("observaciones", e.target.value)} placeholder="Notas del seguimiento (ej. pendiente confirmar la fecha con la autoridad)" className={clsPag} /></div>
           </div>
           <div className="flex justify-end gap-2">
             <button onClick={() => setEditando(null)} className="text-sm border border-slate-200 text-slate-600 px-4 py-2 rounded-lg font-medium">Cancelar</button>
@@ -9087,7 +9088,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
               <tr>
                 <th className="px-3 py-2 font-medium">Semáforo</th><th className="px-3 py-2 font-medium">Empresa</th><th className="px-3 py-2 font-medium">Autoridad</th>
                 <th className="px-3 py-2 font-medium">Reporte</th><th className="px-3 py-2 font-medium">Responsable</th><th className="px-3 py-2 font-medium">Periodicidad</th>
-                <th className="px-3 py-2 font-medium">Último envío</th><th className="px-3 py-2 font-medium">Próximo</th><th className="px-3 py-2"></th>
+                <th className="px-3 py-2 font-medium">Último envío</th><th className="px-3 py-2 font-medium">Próximo</th><th className="px-3 py-2 font-medium">Observaciones</th><th className="px-3 py-2"></th>
               </tr>
             </thead>
             <tbody>
@@ -9102,6 +9103,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
                     <td className="px-3 py-2">{PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label.replace(" (sin fecha fija)", "") || "—"}</td>
                     <td className="px-3 py-2 whitespace-nowrap">{fechaCortaRep(r.ultimoEnvio)}</td>
                     <td className="px-3 py-2 whitespace-nowrap font-medium text-slate-700">{fechaCortaRep(r.proximoEnvio)}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500 max-w-[220px]" title={r.observaciones || ""}><div className="line-clamp-2">{r.observaciones || "—"}</div></td>
                     <td className="px-3 py-2 whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
                       {puedeRegistrar(r) && <button onClick={() => setRegistrando({ r, fecha: hoyLocalISO(), proximo: calcularProximoReporte(r, hoyLocalISO()), evidencia: "", nota: "" })} className="text-[11px] border border-indigo-600 text-indigo-600 px-2 py-1 rounded-md font-medium">Registrar envío</button>}
                     </td>
@@ -9304,8 +9306,8 @@ export default function App() {
     orderBy: 'nombre',
   });
   const { datos: reportes, guardar: guardarReporte, eliminar: eliminarReporte, guardarVarios: importarReportes } = useSupabaseTable('reportes_autoridades', {
-    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id, autoridad: r.autoridad || "", contactoNombre: r.contacto_nombre || "", contactoEmail: r.contacto_email || "", contactoCelular: r.contacto_celular || "", descripcion: r.descripcion || "", categoria: r.categoria || "", medioEnvio: r.medio_envio || "", responsableId: r.responsable_id || "", responsableTexto: r.responsable_texto || "", revisoresIds: r.revisores_ids || [], revisoresTexto: r.revisores_texto || "", periodicidad: r.periodicidad || "mensual", ultimoEnvio: r.ultimo_envio || "", proximoEnvio: r.proximo_envio || "", historial: r.historial || [] }),
-    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId, autoridad: r.autoridad, contacto_nombre: r.contactoNombre || null, contacto_email: r.contactoEmail || null, contacto_celular: r.contactoCelular || null, descripcion: r.descripcion, categoria: r.categoria || null, medio_envio: r.medioEnvio || null, responsable_id: r.responsableId || null, responsable_texto: r.responsableTexto || null, revisores_ids: r.revisoresIds || [], revisores_texto: r.revisoresTexto || null, periodicidad: r.periodicidad || "mensual", ultimo_envio: r.ultimoEnvio || null, proximo_envio: r.proximoEnvio || null, historial: r.historial || [] }),
+    desdeDb: (r) => ({ id: r.id, empresaId: r.empresa_id, autoridad: r.autoridad || "", contactoNombre: r.contacto_nombre || "", contactoEmail: r.contacto_email || "", contactoCelular: r.contacto_celular || "", descripcion: r.descripcion || "", categoria: r.categoria || "", medioEnvio: r.medio_envio || "", responsableId: r.responsable_id || "", responsableTexto: r.responsable_texto || "", revisoresIds: r.revisores_ids || [], revisoresTexto: r.revisores_texto || "", periodicidad: r.periodicidad || "mensual", ultimoEnvio: r.ultimo_envio || "", proximoEnvio: r.proximo_envio || "", observaciones: r.observaciones || "", historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, empresa_id: r.empresaId, autoridad: r.autoridad, contacto_nombre: r.contactoNombre || null, contacto_email: r.contactoEmail || null, contacto_celular: r.contactoCelular || null, descripcion: r.descripcion, categoria: r.categoria || null, medio_envio: r.medioEnvio || null, responsable_id: r.responsableId || null, responsable_texto: r.responsableTexto || null, revisores_ids: r.revisoresIds || [], revisores_texto: r.revisoresTexto || null, periodicidad: r.periodicidad || "mensual", ultimo_envio: r.ultimoEnvio || null, proximo_envio: r.proximoEnvio || null, observaciones: r.observaciones || null, historial: r.historial || [] }),
     orderBy: 'autoridad',
   });
   const { datos: proyectos, guardar: guardarProyecto, eliminar: eliminarProyecto } = useSupabaseTable('proyectos', {
