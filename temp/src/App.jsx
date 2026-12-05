@@ -764,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v73";
+const VERSION_APP = "novedades v74";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -1226,6 +1226,8 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
   const [creando, setCreando] = useState(false);
   const [mensajeImport, setMensajeImport] = useState("");
   const [seleccionados, setSeleccionados] = useState([]);
+  const [busq, setBusq] = useState("");
+  const [soloPend, setSoloPend] = useState(false);
   const iniciarEdicion = (fila) => { setEditId(fila.id); setForm(fila); setCreando(false); };
   const iniciarCreacion = () => { setEditId(null); setForm(plantilla); setCreando(true); };
   const primerCampoVacio = !String(form[columnas[0]?.key] || "").trim() || columnas.some((c) => c.requerido && !String(form[c.key] || "").trim());
@@ -1259,8 +1261,17 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
     );
   };
 
-  const todosSeleccionados = datos.length > 0 && seleccionados.length === datos.length;
-  const alternarTodos = () => setSeleccionados(todosSeleccionados ? [] : datos.map((f) => f.id));
+  // búsqueda en cualquier columna (sin tildes ni mayúsculas) y, si la tabla lo tiene, filtro de «datos por completar»
+  const normBusq = (t) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const tienePendientes = columnas.some((c) => c.key === "datosPendientes");
+  const datosVis = datos.filter((f) => {
+    if (soloPend && f.datosPendientes !== "si") return false;
+    const q = normBusq(busq).trim(); if (!q) return true;
+    const texto = columnas.map((c) => (c.type === "select" ? (c.options.find((o) => o.value === f[c.key])?.label || "") : c.type === "multiselect" ? (f[c.key] || []).join(" ") : (f[c.key] || ""))).join(" ");
+    return q.split(/\s+/).every((w) => normBusq(texto).includes(w));
+  });
+  const todosSeleccionados = datosVis.length > 0 && datosVis.every((f) => seleccionados.includes(f.id));
+  const alternarTodos = () => setSeleccionados(todosSeleccionados ? [] : datosVis.map((f) => f.id));
   const alternarUno = (id) => setSeleccionados((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
   const eliminarSeleccionados = () => {
     if (!seleccionados.length) return;
@@ -1381,33 +1392,41 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
         </div>
       </div>
       {mensajeImport && <div className="px-5 py-1.5 text-[11px] text-emerald-600 bg-emerald-50 border-b border-emerald-100">{mensajeImport}</div>}
+      <div className="px-5 py-2 border-b border-slate-100 flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md"><Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" /><input value={busq} onChange={(e) => setBusq(e.target.value)} placeholder={`Buscar en ${titulo.toLowerCase()} (nombre, NIT, correo…)`} className="w-full border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-sm bg-white" />{busq && <button title="Limpiar" onClick={() => setBusq("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-sm leading-none">×</button>}</div>
+        {tienePendientes && <label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={soloPend} onChange={(e) => setSoloPend(e.target.checked)} /> Solo con datos por completar ({datos.filter((f) => f.datosPendientes === "si").length})</label>}
+        <span className="text-xs text-slate-400">{datosVis.length === datos.length ? `${datos.length} registro(s)` : `${datosVis.length} de ${datos.length}`}</span>
+      </div>
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-slate-50 text-slate-500 text-xs"><tr>
           <th className="px-4 py-2 w-8"><input type="checkbox" checked={todosSeleccionados} onChange={alternarTodos} /></th>
-          {columnas.map((c) => <th key={c.key} className="text-left px-4 py-2 font-medium">{c.label}</th>)}<th></th></tr></thead>
+          {columnas.map((c) => <th key={c.key} className="text-left px-4 py-2 font-medium">{c.label}</th>)}<th className="sticky right-0 bg-slate-50"></th></tr></thead>
         <tbody>
           {creando && (
             <tr className="border-t border-slate-100 bg-indigo-50/40">
               <td className="px-4 py-1.5"></td>
               {columnas.map((c) => <td key={c.key} className="px-4 py-1.5">{Campo(c)}</td>)}
-              <td className="px-4 py-1.5 text-right whitespace-nowrap"><button onClick={guardar} disabled={primerCampoVacio} className="text-emerald-600 text-xs font-medium mr-2 disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button><button onClick={cancelar} className="text-slate-400 text-xs">Cancelar</button></td>
+              <td className="px-4 py-1.5 text-right whitespace-nowrap sticky right-0 bg-indigo-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]"><button onClick={guardar} disabled={primerCampoVacio} className="text-emerald-600 text-xs font-medium mr-2 disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button><button onClick={cancelar} className="text-slate-400 text-xs">Cancelar</button></td>
             </tr>
           )}
-          {datos.map((fila) => editId === fila.id ? (
+          {datosVis.length === 0 && !creando && <tr><td colSpan={columnas.length + 2} className="px-5 py-6 text-center text-sm text-slate-400">Nada coincide con la búsqueda.</td></tr>}
+          {datosVis.map((fila) => editId === fila.id ? (
             <tr key={fila.id} className="border-t border-slate-100 bg-indigo-50/40">
               <td className="px-4 py-1.5"></td>
               {columnas.map((c) => <td key={c.key} className="px-4 py-1.5">{Campo(c)}</td>)}
-              <td className="px-4 py-1.5 text-right whitespace-nowrap"><button onClick={guardar} disabled={primerCampoVacio} className="text-emerald-600 text-xs font-medium mr-2 disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button><button onClick={cancelar} className="text-slate-400 text-xs">Cancelar</button></td>
+              <td className="px-4 py-1.5 text-right whitespace-nowrap sticky right-0 bg-indigo-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]"><button onClick={guardar} disabled={primerCampoVacio} className="text-emerald-600 text-xs font-medium mr-2 disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button><button onClick={cancelar} className="text-slate-400 text-xs">Cancelar</button></td>
             </tr>
           ) : (
             <tr key={fila.id} className={`border-t border-slate-100 ${seleccionados.includes(fila.id) ? "bg-indigo-50/30" : ""}`}>
               <td className="px-4 py-2"><input type="checkbox" checked={seleccionados.includes(fila.id)} onChange={() => alternarUno(fila.id)} /></td>
               {columnas.map((c) => <td key={c.key} className="px-4 py-2 text-slate-600">{c.type === "select" ? (c.options.find((o) => o.value === fila[c.key])?.label || "—") : c.type === "multiselect" ? ((fila[c.key] || []).map((v) => c.options.find((o) => o.value === v)?.label).filter(Boolean).join(", ") || "—") : (fila[c.key] || "—")}</td>)}
-              <td className="px-4 py-2 text-right whitespace-nowrap"><button onClick={() => iniciarEdicion(fila)} className="text-slate-400 hover:text-indigo-600 p-1"><Pencil size={13} /></button><button onClick={() => onEliminar(fila.id)} className="text-slate-400 hover:text-rose-500 p-1"><Trash2 size={13} /></button></td>
+              <td className="px-4 py-2 text-right whitespace-nowrap sticky right-0 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]"><button title="Editar" onClick={() => iniciarEdicion(fila)} className="text-slate-400 hover:text-indigo-600 p-1"><Pencil size={13} /></button><button onClick={() => onEliminar(fila.id)} className="text-slate-400 hover:text-rose-500 p-1"><Trash2 size={13} /></button></td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }
@@ -8290,6 +8309,7 @@ const ESTADOS_ACT_OPC = Object.entries(ESTADOS_ACT).map(([k, v]) => [k, v.label]
 const DIAS_REVISION_ATRASADA = 3;
 // cada fecha se calcula desde la primera (no de la anterior), para que un «día 31» no se vaya corriendo
 const fechaSerieAct = (baseISO, frec, i) => (i === 0 ? baseISO : sumarPeriodoRep(baseISO, frec.dias ? { dias: frec.dias * i } : { meses: frec.meses * i }));
+const sumaDiasISO = (iso, n) => { const d = fechaDeISOLocal(iso); d.setDate(d.getDate() + n); return isoDeFechaLocal(d); };
 const diasEntreISO = (a, b) => Math.round((fechaDeISOLocal(b) - fechaDeISOLocal(a)) / 86400000);
 const tonoCumplimiento = (n) => (n == null ? "nada" : n >= 90 ? "verde" : n >= 70 ? "amarillo" : "rojo");
 const actPendiente = (a) => a.estado === "por_iniciar" || a.estado === "en_proceso";
@@ -8372,7 +8392,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && (a.responsableId === yo || a.directorId === yo)));
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
   const proyecto = abiertoId ? proyectos.find((p) => p.id === abiertoId) : null;
-  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, directorId: proyectos.find((x) => x.id === proyectoId)?.directorId || __directorPorArea[currentUser.areaId] || "", anioEjecucion: proyectos.find((x) => x.id === proyectoId)?.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+  const formTareaSuelta = (proyectoId) => setEditandoAct({ proyectoId, fechaInicio: hoyLocalISO(), directorId: proyectos.find((x) => x.id === proyectoId)?.directorId || __directorPorArea[currentUser.areaId] || "", anioEjecucion: proyectos.find((x) => x.id === proyectoId)?.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
   const nombreTareasSueltas = `Tareas sueltas — ${currentUser.nombre}`;
   const proyectoSuelto = proyectos.find((x) => x.creadoPor === yo && x.nombre === nombreTareasSueltas);
   // al crear el proyecto la base le asigna su propio id; por eso se espera a que aparezca en la lista y se usa ese id real
@@ -8458,6 +8478,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const f = editandoProy;
     if (!f.nombre.trim() || !f.empresaId) { mostrarToast("Falta el nombre o la empresa del proyecto.", "alerta"); return; }
     if (f.fechaInicio && f.fechaFin && f.fechaFin < f.fechaInicio) { mostrarToast("La fecha de fin no puede ser anterior a la fecha de inicio.", "alerta"); return; }
+    if (!f.id && ((f.fechaInicio && f.fechaInicio < hoyLocalISO()) || (f.fechaFin && f.fechaFin < hoyLocalISO()))) { mostrarToast("Las fechas de un proyecto nuevo no pueden ser anteriores a hoy.", "alerta"); return; }
     setGuardando(true);
     const { id, ...resto } = f;
     const r = await onGuardarProyecto(f.id ? f : { ...resto, id: nextId(), creadoPor: yo });
@@ -8483,6 +8504,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
   const guardarActividad = async () => {
     const f = editandoAct; const p = proyectos.find((x) => x.id === f.proyectoId);
     if (!f.descripcion.trim() || !f.responsableId || !f.fechaEstimada) { mostrarToast("Faltan la descripción, el responsable o la fecha estimada.", "alerta"); return; }
+    if (!f.id && !f.fechaInicio) { mostrarToast("Falta la fecha de inicio de la tarea.", "alerta"); return; }
+    if (!f.id && (f.fechaInicio < hoyLocalISO() || f.fechaEstimada < hoyLocalISO())) { mostrarToast("Las fechas de una tarea nueva no pueden ser anteriores a hoy.", "alerta"); return; }
+    if (f.fechaInicio && f.fechaEstimada < f.fechaInicio) { mostrarToast("La fecha de entrega no puede ser anterior a la fecha de inicio.", "alerta"); return; }
     setGuardando(true);
     if (f.id) {
       const { repetir, frecuencia, veces, ...resto } = f;
@@ -8490,7 +8514,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
       mostrarToast("Tarea actualizada");
     } else {
       const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
-      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, anioEjecucion: f.anioEjecucion || p?.anioEjecucion || new Date().getFullYear(), directorId: f.directorId || "", descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
+      const lote = fechas.map((fecha, i) => ({ id: nextId(), proyectoId: f.proyectoId, anioEjecucion: f.anioEjecucion || p?.anioEjecucion || new Date().getFullYear(), directorId: f.directorId || "", descripcion: nombreRepetida(f, fecha, i, fechas.length), desafio: f.desafio, responsableId: f.responsableId, fechaInicio: f.fechaInicio ? sumaDiasISO(fecha, -Math.max(0, diasEntreISO(f.fechaInicio, f.fechaEstimada))) : "", fechaEstimada: fecha, fechaReal: "", avance: 0, estado: "por_iniciar", observaciones: f.observaciones || "", adjuntos: f.adjuntos || [], serieId, nroSerie: serieId ? i + 1 : null, reaperturas: 0, historial: [evento("creada")] }));
       if (lote.length === 1) await guardarAct(lote[0]); else await onGuardarActividades(lote);
       const resp = usuarios.find((u) => u.id === f.responsableId);
       correo(resp, p, lote.length === 1 ? `Nueva tarea asignada: ${lote[0].descripcion}` : `Se te asignaron ${lote.length} tareas: ${f.descripcion.trim()}`, lote.length === 1 ? "Se te asignó una tarea" : `Se te asignaron ${lote.length} tareas`, [`<b>${escaparHtml(currentUser.nombre)}</b> te asignó ${lote.length === 1 ? "una tarea" : `${lote.length} tareas`} en el proyecto «${escaparHtml(p?.nombre)}».`], [["Tarea", f.descripcion.trim()], ["Primera fecha", fechaCortaRep(lote[0].fechaEstimada)], ["Última fecha", lote.length > 1 ? fechaCortaRep(lote[lote.length - 1].fechaEstimada) : ""], ["Veces", lote.length > 1 ? String(lote.length) : ""]]);
@@ -8547,8 +8571,8 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               </>
             )}
             <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}><option value="">Sin definir</option>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select><div className="text-[11px] text-slate-400 mt-1">Año al que corresponde el trabajo (ej. cierres 2027), aunque se empiece antes.</div></div>
-            <div><label className="text-xs font-medium text-slate-500">Fecha de inicio</label><input type="date" value={f.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} className={clsC} /></div>
-            <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" min={f.fechaInicio || undefined} value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de inicio</label><input type="date" min={f.id ? undefined : hoyLocalISO()} value={f.fechaInicio} onChange={(e) => set("fechaInicio", e.target.value)} className={clsC} /></div>
+            <div><label className="text-xs font-medium text-slate-500">Fecha de fin</label><input type="date" min={f.fechaInicio || (f.id ? undefined : hoyLocalISO())} value={f.fechaFin} onChange={(e) => set("fechaFin", e.target.value)} className={clsC} /></div>
           </div>
           <div className="flex justify-end gap-2 mt-6">
             <button onClick={() => setEditandoProy(null)} className="text-sm text-slate-500 px-3 py-2">Cancelar</button>
@@ -8575,8 +8599,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
               <div><label className="text-xs font-medium text-slate-500">Responsable *</label><div className="mt-1"><SelectorBuscable disabled={soloAvance} opciones={opcionesUsuarios} value={f.responsableId} onChange={(v) => set("responsableId", v)} placeholder="Buscar persona…" /></div></div>
               <div><label className="text-xs font-medium text-slate-500">Nivel de desafío</label><div className="flex gap-2 mt-1">{DESAFIOS_ACT.map((d) => <button key={d.value} type="button" disabled={soloAvance} onClick={() => set("desafio", d.value)} className={`flex-1 text-sm border rounded-lg py-2 ${f.desafio === d.value ? "border-indigo-600 bg-indigo-50 text-indigo-700 font-medium" : "border-slate-200 text-slate-600"}`}>{d.label}</button>)}</div></div>
               <div><label className="text-xs font-medium text-slate-500">Año de ejecución</label><select value={f.anioEjecucion || ""} onChange={(e) => set("anioEjecucion", e.target.value ? Number(e.target.value) : "")} className={clsC}>{aniosProy(f.anioEjecucion).concat(new Date().getFullYear() + 2).filter((y, i, arr) => arr.indexOf(y) === i).sort().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>
-              <div><label className="text-xs font-medium text-slate-500">Director (aprueba o rechaza la tarea)</label><div className="mt-1"><SelectorBuscable opciones={opcionesUsuarios} value={f.directorId || ""} onChange={(v) => set("directorId", v)} placeholder="Buscar persona…" /></div><div className="text-[11px] text-slate-400 mt-1">Por defecto es el director del proyecto. Sin director, la tarea se finaliza sola al completarla.</div></div>
-              <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
+              <div><label className="text-xs font-medium text-slate-500">Director (aprueba o rechaza la tarea)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director del proyecto y no se puede cambiar aquí." : "El proyecto no tiene director: la tarea se finaliza sola al completarla."}</div></div>
+              <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha de inicio *" : "Fecha de inicio de la primera *"}</label><input type="date" disabled={soloAvance} min={f.id ? undefined : hoyLocalISO()} value={f.fechaInicio || ""} onChange={(e) => { const v = e.target.value; setEditandoAct({ ...f, fechaInicio: v, fechaEstimada: f.fechaEstimada && v && f.fechaEstimada < v ? v : f.fechaEstimada }); }} className={clsC} /></div>
+              <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} min={f.fechaInicio || (f.id ? undefined : hoyLocalISO())} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
               {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={f.avance} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
             </div>
             {!f.id && (
@@ -8625,7 +8650,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
     const verActs = verActsBase.filter((a) => filtraActividad(a, proyecto, flDet));
     const m = metricasAct(acts);
     const est = estadoProyecto(acts);
-    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, directorId: proyecto.directorId || "", anioEjecucion: proyecto.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
+    const nuevaAct = () => setEditandoAct({ proyectoId: proyecto.id, fechaInicio: hoyLocalISO(), directorId: proyecto.directorId || "", anioEjecucion: proyecto.anioEjecucion || new Date().getFullYear(), descripcion: "", responsableId: yo, desafio: "medio", fechaEstimada: "", avance: 0, observaciones: "", adjuntos: [], repetir: false, frecuencia: "mensual", veces: 12 });
     return (
       <div className="space-y-4">
         <button onClick={() => setAbiertoId(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a Seguimiento</button>
@@ -8653,7 +8678,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <div className="px-4 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Tareas ({verActs.length}{verActsBase.length !== verActs.length ? ` de ${verActsBase.length}` : ""})</div>
           {verActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">{verActsBase.length ? "Ninguna tarea coincide con los filtros." : acts.length ? "No tienes tareas asignadas en este proyecto." : "Este proyecto aún no tiene actividades."}</div> : (
             <table className="w-full text-xs min-w-[900px]">
-              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Año</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="px-3 py-2"></th></tr></thead>
+              <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Desafío</th><th className="text-left px-3 py-2">Año</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Inicio</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="text-left px-3 py-2">Entrega</th><th className="text-left px-3 py-2">Avance</th><th className="px-3 py-2"></th></tr></thead>
               <tbody>
                 {verActs.map((a) => {
                   const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a); const tarde = actEntregada(a) && !actATiempo(a);
@@ -8664,6 +8689,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
                       <td className="px-3 py-2 text-slate-600">{DESAFIOS_ACT.find((d) => d.value === a.desafio)?.label || "—"}</td>
                       <td className="px-3 py-2 text-slate-600">{a.anioEjecucion || proyecto.anioEjecucion || "—"}</td>
                       <td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td>
+                      <td className="px-3 py-2 text-slate-600">{a.fechaInicio ? fechaCortaRep(a.fechaInicio) : "—"}</td>
                       <td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc && <div className="text-[10px]">vencida hace {-diasHastaISO(a.fechaEstimada)} d</div>}</td>
                       <td className="px-3 py-2 text-slate-600">{a.fechaReal ? fechaCortaRep(a.fechaReal) : "—"}{actEntregada(a) && <div className={`text-[10px] ${tarde ? "text-rose-700" : "text-emerald-700"}`}>{tarde ? `tarde ${Math.max(1, diasEntreISO(a.fechaEstimada, a.fechaReal))} d` : "a tiempo"}</div>}</td>
                       <td className="px-3 py-2 w-28"><Barra n={actEntregada(a) ? 100 : Number(a.avance) || 0} /></td>
@@ -8756,9 +8782,9 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
           <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
             {filasActs.length === 0 ? <div className="p-8 text-center text-sm text-slate-400">No hay tareas con esos filtros.</div> : (
               <table className="w-full text-xs min-w-[820px]">
-                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Año</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="px-3 py-2"></th></tr></thead>
+                <thead className="text-slate-500 bg-slate-50"><tr><th className="text-left px-3 py-2">Estado</th><th className="text-left px-3 py-2">Tarea</th><th className="text-left px-3 py-2">Proyecto</th><th className="text-left px-3 py-2">Empresa</th><th className="text-left px-3 py-2">Año</th><th className="text-left px-3 py-2">Responsable</th><th className="text-left px-3 py-2">Inicio</th><th className="text-left px-3 py-2">Fecha estimada</th><th className="px-3 py-2"></th></tr></thead>
                 <tbody>{filasActs.map(({ a, p }) => { const e = ESTADOS_ACT[a.estado] || ESTADOS_ACT.por_iniciar; const venc = actVencida(a);
-                  return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{a.anioEjecucion || p.anioEjecucion || "—"}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
+                  return <tr key={a.id} className="border-t border-slate-100"><td className="px-3 py-2"><Badge tone={e.tone}>{e.label}</Badge></td><td className="px-3 py-2 font-medium text-slate-700">{a.descripcion}</td><td className="px-3 py-2 text-slate-600">{p.nombre}</td><td className="px-3 py-2 text-slate-600">{nombreEmpresa(p.empresaId)}</td><td className="px-3 py-2 text-slate-600">{a.anioEjecucion || p.anioEjecucion || "—"}</td><td className="px-3 py-2 text-slate-600">{nombreUsuario(a.responsableId)}</td><td className="px-3 py-2 text-slate-600">{a.fechaInicio ? fechaCortaRep(a.fechaInicio) : "—"}</td><td className={`px-3 py-2 ${venc ? "text-rose-700 font-medium" : "text-slate-600"}`}>{fechaCortaRep(a.fechaEstimada)}{venc ? ` · vencida hace ${-diasHastaISO(a.fechaEstimada)} d` : ""}</td><td className="px-3 py-2 text-right whitespace-nowrap">{actPendiente(a) && a.responsableId === yo && <button onClick={() => { setAbiertoId(a.proyectoId); setCompletando({ a, fecha: hoyLocalISO(), nota: "" }); }} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1 mr-1 hover:bg-slate-50">Marcar completada</button>}<button onClick={() => setAbiertoId(a.proyectoId)} className="text-[11px] text-indigo-600 underline">Abrir proyecto</button></td></tr>; })}</tbody>
               </table>
             )}
           </div>
@@ -9286,8 +9312,8 @@ export default function App() {
     orderBy: 'nombre',
   });
   const { datos: actividadesProy, guardar: guardarActividadProy, eliminar: eliminarActividadProy, guardarVarios: guardarActividadesProy } = useSupabaseTable('actividades_proyecto', {
-    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, anioEjecucion: r.anio_ejecucion || "", directorId: r.director_id || "", descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
-    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, anio_ejecucion: r.anioEjecucion || null, director_id: r.directorId || null, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    desdeDb: (r) => ({ id: r.id, proyectoId: r.proyecto_id, anioEjecucion: r.anio_ejecucion || "", directorId: r.director_id || "", fechaInicio: r.fecha_inicio || "", descripcion: r.descripcion || "", desafio: r.desafio || "medio", responsableId: r.responsable_id || "", fechaEstimada: r.fecha_estimada || "", fechaReal: r.fecha_real || "", avance: r.avance || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || "", adjuntos: r.adjuntos || [], serieId: r.serie_id || null, nroSerie: r.nro_serie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
+    haciaDb: (r) => ({ id: r.id, proyecto_id: r.proyectoId, anio_ejecucion: r.anioEjecucion || null, director_id: r.directorId || null, fecha_inicio: r.fechaInicio || null, descripcion: r.descripcion, desafio: r.desafio || "medio", responsable_id: r.responsableId || null, fecha_estimada: r.fechaEstimada || null, fecha_real: r.fechaReal || null, avance: Number(r.avance) || 0, estado: r.estado || "por_iniciar", observaciones: r.observaciones || null, adjuntos: r.adjuntos || [], serie_id: r.serieId || null, nro_serie: r.nroSerie || null, reaperturas: r.reaperturas || 0, historial: r.historial || [] }),
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
