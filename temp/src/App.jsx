@@ -764,7 +764,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v74";
+const VERSION_APP = "novedades v75";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -1228,8 +1228,9 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
   const [seleccionados, setSeleccionados] = useState([]);
   const [busq, setBusq] = useState("");
   const [soloPend, setSoloPend] = useState(false);
-  const iniciarEdicion = (fila) => { setEditId(fila.id); setForm(fila); setCreando(false); };
-  const iniciarCreacion = () => { setEditId(null); setForm(plantilla); setCreando(true); };
+  const iraForm = () => setTimeout(() => document.getElementById("crud-form")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+  const iniciarEdicion = (fila) => { setEditId(fila.id); setForm(fila); setCreando(false); iraForm(); };
+  const iniciarCreacion = () => { setEditId(null); setForm(plantilla); setCreando(true); iraForm(); };
   const primerCampoVacio = !String(form[columnas[0]?.key] || "").trim() || columnas.some((c) => c.requerido && !String(form[c.key] || "").trim());
   const guardar = () => { if (primerCampoVacio) return; onGuardar(editId ? { ...form, id: editId } : { ...form, id: nextId() }); setEditId(null); setCreando(false); setForm(plantilla); };
   const cancelar = () => { setEditId(null); setCreando(false); setForm(plantilla); };
@@ -1237,13 +1238,13 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
     const bloqueado = c.soloAdmin && currentUser?.rol !== "Administrador";
     if (bloqueado) {
       const valorMostrado = c.type === "select" ? (c.options.find((o) => o.value === form[c.key])?.label || "—") : (form[c.key] || "—");
-      return <div title="Solo un Administrador puede cambiar este campo" className="border border-slate-100 bg-slate-50 rounded-md px-2 py-1 text-xs w-full text-slate-400">{valorMostrado}</div>;
+      return <div title="Solo un Administrador puede cambiar este campo" className="border border-slate-100 bg-slate-50 rounded-lg px-3 py-2 text-sm w-full text-slate-400">{valorMostrado}</div>;
     }
     if (c.type === "multiselect") {
       const valores = form[c.key] || [];
       const toggle = (v) => setForm({ ...form, [c.key]: valores.includes(v) ? valores.filter((x) => x !== v) : [...valores, v] });
       return (
-        <div className="border border-slate-200 rounded-md px-2 py-1 max-h-24 overflow-y-auto space-y-0.5">
+        <div className="border border-slate-200 rounded-lg px-3 py-2 max-h-28 overflow-y-auto space-y-1 bg-white">
           {c.options.map((o) => (
             <label key={o.value} className="flex items-center gap-1.5 text-xs">
               <input type="checkbox" checked={valores.includes(o.value)} onChange={() => toggle(o.value)} /> {o.label}
@@ -1253,11 +1254,11 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
       );
     }
     return c.type === "select" ? (
-      <select value={form[c.key] || ""} onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} className="border border-slate-200 rounded-md px-2 py-1 text-xs w-full">
+      <select value={form[c.key] || ""} onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full bg-white">
         <option value="">—</option>{c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     ) : (
-      <input type={c.type || "text"} value={form[c.key] || ""} onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} className="border border-slate-200 rounded-md px-2 py-1 text-xs w-full" />
+      <input type={c.type || "text"} value={form[c.key] || ""} onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full bg-white" />
     );
   };
 
@@ -1392,6 +1393,20 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
         </div>
       </div>
       {mensajeImport && <div className="px-5 py-1.5 text-[11px] text-emerald-600 bg-emerald-50 border-b border-emerald-100">{mensajeImport}</div>}
+      {(creando || editId) && (
+        <div id="crud-form" className="px-5 py-4 border-b border-slate-200 bg-indigo-50/40">
+          <div className="font-medium text-slate-700 text-sm mb-3">{editId ? `Editar ${titulo.toLowerCase().replace(/s$/, "")}` : `Nuevo registro en ${titulo.toLowerCase()}`}</div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3">
+            {columnas.map((c) => (
+              <div key={c.key}><label className="text-xs font-medium text-slate-500 block mb-1">{c.label}{c.requerido || c.key === columnas[0]?.key ? " *" : ""}</label>{Campo(c)}</div>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <button onClick={cancelar} className="text-sm text-slate-500 px-4 py-2">Cancelar</button>
+            <button onClick={guardar} disabled={primerCampoVacio} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button>
+          </div>
+        </div>
+      )}
       <div className="px-5 py-2 border-b border-slate-100 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[220px] max-w-md"><Search size={13} className="absolute left-2.5 top-2.5 text-slate-400" /><input value={busq} onChange={(e) => setBusq(e.target.value)} placeholder={`Buscar en ${titulo.toLowerCase()} (nombre, NIT, correo…)`} className="w-full border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-sm bg-white" />{busq && <button title="Limpiar" onClick={() => setBusq("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-sm leading-none">×</button>}</div>
         {tienePendientes && <label className="flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={soloPend} onChange={(e) => setSoloPend(e.target.checked)} /> Solo con datos por completar ({datos.filter((f) => f.datosPendientes === "si").length})</label>}
@@ -1403,22 +1418,9 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
           <th className="px-4 py-2 w-8"><input type="checkbox" checked={todosSeleccionados} onChange={alternarTodos} /></th>
           {columnas.map((c) => <th key={c.key} className="text-left px-4 py-2 font-medium">{c.label}</th>)}<th className="sticky right-0 bg-slate-50"></th></tr></thead>
         <tbody>
-          {creando && (
-            <tr className="border-t border-slate-100 bg-indigo-50/40">
-              <td className="px-4 py-1.5"></td>
-              {columnas.map((c) => <td key={c.key} className="px-4 py-1.5">{Campo(c)}</td>)}
-              <td className="px-4 py-1.5 text-right whitespace-nowrap sticky right-0 bg-indigo-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]"><button onClick={guardar} disabled={primerCampoVacio} className="text-emerald-600 text-xs font-medium mr-2 disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button><button onClick={cancelar} className="text-slate-400 text-xs">Cancelar</button></td>
-            </tr>
-          )}
           {datosVis.length === 0 && !creando && <tr><td colSpan={columnas.length + 2} className="px-5 py-6 text-center text-sm text-slate-400">Nada coincide con la búsqueda.</td></tr>}
-          {datosVis.map((fila) => editId === fila.id ? (
-            <tr key={fila.id} className="border-t border-slate-100 bg-indigo-50/40">
-              <td className="px-4 py-1.5"></td>
-              {columnas.map((c) => <td key={c.key} className="px-4 py-1.5">{Campo(c)}</td>)}
-              <td className="px-4 py-1.5 text-right whitespace-nowrap sticky right-0 bg-indigo-50 shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]"><button onClick={guardar} disabled={primerCampoVacio} className="text-emerald-600 text-xs font-medium mr-2 disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button><button onClick={cancelar} className="text-slate-400 text-xs">Cancelar</button></td>
-            </tr>
-          ) : (
-            <tr key={fila.id} className={`border-t border-slate-100 ${seleccionados.includes(fila.id) ? "bg-indigo-50/30" : ""}`}>
+          {datosVis.map((fila) => (
+            <tr key={fila.id} className={`border-t border-slate-100 ${editId === fila.id ? "bg-indigo-50" : seleccionados.includes(fila.id) ? "bg-indigo-50/30" : ""}`}>
               <td className="px-4 py-2"><input type="checkbox" checked={seleccionados.includes(fila.id)} onChange={() => alternarUno(fila.id)} /></td>
               {columnas.map((c) => <td key={c.key} className="px-4 py-2 text-slate-600">{c.type === "select" ? (c.options.find((o) => o.value === fila[c.key])?.label || "—") : c.type === "multiselect" ? ((fila[c.key] || []).map((v) => c.options.find((o) => o.value === v)?.label).filter(Boolean).join(", ") || "—") : (fila[c.key] || "—")}</td>)}
               <td className="px-4 py-2 text-right whitespace-nowrap sticky right-0 bg-white shadow-[-6px_0_6px_-6px_rgba(0,0,0,0.15)]"><button title="Editar" onClick={() => iniciarEdicion(fila)} className="text-slate-400 hover:text-indigo-600 p-1"><Pencil size={13} /></button><button onClick={() => onEliminar(fila.id)} className="text-slate-400 hover:text-rose-500 p-1"><Trash2 size={13} /></button></td>
