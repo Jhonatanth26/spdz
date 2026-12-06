@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v81";
+const VERSION_APP = "novedades v82";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8307,7 +8307,7 @@ const FRECUENCIAS_ACT = [
 const NOMBRES_MES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 const DIAS_SEMANA = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const DIAS_AVISO_ACT = 7;
-const FILTROS_VACIOS = { proyecto: "", responsable: "", empresa: "", desde: "", hasta: "", estado: "", anio: "", tarea: "" };
+const FILTROS_VACIOS = { proyecto: "", responsable: "", empresa: "", desde: "", hasta: "", estado: "", anio: "", tarea: "", direccion: "" };
 const ESTADOS_PROY = [["Por iniciar", "Por iniciar"], ["En proceso", "En proceso"], ["Finalizado", "Finalizado"]];
 const ESTADOS_ACT_OPC = Object.entries(ESTADOS_ACT).map(([k, v]) => [k, v.label]);
 const DIAS_REVISION_ATRASADA = 3;
@@ -8373,9 +8373,11 @@ const COLOR_ESTADO_ACT = { por_iniciar: "#C8102E", en_proceso: "#E0A100", en_rev
 const avanceDe = (a) => (a.estado === "finalizada" ? 100 : Math.max(0, Math.min(100, Number(a.avance) || 0)));
 function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
   const [sub, setSub] = useState("empresa");
-  const [f, setF] = useState({ desde: "", hasta: "", empresa: "", responsable: "" });
+  const [f, setF] = useState({ desde: "", hasta: "", empresa: "", responsable: "", direccion: "" });
   const nomUsr = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
   const nomEmp = (id) => empresas.find((e) => e.id === id)?.nombre || "Sin empresa";
+  const areaIdDe = (id) => usuarios.find((x) => x.id === id)?.areaId || "";
+  const nomDir = (aid) => areas.find((x) => x.id === aid)?.nombre || "Sin dirección";
   const nomArea = (id) => { const u = usuarios.find((x) => x.id === id); return areas.find((x) => x.id === u?.areaId)?.nombre || "Sin área"; };
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const rapido = (tipo) => {
@@ -8385,8 +8387,8 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
     else if (tipo === "anio") setF((p) => ({ ...p, desde: `${y}-01-01`, hasta: `${y}-12-31` }));
     else setF((p) => ({ ...p, desde: "", hasta: "" }));
   };
-  const datos = filas.map(({ a, p }) => ({ a, p, emp: a.empresaId || p?.empresaId || "", fecha: a.fechaEstimada || a.fechaInicio || "" }))
-    .filter((d) => (!f.desde || (d.fecha && d.fecha >= f.desde)) && (!f.hasta || (d.fecha && d.fecha <= f.hasta)) && (!f.empresa || d.emp === f.empresa) && (!f.responsable || d.a.responsableId === f.responsable));
+  const datos = filas.map(({ a, p }) => ({ a, p, emp: a.empresaId || p?.empresaId || "", fecha: a.fechaEstimada || a.fechaInicio || "", dir: areaIdDe(a.responsableId) }))
+    .filter((d) => (!f.desde || (d.fecha && d.fecha >= f.desde)) && (!f.hasta || (d.fecha && d.fecha <= f.hasta)) && (!f.empresa || d.emp === f.empresa) && (!f.responsable || d.a.responsableId === f.responsable) && (!f.direccion || d.dir === f.direccion));
   const acts = datos.map((d) => d.a);
   const gen = metricasAct(acts);
   const prom = (arr) => (arr.length ? Math.round(arr.reduce((t, a) => t + avanceDe(a), 0) / arr.length) : 0);
@@ -8402,6 +8404,10 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
     const fin = c("finalizada"); const proc = c("en_proceso") + c("en_revision");
     return { id: k, nombre: nomUsr(k), n, fin, proc, ini: c("por_iniciar"), venc: g.filter(actVencida).length, avance: prom(g), puntos: Math.round((80 * fin / n + 20 * proc / n) * 10) / 10 };
   }).sort((x, y) => y.puntos - x.puntos || y.n - x.n);
+  const porDireccion = agrupa((d) => d.dir).map(({ k, g }) => { const c = (e) => g.filter((a) => a.estado === e).length; const m = metricasAct(g); return { id: k, nombre: nomDir(k), n: g.length, fin: c("finalizada"), rev: c("en_revision"), proc: c("en_proceso"), ini: c("por_iniciar"), venc: g.filter(actVencida).length, avance: prom(g), cumpl: m.cumplimiento }; }).sort((x, y) => y.n - x.n);
+  const porProyecto = (() => { const m = new Map(); datos.forEach((d) => { const k = d.p?.id || ""; m.set(k, { p: d.p, g: [...(m.get(k)?.g || []), d.a] }); }); return [...m.values()].filter((x) => x.p).map(({ p, g }) => ({ id: p.id, nombre: p.nombre, emp: nomEmp(p.empresaId), resp: nomUsr(p.responsableId), n: g.length, fin: g.filter((a) => a.estado === "finalizada").length, venc: g.filter(actVencida).length, avance: prom(g), estado: estadoProyecto(g) })).sort((x, y) => y.n - x.n); })();
+  const estProy = ["Por iniciar", "En proceso", "Finalizado"].map((e) => ({ nombre: e, valor: porProyecto.filter((x) => x.estado === e).length }));
+  const COL_PROY = { "Por iniciar": "#C8102E", "En proceso": "#E0A100", "Finalizado": "#2E8B57" };
   const respOpc = [...new Set(filas.map(({ a }) => a.responsableId).filter(Boolean))].sort((x, y) => nomUsr(x).localeCompare(nomUsr(y), "es"));
   const inp = "border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-white";
   const Caja = ({ titulo, children, ayuda }) => (<div className="bg-white border border-slate-200 rounded-xl p-4"><div className="text-sm font-semibold text-slate-800">{titulo}</div>{ayuda && <div className="text-[11px] text-slate-400 mb-2">{ayuda}</div>}{children}</div>);
@@ -8420,10 +8426,11 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
         <div><div className="text-[11px] text-slate-500 mb-1">hasta</div><input type="date" value={f.hasta} min={f.desde || undefined} onChange={(e) => set("hasta", e.target.value)} className={inp} /></div>
         <div className="flex gap-1">{[["mes", "Este mes"], ["6m", "6 meses"], ["anio", "Este año"], ["todo", "Todo"]].map(([k, l]) => <button key={k} onClick={() => rapido(k)} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1.5 hover:bg-slate-50">{l}</button>)}</div>
         <div><div className="text-[11px] text-slate-500 mb-1">Empresa</div><select value={f.empresa} onChange={(e) => set("empresa", e.target.value)} className={inp}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+        <div><div className="text-[11px] text-slate-500 mb-1">Dirección</div><select value={f.direccion} onChange={(e) => set("direccion", e.target.value)} className={inp}><option value="">Todas</option>{areas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></div>
         <div><div className="text-[11px] text-slate-500 mb-1">Responsable</div><select value={f.responsable} onChange={(e) => set("responsable", e.target.value)} className={inp}><option value="">Todos</option>{respOpc.map((id) => <option key={id} value={id}>{nomUsr(id)}</option>)}</select></div>
       </div>
       <div className="flex gap-2 border-b border-slate-200">
-        {[["empresa", "Avance por empresa"], ["ranking", "Ranking por empleado"], ["empleado", "Avance de tareas por empleado"]].map(([k, l]) => <button key={k} onClick={() => setSub(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${sub === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+        {[["empresa", "Avance por empresa"], ["direccion", "Por dirección"], ["proyectos", "Por proyecto"], ["ranking", "Ranking por empleado"], ["empleado", "Avance de tareas por empleado"]].map(([k, l]) => <button key={k} onClick={() => setSub(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${sub === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
       </div>
       {!acts.length ? sinDatos : sub === "empresa" ? (
         <div className="space-y-4">
@@ -8449,6 +8456,38 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
               <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={meses}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="mes" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Bar dataKey="Programadas" fill="#6F6700" /><Bar dataKey="Finalizadas" fill="#2E8B57" /></BarChart></ResponsiveContainer></div>
             </Caja>
           </div>
+        </div>
+      ) : sub === "direccion" ? (
+        <div className="space-y-4">
+          <Caja titulo="Tareas por dirección y estado" ayuda="Dirección = área de la persona responsable de la tarea">
+            <div style={{ height: Math.max(180, porDireccion.length * 44 + 60) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={porDireccion} layout="vertical" margin={{ left: 20, right: 30 }}><CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="nombre" width={150} tick={{ fontSize: 11 }} /><Tooltip /><Legend />
+              <Bar dataKey="fin" name="Finalizadas" stackId="a" fill={COLOR_ESTADO_ACT.finalizada} /><Bar dataKey="rev" name="Por aprobar" stackId="a" fill={COLOR_ESTADO_ACT.en_revision} /><Bar dataKey="proc" name="En proceso" stackId="a" fill={COLOR_ESTADO_ACT.en_proceso} /><Bar dataKey="ini" name="Por iniciar" stackId="a" fill={COLOR_ESTADO_ACT.por_iniciar} /></BarChart></ResponsiveContainer></div>
+          </Caja>
+          <Caja titulo="Detalle por dirección">
+            <div className="overflow-x-auto"><table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">Dirección</th><th className="px-2 py-1.5">Tareas</th><th className="px-2 py-1.5">Finalizadas</th><th className="px-2 py-1.5">Por aprobar</th><th className="px-2 py-1.5">En proceso</th><th className="px-2 py-1.5">Por iniciar</th><th className="px-2 py-1.5">Vencidas</th><th className="px-2 py-1.5">% avance</th><th className="px-2 py-1.5">Cumplimiento</th></tr></thead>
+              <tbody>{porDireccion.map((x) => <tr key={x.id || "s"} className="border-t border-slate-100"><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.n}</td><td className="px-2 py-1.5">{x.fin}</td><td className="px-2 py-1.5">{x.rev}</td><td className="px-2 py-1.5">{x.proc}</td><td className="px-2 py-1.5">{x.ini}</td><td className="px-2 py-1.5" style={{ color: x.venc ? "#C8102E" : undefined }}>{x.venc}</td><td className="px-2 py-1.5">{x.avance}%</td><td className="px-2 py-1.5">{x.cumpl == null ? "—" : `${x.cumpl}%`}</td></tr>)}</tbody></table></div>
+          </Caja>
+        </div>
+      ) : sub === "proyectos" ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Kpi t="Proyectos" v={porProyecto.length} />
+            <Kpi t="Por iniciar" v={estProy[0].valor} c={COL_PROY["Por iniciar"]} />
+            <Kpi t="En proceso" v={estProy[1].valor} c={COL_PROY["En proceso"]} />
+            <Kpi t="Finalizados" v={estProy[2].valor} c={COL_PROY["Finalizado"]} />
+          </div>
+          <div className="grid lg:grid-cols-3 gap-4">
+            <Caja titulo="Estado de los proyectos">
+              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={estProy.filter((e) => e.valor)} dataKey="valor" nameKey="nombre" outerRadius={80} label={({ percent }) => `${Math.round(percent * 100)}%`}>{estProy.filter((e) => e.valor).map((e) => <Cell key={e.nombre} fill={COL_PROY[e.nombre]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div>
+            </Caja>
+            <div className="lg:col-span-2"><Caja titulo="% de avance por proyecto" ayuda="Promedio del avance de sus tareas">
+              <div style={{ height: Math.max(220, porProyecto.length * 30 + 40) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={porProyecto} layout="vertical" margin={{ left: 20, right: 30 }}><CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="nombre" width={160} tick={{ fontSize: 11 }} /><Tooltip formatter={(v) => `${v}%`} /><Bar dataKey="avance" name="% avance" fill="#2F6FDE" /></BarChart></ResponsiveContainer></div>
+            </Caja></div>
+          </div>
+          <Caja titulo="Detalle por proyecto">
+            <div className="overflow-x-auto"><table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">Proyecto</th><th className="px-2 py-1.5">Empresa</th><th className="px-2 py-1.5">Responsable</th><th className="px-2 py-1.5">Estado</th><th className="px-2 py-1.5">Tareas</th><th className="px-2 py-1.5">Finalizadas</th><th className="px-2 py-1.5">Vencidas</th><th className="px-2 py-1.5">% avance</th></tr></thead>
+              <tbody>{porProyecto.map((x) => <tr key={x.id} className="border-t border-slate-100"><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.emp}</td><td className="px-2 py-1.5">{x.resp}</td><td className="px-2 py-1.5"><span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: COL_PROY[x.estado] }} />{x.estado}</td><td className="px-2 py-1.5">{x.n}</td><td className="px-2 py-1.5">{x.fin}</td><td className="px-2 py-1.5" style={{ color: x.venc ? "#C8102E" : undefined }}>{x.venc}</td><td className="px-2 py-1.5">{x.avance}%</td></tr>)}</tbody></table></div>
+          </Caja>
         </div>
       ) : sub === "ranking" ? (
         <div className="space-y-4">
@@ -8537,10 +8576,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
 
   // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
   const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
+  const areaDeUsr = (id) => usuarios.find((u) => u.id === id)?.areaId || "";
   const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!String(v.tarea).trim() || acts.some((a) => coincide(a.descripcion, v.tarea))) && (!v.empresa || p.empresaId === v.empresa || acts.some((a) => a.empresaId === v.empresa)) && (!v.anio || String(p.anioEjecucion) === String(v.anio) || acts.some((a) => String(a.anioEjecucion) === String(v.anio)))
     && (!v.responsable || [p.responsableId, ...acts.map((a) => a.responsableId)].includes(v.responsable))
+    && (!v.direccion || [p.responsableId, ...acts.map((a) => a.responsableId)].some((id) => areaDeUsr(id) === v.direccion))
     && (!v.desde || !p.fechaFin || p.fechaFin >= v.desde) && (!v.hasta || !p.fechaInicio || p.fechaInicio <= v.hasta);
-  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || (a.empresaId || p?.empresaId) === v.empresa) && (!v.anio || String(a.anioEjecucion || p?.anioEjecucion) === String(v.anio)) && (!v.responsable || a.responsableId === v.responsable)
+  const filtraActividad = (a, p, v) => coincide(p?.nombre, v.proyecto) && coincide(a.descripcion, v.tarea) && (!v.empresa || (a.empresaId || p?.empresaId) === v.empresa) && (!v.anio || String(a.anioEjecucion || p?.anioEjecucion) === String(v.anio)) && (!v.responsable || a.responsableId === v.responsable) && (!v.direccion || areaDeUsr(a.responsableId) === v.direccion)
     && (!v.desde || (a.fechaEstimada || "") >= v.desde) && (!v.hasta || (a.fechaEstimada || "") <= v.hasta) && (!v.estado || a.estado === v.estado);
   // función (no componente) para que los campos no pierdan el cursor al escribir
   const responsablesDe = (ids) => [...new Set(ids.filter(Boolean))].sort((x, y) => nombreUsuario(x).localeCompare(nombreUsuario(y), "es"));
@@ -8554,6 +8595,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
         {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Tarea</label><input value={v.tarea} onChange={(e) => set("tarea", e.target.value)} placeholder="Buscar tarea…" className={cls} /></div>
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><select value={v.responsable} onChange={(e) => set("responsable", e.target.value)} className={cls}><option value="">Todos</option>{responsables.map((id) => <option key={id} value={id}>{nombreUsuario(id)}</option>)}</select></div>
+        <div className="min-w-[150px]"><label className="text-[11px] text-slate-500">Dirección</label><select value={v.direccion || ""} onChange={(e) => set("direccion", e.target.value)} className={cls}><option value="">Todas</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></div>
         {conEmpresa && <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Empresa</label><select value={v.empresa} onChange={(e) => set("empresa", e.target.value)} className={cls}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>}
         {conEmpresa && <div className="min-w-[110px]"><label className="text-[11px] text-slate-500">Año de ejecución</label><select value={v.anio} onChange={(e) => set("anio", e.target.value)} className={cls}><option value="">Todos</option>{aniosProy().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>}
         <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Estado</label><select value={v.estado} onChange={(e) => set("estado", e.target.value)} className={cls}><option value="">Todos</option>{estados.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
