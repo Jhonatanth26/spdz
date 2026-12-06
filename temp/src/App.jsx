@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v82";
+const VERSION_APP = "novedades v84";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8371,6 +8371,15 @@ function alertasDeActividades(actividades, proyectos, u) {
 // ===================== Estadísticas de Seguimiento =====================
 const COLOR_ESTADO_ACT = { por_iniciar: "#C8102E", en_proceso: "#E0A100", en_revision: "#2F6FDE", finalizada: "#2E8B57" };
 const avanceDe = (a) => (a.estado === "finalizada" ? 100 : Math.max(0, Math.min(100, Number(a.avance) || 0)));
+const Caja = ({ titulo, children, ayuda }) => (<div className="bg-white border border-slate-200 rounded-xl p-4"><div className="text-sm font-semibold text-slate-800">{titulo}</div>{ayuda && <div className="text-[11px] text-slate-400 mb-2">{ayuda}</div>}{children}</div>);
+const Kpi = ({ t, v, sub, c }) => (<div className="bg-white border border-slate-200 rounded-xl p-3"><div className="text-[11px] text-slate-500">{t}</div><div className="text-2xl font-semibold" style={{ color: c || "#1e293b" }}>{v}</div>{sub && <div className="text-[10px] text-slate-400">{sub}</div>}</div>);
+const Gauge = ({ valor }) => (
+  <div className="relative" style={{ height: 130 }}>
+    <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={[{ v: valor }, { v: 100 - valor }]} dataKey="v" startAngle={180} endAngle={0} cx="50%" cy="85%" innerRadius={70} outerRadius={95} stroke="none"><Cell fill="#2E8B57" /><Cell fill="#e5e7eb" /></Pie></PieChart></ResponsiveContainer>
+    <div className="absolute inset-x-0 bottom-1 text-center text-2xl font-semibold text-slate-800">{valor} %</div>
+  </div>
+);
+
 function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
   const [sub, setSub] = useState("empresa");
   const [f, setF] = useState({ desde: "", hasta: "", empresa: "", responsable: "", direccion: "" });
@@ -8410,14 +8419,6 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
   const COL_PROY = { "Por iniciar": "#C8102E", "En proceso": "#E0A100", "Finalizado": "#2E8B57" };
   const respOpc = [...new Set(filas.map(({ a }) => a.responsableId).filter(Boolean))].sort((x, y) => nomUsr(x).localeCompare(nomUsr(y), "es"));
   const inp = "border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-white";
-  const Caja = ({ titulo, children, ayuda }) => (<div className="bg-white border border-slate-200 rounded-xl p-4"><div className="text-sm font-semibold text-slate-800">{titulo}</div>{ayuda && <div className="text-[11px] text-slate-400 mb-2">{ayuda}</div>}{children}</div>);
-  const Kpi = ({ t, v, sub, c }) => (<div className="bg-white border border-slate-200 rounded-xl p-3"><div className="text-[11px] text-slate-500">{t}</div><div className="text-2xl font-semibold" style={{ color: c || "#1e293b" }}>{v}</div>{sub && <div className="text-[10px] text-slate-400">{sub}</div>}</div>);
-  const Gauge = ({ valor }) => (
-    <div className="relative" style={{ height: 130 }}>
-      <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={[{ v: valor }, { v: 100 - valor }]} dataKey="v" startAngle={180} endAngle={0} cx="50%" cy="85%" innerRadius={70} outerRadius={95} stroke="none"><Cell fill="#2E8B57" /><Cell fill="#e5e7eb" /></Pie></PieChart></ResponsiveContainer>
-      <div className="absolute inset-x-0 bottom-1 text-center text-2xl font-semibold text-slate-800">{valor} %</div>
-    </div>
-  );
   const sinDatos = <div className="text-xs text-slate-400 py-8 text-center">No hay tareas con estos filtros.</div>;
   return (
     <div className="space-y-4">
