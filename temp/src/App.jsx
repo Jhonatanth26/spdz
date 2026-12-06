@@ -15,6 +15,7 @@ import { COLUMNAS_EMPLEADOS, validarEmpleados, importarEmpleadosEnLotes } from "
 import { PALETAS, TEMA_ORIGINAL, aplicarTema, sanitizarTema, soportaTema, leerOriginal, estiloDocumento, generarEscala, parametrosDe } from "./lib/tema";
 import { filasExportarAreas, filasDirectoresValidos, filasInstruccionesAreas, validarAreas, registrosParaGuardarAreas } from "./lib/areasExcel";
 import { enviarCorreo } from "./lib/correo";
+import { MANUALES, MANUALES_ACTUALIZADOS } from "./lib/manualesData";
 import LoginReal from "./LoginReal";
 import { LOGO_FULL } from "./lib/logo"; // (ya no se usa en el menú; se deja por si otras pantallas lo necesitan)
 
@@ -22,6 +23,7 @@ import { LOGO_FULL } from "./lib/logo"; // (ya no se usa en el menú; se deja po
 const TONOS_MENU = {
   compras: { activo: "bg-[#F1EEC4] text-[#5A5300] shadow-[inset_3px_0_0_#6F6700]", chip: "bg-[#F1EEC4] text-[#5A5300]", barra: "bg-[#6F6700]", punto: "#6F6700" },
   autoridades: { activo: "bg-[#D9F0E3] text-[#1F6B43] shadow-[inset_3px_0_0_#2E8B57]", chip: "bg-[#D9F0E3] text-[#1F6B43]", barra: "bg-[#2E8B57]", punto: "#2E8B57" },
+  ayuda: { activo: "bg-[#E3ECF7] text-[#1F4E86] shadow-[inset_3px_0_0_#2F6FDE]", chip: "bg-[#E3ECF7] text-[#1F4E86]", barra: "bg-[#2F6FDE]", punto: "#2F6FDE" },
   proyectos: { activo: "bg-[#FBEEC3] text-[#7A5600] shadow-[inset_3px_0_0_#E0A100]", chip: "bg-[#FBEEC3] text-[#7A5600]", barra: "bg-[#E0A100]", punto: "#E0A100" },
 };
 
@@ -55,7 +57,7 @@ import {
   Calendar, Award, ArrowLeft, LayoutDashboard, ListChecks, BarChart3,
   DollarSign, PackageCheck, CalendarClock, Boxes, Users, Truck,
   Settings, Target, ClipboardList, Lock, LogOut, History, PenTool, ShieldCheck,
-  Paperclip, Mail, Camera, Timer, AlertTriangle, Info, Palette, Layers, MessageSquare, UserCircle, Send, CheckSquare, PanelLeftClose, PanelLeftOpen, Upload as UploadIcon, Bell, Archive, Copy, RefreshCw, MessageCircle,
+  Paperclip, Mail, Camera, Timer, AlertTriangle, Info, Palette, Layers, MessageSquare, UserCircle, Send, CheckSquare, PanelLeftClose, PanelLeftOpen, Upload as UploadIcon, Bell, Archive, Copy, RefreshCw, MessageCircle, BookOpen, HelpCircle,
 } from "lucide-react";
 import {
   BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip,
@@ -764,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v77";
+const VERSION_APP = "novedades v78";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8851,6 +8853,95 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
 
 function CampoRep({ label, children, className }) { return <div className={className}><label className="text-[11px] text-slate-500 block mb-0.5">{label}</label>{children}</div>; }
 
+// ===================== Ayuda: manuales dentro de la aplicación =====================
+const manualDeRol = (rol) => (MANUALES.find((m) => m.roles.includes(rol)) || MANUALES[0]).id;
+const CSS_MANUAL = `.manual-html{font-size:14px;line-height:1.6;color:#334155}.manual-html p{margin:0 0 .7em}.manual-html ul{list-style:disc;padding-left:1.4em;margin:0 0 .8em}.manual-html ol{list-style:decimal;padding-left:1.4em;margin:0 0 .8em}.manual-html li{margin:.25em 0}.manual-html li>p{margin:0}.manual-html strong{color:#1e293b}.manual-html table{border-collapse:collapse;width:100%;margin:.5em 0 1em;font-size:13px}.manual-html th,.manual-html td{border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top}.manual-html th{background:#f1f5f9;color:#334155}.manual-html img{max-width:100%;height:auto;border:1px solid #e2e8f0;border-radius:8px;margin:.4em 0}.manual-html em{color:#475569}`;
+function AyudaManuales({ rol, inicial }) {
+  const [busca, setBusca] = useState("");
+  const [abierto, setAbierto] = useState(null); // { manualId, seccionId }
+  const miManual = manualDeRol(rol);
+  useEffect(() => { if (inicial?.manualId) { setBusca(""); setAbierto({ manualId: inicial.manualId, seccionId: null }); } }, [inicial?.n]);
+  useEffect(() => {
+    if (!abierto) return;
+    const el = abierto.seccionId ? document.getElementById(`man-${abierto.manualId}-${abierto.seccionId}`) : null;
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); else window.scrollTo({ top: 0 });
+  }, [abierto]);
+  const terminos = textoSinTildes(busca).split(/\s+/).filter((t) => t.length > 1);
+  const resultados = useMemo(() => {
+    if (!terminos.length) return [];
+    const res = [];
+    MANUALES.forEach((m) => m.secciones.forEach((sec) => {
+      const t = textoSinTildes(`${sec.titulo} ${sec.texto}`);
+      if (!terminos.every((x) => t.includes(x))) return;
+      const tt = textoSinTildes(sec.titulo);
+      const puntos = terminos.reduce((a, x) => a + (tt.includes(x) ? 3 : 1), 0);
+      const base = textoSinTildes(sec.texto); const pos = Math.max(0, base.indexOf(terminos[0]));
+      res.push({ m, sec, puntos, snippet: (pos > 60 ? "…" : "") + sec.texto.slice(Math.max(0, pos - 60), pos + 160) + "…" });
+    }));
+    return res.sort((a, b) => b.puntos - a.puntos).slice(0, 25);
+  }, [busca]); // eslint-disable-line react-hooks/exhaustive-deps
+  const manual = abierto ? MANUALES.find((m) => m.id === abierto.manualId) : null;
+  const ordenados = [...MANUALES].sort((a, b) => (b.id === miManual) - (a.id === miManual));
+  return (
+    <div className="max-w-5xl">
+      <style>{CSS_MANUAL}</style>
+      <div className="flex items-center gap-2 mb-1"><BookOpen size={20} className="text-indigo-600" /><h2 className="text-lg font-semibold text-slate-800">Manuales y ayuda</h2></div>
+      <p className="text-sm text-slate-500 mb-4">Busca tu duda o abre el manual que necesitas. Actualizados al {fechaCortaRep(MANUALES_ACTUALIZADOS)}.</p>
+      <div className="relative mb-5">
+        <Search size={15} className="absolute left-3 top-3 text-slate-400" />
+        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Ej. registrar un envío, rechazar una tarea, cotización general…" className="w-full border border-slate-200 rounded-xl pl-9 pr-8 py-2.5 text-sm bg-white" />
+        {busca && <button title="Limpiar" onClick={() => setBusca("")} className="absolute right-3 top-2 text-slate-400 hover:text-slate-600 text-lg leading-none">×</button>}
+      </div>
+      {terminos.length > 0 ? (
+        <div className="space-y-2">
+          <div className="text-xs text-slate-500">{resultados.length ? `${resultados.length} resultado(s)` : "No encontré nada con esas palabras. Prueba con otra palabra más corta."}</div>
+          {resultados.map((r) => (
+            <button key={r.m.id + r.sec.id} onClick={() => { setBusca(""); setAbierto({ manualId: r.m.id, seccionId: r.sec.id }); }} className="w-full text-left bg-white border border-slate-200 rounded-xl p-3 hover:border-indigo-300">
+              <div className="text-[11px] text-slate-400">{r.m.titulo}</div>
+              <div className="text-sm font-semibold text-slate-800">{r.sec.titulo}</div>
+              <div className="text-xs text-slate-500 mt-1">{r.snippet}</div>
+            </button>
+          ))}
+        </div>
+      ) : manual ? (
+        <div>
+          <button onClick={() => setAbierto(null)} className="text-xs text-indigo-600 flex items-center gap-1 mb-3"><ArrowLeft size={13} /> Todos los manuales</button>
+          <div className="flex gap-6 items-start">
+            <nav className="hidden md:block w-56 shrink-0 sticky top-4 bg-white border border-slate-200 rounded-xl p-3">
+              <div className="text-xs font-semibold text-slate-700 mb-2">{manual.titulo}</div>
+              {manual.secciones.map((sec) => (
+                <button key={sec.id} onClick={() => setAbierto({ manualId: manual.id, seccionId: sec.id })} className={`block w-full text-left text-xs py-1 px-2 rounded-md hover:bg-slate-100 ${abierto.seccionId === sec.id ? "text-indigo-600 font-medium" : "text-slate-600"}`}>{sec.titulo}</button>
+              ))}
+            </nav>
+            <div className="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl p-5">
+              <h1 className="text-xl font-semibold text-slate-800 mb-4">{manual.titulo}</h1>
+              {manual.secciones.map((sec) => (
+                <section key={sec.id} id={`man-${manual.id}-${sec.id}`} className="mb-6 scroll-mt-4">
+                  <h3 className="text-base font-semibold text-slate-800 mb-2">{sec.titulo}</h3>
+                  <div className="manual-html" dangerouslySetInnerHTML={{ __html: sec.html }} />
+                </section>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-3">
+          {ordenados.map((m) => (
+            <button key={m.id} onClick={() => setAbierto({ manualId: m.id, seccionId: null })} className="text-left bg-white border border-slate-200 rounded-xl p-4 hover:border-indigo-300">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-sm font-semibold text-slate-800">{m.titulo}</div>
+                {m.id === miManual && <span className="text-[10px] bg-indigo-50 text-indigo-600 rounded-full px-2 py-0.5 shrink-0">Para tu rol</span>}
+              </div>
+              <div className="text-xs text-slate-500 mt-1">{m.descripcion}</div>
+              <div className="text-[11px] text-slate-400 mt-2">{m.secciones.length} secciones</div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, puedeGestionar, puedeAsignar, puedeVerTodos, onGuardar, onEliminar, onGuardarVarios }) {
   const [fEmpresa, setFEmpresa] = useState("");
   const [fResp, setFResp] = useState("");
@@ -9405,6 +9496,7 @@ export default function App() {
   const [duplicando, setDuplicando] = useState(null); // solicitud que se está duplicando (muestra la pregunta de precios)
   const [borrador, setBorrador] = useState(null); // datos de la copia que se está armando en «Nueva solicitud»
   const [perfil, setPerfil] = useState(false);
+  const [ayudaInicial, setAyudaInicial] = useState(null);
   const [menuExpandido, setMenuExpandido] = useState(true);
   const [gruposAbiertos, setGruposAbiertos] = useState({}); // vacío = todos plegados; se abre solo el grupo de la pantalla actual
   const [busquedaMenu, setBusquedaMenu] = useState("");
@@ -9621,6 +9713,9 @@ export default function App() {
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
       accesoProyectos && { id: "proyectos", icon: IconoSeguimiento, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
     ] },
+    { key: "ayuda", titulo: "Ayuda", tono: "ayuda", items: [
+      { id: "ayuda", icon: BookOpen, label: "Manuales y ayuda", desc: "Consulta cómo funciona cada módulo" },
+    ] },
   ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
 
   const NavBtn = ({ id, icon: Icon, label, badge, tono }) => (
@@ -9797,6 +9892,8 @@ export default function App() {
           <ReporteEvaluacionesProveedores solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} />
         ) : tab === "ordenesEnviadas" && puedeVerOrdenesEnviadas(currentUser) ? (
           <ReporteOrdenesEnviadas solicitudes={solicitudes} proveedores={proveedores} empresas={empresas} onAbrir={setAbierta} currentUser={currentUser} onActualizar={actualizarSolicitud} />
+        ) : tab === "ayuda" ? (
+          <AyudaManuales rol={currentUser.rol} inicial={ayudaInicial} />
         ) : tab === "reportabilidad" && accesoReportes ? (
           <ReportabilidadAutoridades reportes={reportes} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarReportes(currentUser)} puedeAsignar={puedeAsignarReportes(currentUser)} puedeVerTodos={verTodosReportes} onGuardar={guardarReporte} onEliminar={eliminarReporte} onGuardarVarios={importarReportes} />
         ) : tab === "proyectos" && accesoProyectos ? (
@@ -9839,6 +9936,9 @@ export default function App() {
     </div>
     {duplicando && <DuplicarModal solicitud={duplicando} onCancelar={() => setDuplicando(null)} onConfirmar={confirmarDuplicado} />}
     <ToastHost toasts={toasts} onCerrar={cerrarToast} />
+    {tab !== "ayuda" && (
+      <button title="Ayuda: abrir el manual de esta pantalla" onClick={() => { setAyudaInicial({ manualId: tab === "reportabilidad" ? "reportes" : tab === "proyectos" ? "seguimiento" : manualDeRol(currentUser.rol), n: Date.now() }); setTab("ayuda"); setAbierta(null); setCreando(false); setPerfil(false); }} className="fixed bottom-5 right-5 print:hidden z-40 bg-indigo-600 text-white rounded-full shadow-lg w-11 h-11 flex items-center justify-center hover:bg-indigo-700"><HelpCircle size={22} /></button>
+    )}
     </UnidadesContext.Provider>
     </ToastContext.Provider>
   );
