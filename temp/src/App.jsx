@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v79";
+const VERSION_APP = "novedades v80";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8481,6 +8481,20 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
   );
 }
 
+function PantallaEstadisticasSeguimiento({ proyectos, actividades, empresas, usuarios, areas, currentUser, puedeGestionar, puedeVerTodos }) {
+  const yo = currentUser.id;
+  const esMio = (p) => p.creadoPor === yo || p.responsableId === yo;
+  const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => esMio(p) || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && (a.responsableId === yo || a.directorId === yo)));
+  const filas = visibles.flatMap((p) => { const acts = actividades.filter((a) => a.proyectoId === p.id); return ((puedeGestionar || puedeVerTodos || p.directorId === yo || esMio(p)) ? acts : acts.filter((a) => a.responsableId === yo || a.directorId === yo)).map((a) => ({ a, p })); });
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-1"><BarChart3 size={20} className="text-indigo-600" /><h2 className="text-lg font-semibold text-slate-800">Estadísticas de seguimiento</h2></div>
+      <p className="text-sm text-slate-500 mb-4">Avance, ranking y cumplimiento de las tareas{puedeVerTodos ? "" : " en las que participas"}.</p>
+      <EstadisticasSeguimiento filas={filas} empresas={empresas} usuarios={usuarios} areas={areas} />
+    </div>
+  );
+}
+
 function ProyectosActividades({ proyectos, actividades, empresas, usuarios, areas = [], currentUser, puedeGestionar, puedeCrear, puedeVerTodos, puedeConfigurarResumen, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
   const { mostrar: mostrarToast } = useToast();
   const yo = currentUser.id;
@@ -8889,12 +8903,10 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
         <Tarjeta titulo="Vencen en 7 días" valor={gen.porVencer} tono={gen.porVencer ? "amarillo" : undefined} sub="También salen en la campanita" />
       </div>
       <div className="flex gap-2 border-b border-slate-200">
-        {[["proyectos", `Proyectos (${filas.length})`], ["tareas", `Tareas (${filasActs.length})`], ["estadisticas", "Estadísticas"]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+        {[["proyectos", `Proyectos (${filas.length})`], ["tareas", `Tareas (${filasActs.length})`] ].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
       </div>
-      {vista !== "estadisticas" && renderFiltros(fl, setFl, { responsables: responsablesDe(visibles.flatMap((p) => [p.responsableId, ...visActsDe(p).map((a) => a.responsableId)])), estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
-      {vista === "estadisticas" ? (
-        <EstadisticasSeguimiento filas={visibles.flatMap((p) => visActsDe(p).map((a) => ({ a, p })))} empresas={empresas} usuarios={usuarios} areas={areas} />
-      ) : vista === "tareas" ? (
+      {renderFiltros(fl, setFl, { responsables: responsablesDe(visibles.flatMap((p) => [p.responsableId, ...visActsDe(p).map((a) => a.responsableId)])), estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
+      {vista === "tareas" ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm text-slate-600"><span>Mostrar:</span>
             {[["mias", "Mis tareas"], ["todas", "Todas las que puedo ver"]].map(([k, l]) => <button key={k} onClick={() => setAlcanceActs(k)} className={`text-xs rounded-full px-3 py-1 border ${alcanceActs === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{l}</button>)}
@@ -9826,6 +9838,7 @@ export default function App() {
       accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
     ] },
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
+      accesoProyectos && { id: "estadisticasSeg", icon: BarChart3, label: "Estadísticas de seguimiento", desc: "Avance, ranking y cumplimiento de tareas" },
       accesoProyectos && { id: "proyectos", icon: IconoSeguimiento, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
     ] },
     { key: "ayuda", titulo: "Ayuda", tono: "ayuda", items: [
@@ -10011,6 +10024,8 @@ export default function App() {
           <AyudaManuales rol={currentUser.rol} inicial={ayudaInicial} />
         ) : tab === "reportabilidad" && accesoReportes ? (
           <ReportabilidadAutoridades reportes={reportes} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarReportes(currentUser)} puedeAsignar={puedeAsignarReportes(currentUser)} puedeVerTodos={verTodosReportes} onGuardar={guardarReporte} onEliminar={eliminarReporte} onGuardarVarios={importarReportes} />
+        ) : tab === "estadisticasSeg" && accesoProyectos ? (
+          <PantallaEstadisticasSeguimiento proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} areas={areas} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeVerTodos={verTodosProyectos} />
         ) : tab === "proyectos" && accesoProyectos ? (
           <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} areas={areas} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeCrear={puedeCrearProyectos(currentUser)} puedeVerTodos={verTodosProyectos} puedeConfigurarResumen={puedeConfigurarResumenProyectos(currentUser)} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
         ) : tab === "planInversion" && puedeVerPlanInversion(currentUser) ? (
