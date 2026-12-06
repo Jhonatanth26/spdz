@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v78";
+const VERSION_APP = "novedades v79";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8368,7 +8368,120 @@ function alertasDeActividades(actividades, proyectos, u) {
   return out.sort((x, y) => x.orden - y.orden);
 }
 
-function ProyectosActividades({ proyectos, actividades, empresas, usuarios, currentUser, puedeGestionar, puedeCrear, puedeVerTodos, puedeConfigurarResumen, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
+// ===================== Estadísticas de Seguimiento =====================
+const COLOR_ESTADO_ACT = { por_iniciar: "#C8102E", en_proceso: "#E0A100", en_revision: "#2F6FDE", finalizada: "#2E8B57" };
+const avanceDe = (a) => (a.estado === "finalizada" ? 100 : Math.max(0, Math.min(100, Number(a.avance) || 0)));
+function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
+  const [sub, setSub] = useState("empresa");
+  const [f, setF] = useState({ desde: "", hasta: "", empresa: "", responsable: "" });
+  const nomUsr = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
+  const nomEmp = (id) => empresas.find((e) => e.id === id)?.nombre || "Sin empresa";
+  const nomArea = (id) => { const u = usuarios.find((x) => x.id === id); return areas.find((x) => x.id === u?.areaId)?.nombre || "Sin área"; };
+  const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+  const rapido = (tipo) => {
+    const h = new Date(); const y = h.getFullYear(); const m = h.getMonth();
+    if (tipo === "mes") setF((p) => ({ ...p, desde: isoDeFechaLocal(new Date(y, m, 1)), hasta: isoDeFechaLocal(new Date(y, m + 1, 0)) }));
+    else if (tipo === "6m") setF((p) => ({ ...p, desde: isoDeFechaLocal(new Date(y, m - 5, 1)), hasta: isoDeFechaLocal(new Date(y, m + 1, 0)) }));
+    else if (tipo === "anio") setF((p) => ({ ...p, desde: `${y}-01-01`, hasta: `${y}-12-31` }));
+    else setF((p) => ({ ...p, desde: "", hasta: "" }));
+  };
+  const datos = filas.map(({ a, p }) => ({ a, p, emp: a.empresaId || p?.empresaId || "", fecha: a.fechaEstimada || a.fechaInicio || "" }))
+    .filter((d) => (!f.desde || (d.fecha && d.fecha >= f.desde)) && (!f.hasta || (d.fecha && d.fecha <= f.hasta)) && (!f.empresa || d.emp === f.empresa) && (!f.responsable || d.a.responsableId === f.responsable));
+  const acts = datos.map((d) => d.a);
+  const gen = metricasAct(acts);
+  const prom = (arr) => (arr.length ? Math.round(arr.reduce((t, a) => t + avanceDe(a), 0) / arr.length) : 0);
+  const pct = (n, t) => (t ? Math.round((n * 1000) / t) / 10 : 0);
+  const porEstado = Object.entries(ESTADOS_ACT).map(([k, v]) => { const g = acts.filter((a) => a.estado === k); return { clave: k, nombre: v.label, valor: g.length, avance: prom(g) }; });
+  const agrupa = (clave) => { const m = new Map(); datos.forEach((d) => { const k = clave(d); m.set(k, [...(m.get(k) || []), d.a]); }); return [...m.entries()].map(([k, g]) => ({ k, g })); };
+  const porEmpresa = agrupa((d) => d.emp).map(({ k, g }) => ({ nombre: nomEmp(k), tareas: g.length, avance: prom(g), fin: g.filter((a) => a.estado === "finalizada").length })).sort((x, y) => y.tareas - x.tareas);
+  const porArea = agrupa((d) => nomArea(d.a.responsableId)).map(({ k, g }) => ({ name: k, value: g.length })).sort((x, y) => y.value - x.value);
+  const PALETA = ["#2E8B57", "#E0A100", "#6F6700", "#2F6FDE", "#C8102E", "#6B7280", "#8B5CF6", "#0891B2"];
+  const meses = [...new Set(datos.map((d) => d.fecha.slice(0, 7)).filter(Boolean))].sort().map((m) => { const g = datos.filter((d) => d.fecha.startsWith(m)).map((d) => d.a); return { mes: `${MESES_REP[Number(m.slice(5, 7)) - 1]}-${m.slice(2, 4)}`, Programadas: g.length, Finalizadas: g.filter((a) => a.estado === "finalizada").length }; });
+  const empleados = agrupa((d) => d.a.responsableId || "").map(({ k, g }) => {
+    const n = g.length; const c = (e) => g.filter((a) => a.estado === e).length;
+    const fin = c("finalizada"); const proc = c("en_proceso") + c("en_revision");
+    return { id: k, nombre: nomUsr(k), n, fin, proc, ini: c("por_iniciar"), venc: g.filter(actVencida).length, avance: prom(g), puntos: Math.round((80 * fin / n + 20 * proc / n) * 10) / 10 };
+  }).sort((x, y) => y.puntos - x.puntos || y.n - x.n);
+  const respOpc = [...new Set(filas.map(({ a }) => a.responsableId).filter(Boolean))].sort((x, y) => nomUsr(x).localeCompare(nomUsr(y), "es"));
+  const inp = "border border-slate-200 rounded-lg px-2 py-1.5 text-xs bg-white";
+  const Caja = ({ titulo, children, ayuda }) => (<div className="bg-white border border-slate-200 rounded-xl p-4"><div className="text-sm font-semibold text-slate-800">{titulo}</div>{ayuda && <div className="text-[11px] text-slate-400 mb-2">{ayuda}</div>}{children}</div>);
+  const Kpi = ({ t, v, sub, c }) => (<div className="bg-white border border-slate-200 rounded-xl p-3"><div className="text-[11px] text-slate-500">{t}</div><div className="text-2xl font-semibold" style={{ color: c || "#1e293b" }}>{v}</div>{sub && <div className="text-[10px] text-slate-400">{sub}</div>}</div>);
+  const Gauge = ({ valor }) => (
+    <div className="relative" style={{ height: 130 }}>
+      <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={[{ v: valor }, { v: 100 - valor }]} dataKey="v" startAngle={180} endAngle={0} cx="50%" cy="85%" innerRadius={70} outerRadius={95} stroke="none"><Cell fill="#2E8B57" /><Cell fill="#e5e7eb" /></Pie></PieChart></ResponsiveContainer>
+      <div className="absolute inset-x-0 bottom-1 text-center text-2xl font-semibold text-slate-800">{valor} %</div>
+    </div>
+  );
+  const sinDatos = <div className="text-xs text-slate-400 py-8 text-center">No hay tareas con estos filtros.</div>;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3 bg-white border border-slate-200 rounded-xl p-3">
+        <div><div className="text-[11px] text-slate-500 mb-1">Fecha estimada desde</div><input type="date" value={f.desde} onChange={(e) => set("desde", e.target.value)} className={inp} /></div>
+        <div><div className="text-[11px] text-slate-500 mb-1">hasta</div><input type="date" value={f.hasta} min={f.desde || undefined} onChange={(e) => set("hasta", e.target.value)} className={inp} /></div>
+        <div className="flex gap-1">{[["mes", "Este mes"], ["6m", "6 meses"], ["anio", "Este año"], ["todo", "Todo"]].map(([k, l]) => <button key={k} onClick={() => rapido(k)} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1.5 hover:bg-slate-50">{l}</button>)}</div>
+        <div><div className="text-[11px] text-slate-500 mb-1">Empresa</div><select value={f.empresa} onChange={(e) => set("empresa", e.target.value)} className={inp}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+        <div><div className="text-[11px] text-slate-500 mb-1">Responsable</div><select value={f.responsable} onChange={(e) => set("responsable", e.target.value)} className={inp}><option value="">Todos</option>{respOpc.map((id) => <option key={id} value={id}>{nomUsr(id)}</option>)}</select></div>
+      </div>
+      <div className="flex gap-2 border-b border-slate-200">
+        {[["empresa", "Avance por empresa"], ["ranking", "Ranking por empleado"], ["empleado", "Avance de tareas por empleado"]].map(([k, l]) => <button key={k} onClick={() => setSub(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${sub === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+      </div>
+      {!acts.length ? sinDatos : sub === "empresa" ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <Kpi t="Tareas programadas" v={acts.length} />
+            <Kpi t="Avance promedio" v={`${prom(acts)}%`} />
+            <Kpi t="Finalizadas" v={`${pct(porEstado[3].valor, acts.length)}%`} sub={`${porEstado[3].valor} de ${acts.length}`} c="#2E8B57" />
+            <Kpi t="Vencidas sin entregar" v={gen.vencidas} c={gen.vencidas ? "#C8102E" : undefined} />
+            <Kpi t="Cumplimiento" v={gen.cumplimiento == null ? "—" : `${gen.cumplimiento}%`} sub="Entregadas a tiempo" />
+          </div>
+          <div className="grid lg:grid-cols-2 gap-4">
+            <Caja titulo="Tareas programadas por empresa">
+              <table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">Empresa</th><th className="px-2 py-1.5">Tareas</th><th className="px-2 py-1.5 w-1/3"></th><th className="px-2 py-1.5 text-right">% avance</th></tr></thead>
+                <tbody>{porEmpresa.map((x) => <tr key={x.nombre} className="border-t border-slate-100"><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.tareas}</td><td className="px-2 py-1.5"><div className="h-2 bg-slate-100 rounded"><div className="h-2 rounded bg-indigo-500" style={{ width: `${(x.tareas / porEmpresa[0].tareas) * 100}%` }} /></div></td><td className="px-2 py-1.5 text-right">{x.avance}%</td></tr>)}</tbody></table>
+            </Caja>
+            <Caja titulo="Estado de cumplimiento">
+              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={porEstado.filter((e) => e.valor)} dataKey="valor" nameKey="nombre" outerRadius={80} label={({ percent }) => `${Math.round(percent * 100)}%`}>{porEstado.filter((e) => e.valor).map((e) => <Cell key={e.clave} fill={COLOR_ESTADO_ACT[e.clave]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div>
+            </Caja>
+            <Caja titulo="Tareas programadas por área" ayuda="Según el área de la persona responsable">
+              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={porArea} dataKey="value" nameKey="name" outerRadius={80} label={({ percent }) => `${Math.round(percent * 100)}%`}>{porArea.map((x, i) => <Cell key={x.name} fill={PALETA[i % PALETA.length]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div>
+            </Caja>
+            <Caja titulo="Tareas por mes" ayuda="Según la fecha estimada de entrega">
+              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={meses}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="mes" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Bar dataKey="Programadas" fill="#6F6700" /><Bar dataKey="Finalizadas" fill="#2E8B57" /></BarChart></ResponsiveContainer></div>
+            </Caja>
+          </div>
+        </div>
+      ) : sub === "ranking" ? (
+        <div className="space-y-4">
+          <Caja titulo="Ranking (80% finalizadas, 20% en proceso)" ayuda="Puntuación de 0 a 100 = 80 × (tareas finalizadas ÷ total) + 20 × (tareas en proceso o por aprobar ÷ total)">
+            <div style={{ height: Math.max(180, empleados.length * 38 + 40) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={empleados} layout="vertical" margin={{ left: 20, right: 30 }}><CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="nombre" width={170} tick={{ fontSize: 11 }} /><Tooltip formatter={(v) => [v, "Puntuación"]} /><Bar dataKey="puntos" name="Puntuación" fill="#2E8B57" /></BarChart></ResponsiveContainer></div>
+          </Caja>
+          <Caja titulo="Detalle por empleado">
+            <div className="overflow-x-auto"><table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">#</th><th className="px-2 py-1.5">Empleado</th><th className="px-2 py-1.5">Tareas</th><th className="px-2 py-1.5">Finalizadas</th><th className="px-2 py-1.5">En proceso / por aprobar</th><th className="px-2 py-1.5">Por iniciar</th><th className="px-2 py-1.5">Vencidas</th><th className="px-2 py-1.5">Avance</th><th className="px-2 py-1.5 text-right">Puntuación</th></tr></thead>
+              <tbody>{empleados.map((x, i) => <tr key={x.id} className="border-t border-slate-100"><td className="px-2 py-1.5 text-slate-400">{i + 1}</td><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.n}</td><td className="px-2 py-1.5">{x.fin}</td><td className="px-2 py-1.5">{x.proc}</td><td className="px-2 py-1.5">{x.ini}</td><td className={`px-2 py-1.5 ${x.venc ? "text-rose-700 font-medium" : ""}`}>{x.venc}</td><td className="px-2 py-1.5">{x.avance}%</td><td className="px-2 py-1.5 text-right font-semibold">{x.puntos}</td></tr>)}</tbody></table></div>
+          </Caja>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid lg:grid-cols-3 gap-4">
+            <Caja titulo="% Avance de tareas" ayuda="Promedio del % de avance de cada tarea"><Gauge valor={prom(acts)} /></Caja>
+            <div className="lg:col-span-2"><Caja titulo="Avance por estado">
+              <table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">Estado</th><th className="px-2 py-1.5">Tareas</th><th className="px-2 py-1.5 text-right">% avance</th></tr></thead>
+                <tbody>{porEstado.map((e) => <tr key={e.clave} className="border-t border-slate-100"><td className="px-2 py-1.5"><span className="inline-block w-2 h-2 rounded-full mr-2" style={{ background: COLOR_ESTADO_ACT[e.clave] }} />{e.nombre}</td><td className="px-2 py-1.5">{e.valor}</td><td className="px-2 py-1.5 text-right">{e.valor ? `${e.avance}%` : "—"}</td></tr>)}
+                  <tr className="border-t border-slate-300 font-semibold"><td className="px-2 py-1.5">Total</td><td className="px-2 py-1.5">{acts.length}</td><td className="px-2 py-1.5 text-right">{prom(acts)}%</td></tr></tbody></table>
+            </Caja></div>
+          </div>
+          <Caja titulo="Total de tareas por empleado" ayuda="El % de avance de cada tarea aparece en la columna de su estado">
+            <div className="overflow-x-auto"><table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">Responsable</th><th className="px-2 py-1.5">Tarea</th>{porEstado.slice().reverse().map((e) => <th key={e.clave} className="px-2 py-1.5 text-center">{e.nombre}</th>)}<th className="px-2 py-1.5 text-center">Total</th></tr></thead>
+              <tbody>{empleados.flatMap((emp) => datos.filter((d) => (d.a.responsableId || "") === emp.id).sort((x, y) => (x.a.fechaEstimada || "").localeCompare(y.a.fechaEstimada || "")).map((d, i) => (
+                <tr key={d.a.id} className={`border-t ${i === 0 ? "border-slate-300" : "border-slate-100"}`}><td className="px-2 py-1.5 font-medium text-slate-700 align-top">{i === 0 ? emp.nombre : ""}</td><td className="px-2 py-1.5">{d.a.descripcion}</td>{["finalizada", "en_revision", "en_proceso", "por_iniciar"].map((k) => <td key={k} className="px-2 py-1.5 text-center text-slate-600">{d.a.estado === k ? `${avanceDe(d.a)} %` : "—"}</td>)}<td className="px-2 py-1.5 text-center font-semibold">{avanceDe(d.a)} %</td></tr>)))}</tbody></table></div>
+          </Caja>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProyectosActividades({ proyectos, actividades, empresas, usuarios, areas = [], currentUser, puedeGestionar, puedeCrear, puedeVerTodos, puedeConfigurarResumen, parametros = [], guardarParametro, onGuardarProyecto, onEliminarProyecto, onGuardarActividad, onGuardarActividades, onEliminarActividad, proyectoInicial }) {
   const { mostrar: mostrarToast } = useToast();
   const yo = currentUser.id;
   const [abiertoId, setAbiertoId] = useState(proyectoInicial || null);
@@ -8776,10 +8889,12 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, curr
         <Tarjeta titulo="Vencen en 7 días" valor={gen.porVencer} tono={gen.porVencer ? "amarillo" : undefined} sub="También salen en la campanita" />
       </div>
       <div className="flex gap-2 border-b border-slate-200">
-        {[["proyectos", `Proyectos (${filas.length})`], ["tareas", `Tareas (${filasActs.length})`]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
+        {[["proyectos", `Proyectos (${filas.length})`], ["tareas", `Tareas (${filasActs.length})`], ["estadisticas", "Estadísticas"]].map(([k, l]) => <button key={k} onClick={() => cambiarVista(k)} className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${vista === k ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500"}`}>{l}</button>)}
       </div>
-      {renderFiltros(fl, setFl, { responsables: responsablesDe(visibles.flatMap((p) => [p.responsableId, ...visActsDe(p).map((a) => a.responsableId)])), estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
-      {vista === "tareas" ? (
+      {vista !== "estadisticas" && renderFiltros(fl, setFl, { responsables: responsablesDe(visibles.flatMap((p) => [p.responsableId, ...visActsDe(p).map((a) => a.responsableId)])), estados: vista === "proyectos" ? ESTADOS_PROY : ESTADOS_ACT_OPC, fechas: vista === "proyectos" ? "Periodo del proyecto" : "Fecha estimada" })}
+      {vista === "estadisticas" ? (
+        <EstadisticasSeguimiento filas={visibles.flatMap((p) => visActsDe(p).map((a) => ({ a, p })))} empresas={empresas} usuarios={usuarios} areas={areas} />
+      ) : vista === "tareas" ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm text-slate-600"><span>Mostrar:</span>
             {[["mias", "Mis tareas"], ["todas", "Todas las que puedo ver"]].map(([k, l]) => <button key={k} onClick={() => setAlcanceActs(k)} className={`text-xs rounded-full px-3 py-1 border ${alcanceActs === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>{l}</button>)}
@@ -9897,7 +10012,7 @@ export default function App() {
         ) : tab === "reportabilidad" && accesoReportes ? (
           <ReportabilidadAutoridades reportes={reportes} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarReportes(currentUser)} puedeAsignar={puedeAsignarReportes(currentUser)} puedeVerTodos={verTodosReportes} onGuardar={guardarReporte} onEliminar={eliminarReporte} onGuardarVarios={importarReportes} />
         ) : tab === "proyectos" && accesoProyectos ? (
-          <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeCrear={puedeCrearProyectos(currentUser)} puedeVerTodos={verTodosProyectos} puedeConfigurarResumen={puedeConfigurarResumenProyectos(currentUser)} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
+          <ProyectosActividades proyectos={proyectos} actividades={actividadesProy} empresas={empresas} usuarios={usuarios} areas={areas} currentUser={currentUser} puedeGestionar={puedeGestionarProyectos(currentUser)} puedeCrear={puedeCrearProyectos(currentUser)} puedeVerTodos={verTodosProyectos} puedeConfigurarResumen={puedeConfigurarResumenProyectos(currentUser)} parametros={parametros} guardarParametro={guardarParametro} onGuardarProyecto={guardarProyecto} onEliminarProyecto={eliminarProyecto} onGuardarActividad={guardarActividadProy} onGuardarActividades={guardarActividadesProy} onEliminarActividad={eliminarActividadProy} proyectoInicial={proyectoInicial} />
         ) : tab === "planInversion" && puedeVerPlanInversion(currentUser) ? (
           <PlanInversion empresas={empresas} currentUser={currentUser} solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} onActualizarSolicitud={actualizarSolicitudDB} />
         ) : tab === "catalogos" && puedeVerCatalogos(currentUser) ? (
