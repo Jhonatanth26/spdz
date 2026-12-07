@@ -1,9 +1,22 @@
 import React, { useState, useEffect } from "react";
 import { Lock } from "lucide-react";
 import { supabase } from "./lib/supabaseClient";
-import { LOGO_FULL } from "./lib/logo";
 
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
+
+// Logo Gestión CAP (Compras · Autoridades · Proyectos)
+const LogoCAP = ({ className }) => (
+  <svg role="img" aria-label="Gestión CAP" viewBox="0 0 340 96" className={className} fontFamily="Inter, Arial, sans-serif">
+    <g style={{ mixBlendMode: "multiply" }}>
+      <circle cx="46" cy="32" r="24" fill="#6F6700" opacity=".88" /><circle cx="30" cy="62" r="24" fill="#2E8B57" opacity=".88" /><circle cx="62" cy="62" r="24" fill="#E0A100" opacity=".88" />
+    </g>
+    <text x="46" y="37.5" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff">C</text>
+    <text x="24" y="68" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff">A</text>
+    <text x="68" y="68" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff">P</text>
+    <text x="100" y="48" fontSize="30" fontWeight="700" fill="#2F3A1F">Gestión CAP</text>
+    <text x="101" y="70" fontSize="12.5" fill="#6B7280" letterSpacing=".3">Compras · Autoridades · Proyectos</text>
+  </svg>
+);
 
 function LoginReal({ onIniciarSesion }) {
   const [email, setEmail] = useState("");
@@ -44,7 +57,7 @@ function LoginReal({ onIniciarSesion }) {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       <div className="bg-white border border-slate-200 rounded-2xl p-8 w-full max-w-sm">
         <div className="flex items-center gap-2 mb-6">
-          <img src={LOGO_FULL} alt="SiCompras" className="h-9 w-auto" />
+          <LogoCAP className="h-14 w-auto" />
         </div>
         {MODO_DEMO && <div className="mb-4 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Versión de prueba con datos de ejemplo. No ingreses información real: otras personas también la están probando.</div>}
         {registro && (<>
