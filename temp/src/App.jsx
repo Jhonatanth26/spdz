@@ -766,15 +766,17 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v84";
+const VERSION_APP = "novedades v86";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
 const directorDelArea = (areaId, usuarios) => (__directorPorArea[areaId] ? usuarios.find((u) => u.id === __directorPorArea[areaId]) || null : usuarios.find((u) => esDirectorDeArea(u, areaId)) || null);
 const puedeAprobarDirector = (u, s) => u.rol === "Administrador" || (tienePermiso(u.rol, "aprobar_director") && esDirectorDeArea(u, s.areaId));
 // mapeo de la tabla "areas": director_id solo viaja si hay director o si la columna ya existe (así no falla antes de correr el SQL)
-const areaDesdeDb = (r) => ({ id: r.id, nombre: r.nombre, presupuesto: r.presupuesto_mensual, directorId: r.director_id || "", _hayColDirector: r.director_id !== undefined });
-const areaHaciaDb = (r) => ({ id: r.id, nombre: r.nombre, presupuesto_mensual: Number(r.presupuesto) || 0, ...((r.directorId || r._hayColDirector) ? { director_id: r.directorId || null } : {}) });
+// las tres direcciones de la empresa: cada área del Catálogo se asigna a una
+const DIRECCIONES = ["Dirección Operativa", "Dirección Administrativa y Financiera", "Dirección de Asuntos Legales"];
+const areaDesdeDb = (r) => ({ id: r.id, nombre: r.nombre, presupuesto: r.presupuesto_mensual, directorId: r.director_id || "", direccion: r.direccion || "", _hayColDirector: r.director_id !== undefined, _hayColDireccion: r.direccion !== undefined });
+const areaHaciaDb = (r) => ({ id: r.id, nombre: r.nombre, presupuesto_mensual: Number(r.presupuesto) || 0, ...((r.directorId || r._hayColDirector) ? { director_id: r.directorId || null } : {}), ...((r.direccion || r._hayColDireccion) ? { direccion: r.direccion || null } : {}) });
 const puedeGestionarCotizaciones = (u) => tienePermiso(u.rol, "gestionar_cotizaciones");
 const puedeAprobarFinanciera = (u) => tienePermiso(u.rol, "aprobar_financiera");
 const puedeAprobarGerencia = (u) => tienePermiso(u.rol, "aprobar_gerencia");
@@ -8128,8 +8130,9 @@ function Catalogos({
               { key: "nombre", label: "Nombre" },
               { key: "presupuesto", label: "Presupuesto mensual", type: "number" },
               { key: "directorId", label: "Director responsable", type: "select", options: usuarios.filter((u) => ROLES_ASIGNABLES_DIRECTOR.includes(u.rol)).map((u) => ({ value: u.id, label: u.nombre })), soloAdmin: true },
+              { key: "direccion", label: "Dirección", type: "select", options: DIRECCIONES.map((d) => ({ value: d, label: d })) },
             ]}
-            datos={areas} onGuardar={guardarArea} onEliminar={eliminarArea} plantilla={{ nombre: "", presupuesto: 0, directorId: "" }} />
+            datos={areas} onGuardar={guardarArea} onEliminar={eliminarArea} plantilla={{ nombre: "", presupuesto: 0, directorId: "", direccion: "" }} />
         </>
       )}
       {sub === "departamentos" && (
@@ -8385,8 +8388,8 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
   const [f, setF] = useState({ desde: "", hasta: "", empresa: "", responsable: "", direccion: "" });
   const nomUsr = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
   const nomEmp = (id) => empresas.find((e) => e.id === id)?.nombre || "Sin empresa";
-  const areaIdDe = (id) => usuarios.find((x) => x.id === id)?.areaId || "";
-  const nomDir = (aid) => areas.find((x) => x.id === aid)?.nombre || "Sin dirección";
+  const dirDe = (id) => areas.find((x) => x.id === usuarios.find((u) => u.id === id)?.areaId)?.direccion || "";
+  const nomDir = (d) => d || "Sin dirección asignada";
   const nomArea = (id) => { const u = usuarios.find((x) => x.id === id); return areas.find((x) => x.id === u?.areaId)?.nombre || "Sin área"; };
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const rapido = (tipo) => {
@@ -8396,7 +8399,7 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
     else if (tipo === "anio") setF((p) => ({ ...p, desde: `${y}-01-01`, hasta: `${y}-12-31` }));
     else setF((p) => ({ ...p, desde: "", hasta: "" }));
   };
-  const datos = filas.map(({ a, p }) => ({ a, p, emp: a.empresaId || p?.empresaId || "", fecha: a.fechaEstimada || a.fechaInicio || "", dir: areaIdDe(a.responsableId) }))
+  const datos = filas.map(({ a, p }) => ({ a, p, emp: a.empresaId || p?.empresaId || "", fecha: a.fechaEstimada || a.fechaInicio || "", dir: dirDe(a.responsableId) }))
     .filter((d) => (!f.desde || (d.fecha && d.fecha >= f.desde)) && (!f.hasta || (d.fecha && d.fecha <= f.hasta)) && (!f.empresa || d.emp === f.empresa) && (!f.responsable || d.a.responsableId === f.responsable) && (!f.direccion || d.dir === f.direccion));
   const acts = datos.map((d) => d.a);
   const gen = metricasAct(acts);
@@ -8427,7 +8430,7 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
         <div><div className="text-[11px] text-slate-500 mb-1">hasta</div><input type="date" value={f.hasta} min={f.desde || undefined} onChange={(e) => set("hasta", e.target.value)} className={inp} /></div>
         <div className="flex gap-1">{[["mes", "Este mes"], ["6m", "6 meses"], ["anio", "Este año"], ["todo", "Todo"]].map(([k, l]) => <button key={k} onClick={() => rapido(k)} className="text-[11px] border border-slate-200 text-slate-600 rounded-md px-2 py-1.5 hover:bg-slate-50">{l}</button>)}</div>
         <div><div className="text-[11px] text-slate-500 mb-1">Empresa</div><select value={f.empresa} onChange={(e) => set("empresa", e.target.value)} className={inp}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
-        <div><div className="text-[11px] text-slate-500 mb-1">Dirección</div><select value={f.direccion} onChange={(e) => set("direccion", e.target.value)} className={inp}><option value="">Todas</option>{areas.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></div>
+        <div><div className="text-[11px] text-slate-500 mb-1">Dirección</div><select value={f.direccion} onChange={(e) => set("direccion", e.target.value)} className={inp}><option value="">Todas</option>{DIRECCIONES.map((x) => <option key={x} value={x}>{x}</option>)}</select></div>
         <div><div className="text-[11px] text-slate-500 mb-1">Responsable</div><select value={f.responsable} onChange={(e) => set("responsable", e.target.value)} className={inp}><option value="">Todos</option>{respOpc.map((id) => <option key={id} value={id}>{nomUsr(id)}</option>)}</select></div>
       </div>
       <div className="flex gap-2 border-b border-slate-200">
@@ -8460,7 +8463,7 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
         </div>
       ) : sub === "direccion" ? (
         <div className="space-y-4">
-          <Caja titulo="Tareas por dirección y estado" ayuda="Dirección = área de la persona responsable de la tarea">
+          <Caja titulo="Tareas por dirección y estado" ayuda="Dirección según el área de la persona responsable de la tarea">
             <div style={{ height: Math.max(180, porDireccion.length * 44 + 60) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={porDireccion} layout="vertical" margin={{ left: 20, right: 30 }}><CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="nombre" width={150} tick={{ fontSize: 11 }} /><Tooltip /><Legend />
               <Bar dataKey="fin" name="Finalizadas" stackId="a" fill={COLOR_ESTADO_ACT.finalizada} /><Bar dataKey="rev" name="Por aprobar" stackId="a" fill={COLOR_ESTADO_ACT.en_revision} /><Bar dataKey="proc" name="En proceso" stackId="a" fill={COLOR_ESTADO_ACT.en_proceso} /><Bar dataKey="ini" name="Por iniciar" stackId="a" fill={COLOR_ESTADO_ACT.por_iniciar} /></BarChart></ResponsiveContainer></div>
           </Caja>
@@ -8577,7 +8580,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
 
   // ---------- filtros (proyecto, responsable, empresa, estado y rango de fechas) ----------
   const coincide = (texto, q) => !String(q || "").trim() || textoSinTildes(texto || "").includes(textoSinTildes(q));
-  const areaDeUsr = (id) => usuarios.find((u) => u.id === id)?.areaId || "";
+  const areaDeUsr = (id) => areas.find((a) => a.id === usuarios.find((u) => u.id === id)?.areaId)?.direccion || "";
   const filtraProyecto = (p, acts, v) => coincide(p.nombre, v.proyecto) && (!String(v.tarea).trim() || acts.some((a) => coincide(a.descripcion, v.tarea))) && (!v.empresa || p.empresaId === v.empresa || acts.some((a) => a.empresaId === v.empresa)) && (!v.anio || String(p.anioEjecucion) === String(v.anio) || acts.some((a) => String(a.anioEjecucion) === String(v.anio)))
     && (!v.responsable || [p.responsableId, ...acts.map((a) => a.responsableId)].includes(v.responsable))
     && (!v.direccion || [p.responsableId, ...acts.map((a) => a.responsableId)].some((id) => areaDeUsr(id) === v.direccion))
@@ -8596,7 +8599,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
         {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Tarea</label><input value={v.tarea} onChange={(e) => set("tarea", e.target.value)} placeholder="Buscar tarea…" className={cls} /></div>
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><select value={v.responsable} onChange={(e) => set("responsable", e.target.value)} className={cls}><option value="">Todos</option>{responsables.map((id) => <option key={id} value={id}>{nombreUsuario(id)}</option>)}</select></div>
-        <div className="min-w-[150px]"><label className="text-[11px] text-slate-500">Dirección</label><select value={v.direccion || ""} onChange={(e) => set("direccion", e.target.value)} className={cls}><option value="">Todas</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></div>
+        <div className="min-w-[150px]"><label className="text-[11px] text-slate-500">Dirección</label><select value={v.direccion || ""} onChange={(e) => set("direccion", e.target.value)} className={cls}><option value="">Todas</option>{DIRECCIONES.map((d) => <option key={d} value={d}>{d}</option>)}</select></div>
         {conEmpresa && <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Empresa</label><select value={v.empresa} onChange={(e) => set("empresa", e.target.value)} className={cls}><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>}
         {conEmpresa && <div className="min-w-[110px]"><label className="text-[11px] text-slate-500">Año de ejecución</label><select value={v.anio} onChange={(e) => set("anio", e.target.value)} className={cls}><option value="">Todos</option>{aniosProy().map((y) => <option key={y} value={y}>{y}</option>)}</select></div>}
         <div className="min-w-[130px]"><label className="text-[11px] text-slate-500">Estado</label><select value={v.estado} onChange={(e) => set("estado", e.target.value)} className={cls}><option value="">Todos</option>{estados.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
@@ -9146,7 +9149,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
 
   const guardarForm = () => {
     if (!editando.autoridad.trim() || !editando.descripcion.trim() || !editando.empresaId) { alert("Falta la empresa, la autoridad o la descripción del reporte."); return; }
-    onGuardar({ ...editando, id: editando.id || nextId() });
+    onGuardar({ ...editando, id: editando.id || nextId(), ...(!puedeAsignar && !editando.id ? { responsableId: currentUser.id, responsableTexto: "" } : {}) });
     setEditando(null);
   };
 
@@ -9252,7 +9255,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
             <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Celular del contacto</label><input value={editando.contactoCelular} onChange={(e) => set("contactoCelular", e.target.value)} className={clsPag} /></div>
             <div className="md:col-span-2 xl:col-span-6">
               <label className="text-xs font-medium text-slate-500">Responsable{editando.responsableTexto && !editando.responsableId ? <span className="text-amber-600 font-normal"> — el Excel decía «{editando.responsableTexto}»: elige al usuario</span> : ""}</label>
-              <div className="mt-1"><SelectorBuscable opciones={usuariosOrdenados.map((u) => ({ value: u.id, label: u.nombre }))} value={editando.responsableId} onChange={(v) => setEditando({ ...editando, responsableId: v, responsableTexto: "" })} placeholder="Buscar al responsable…" /></div>
+              {puedeAsignar ? <div className="mt-1"><SelectorBuscable opciones={usuariosOrdenados.map((u) => ({ value: u.id, label: u.nombre }))} value={editando.responsableId} onChange={(v) => setEditando({ ...editando, responsableId: v, responsableTexto: "" })} placeholder="Buscar al responsable…" /></div> : <div className="mt-1 text-sm text-slate-700 border border-slate-200 bg-slate-50 rounded-lg px-3 py-2">{usuarios.find((u) => u.id === (editando.responsableId || currentUser.id))?.nombre || currentUser.nombre}</div>}
             </div>
             <div className="md:col-span-2 xl:col-span-6">
               <label className="text-xs font-medium text-slate-500">Revisor(es){editando.revisoresTexto ? <span className="text-amber-600 font-normal"> — el Excel decía «{editando.revisoresTexto}»</span> : ""}</label>
@@ -9292,7 +9295,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
               <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => { if (e.target.files[0]) importarExcel(e.target.files[0]); e.target.value = ""; }} />
             </label>
           )}
-          {puedeGestionar && <button onClick={() => setEditando({ ...nuevoVacio })} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><Plus size={13} /> Nuevo reporte</button>}
+          <button onClick={() => setEditando({ ...nuevoVacio })} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><Plus size={13} /> Nuevo reporte</button>
         </div>
       </div>
 
@@ -9343,7 +9346,7 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
         {filas.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400">{reportes.length === 0 ? (puedeGestionar ? "Aún no hay reportes. Importa el Excel de reportabilidad o crea uno con «Nuevo reporte»." : "Aún no hay reportes cargados.") : "No hay reportes con esos filtros."}</div>
+          <div className="p-8 text-center text-sm text-slate-400">{reportes.length === 0 ? (puedeGestionar ? "Aún no hay reportes. Importa el Excel de reportabilidad o crea uno con «Nuevo reporte»." : "Aún no tienes reportes. Crea uno con «Nuevo reporte».") : "No hay reportes con esos filtros."}</div>
         ) : (
           <table className="w-full text-xs min-w-[1000px]">
             <thead className="bg-slate-50 text-slate-500 text-left">
@@ -9406,10 +9409,10 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
                             <button onClick={() => setAsignando({ id: r.id, responsableId: r.responsableId || "", revisoresIds: [...(r.revisoresIds || [])], r })} className="text-xs text-indigo-600 font-medium flex items-center gap-1"><Users size={12} /> Asignar responsable</button>
                           </div>
                         )}
-                        {puedeGestionar && (
+                        {(puedeGestionar || r.responsableId === currentUser?.id) && (
                           <div className="flex gap-3 mt-3">
                             <button onClick={() => setEditando({ ...nuevoVacio, ...r, sem: undefined })} className="text-xs text-indigo-600 font-medium flex items-center gap-1"><Pencil size={12} /> Editar</button>
-                            <button onClick={() => { if (window.confirm(`¿Eliminar el reporte «${r.descripcion}» de ${r.autoridad}? Se pierde también su historial.`)) onEliminar(r.id); }} className="text-xs text-rose-600 font-medium flex items-center gap-1"><Trash2 size={12} /> Eliminar</button>
+                            {puedeGestionar && <button onClick={() => { if (window.confirm(`¿Eliminar el reporte «${r.descripcion}» de ${r.autoridad}? Se pierde también su historial.`)) onEliminar(r.id); }} className="text-xs text-rose-600 font-medium flex items-center gap-1"><Trash2 size={12} /> Eliminar</button>}
                           </div>
                         )}
                       </td>
@@ -9855,7 +9858,7 @@ export default function App() {
   const solicitudesMisPendientes = solicitudes.filter((s) => requiereMiAccion(currentUser, s, proveedores));
   const alertasReportesUsuario = alertasDeReportes(reportes, currentUser);
   const verTodosReportes = puedeVerTodosReportes(currentUser);
-  const accesoReportes = verTodosReportes || reportes.some((r) => esReporteDe(r, currentUser));
+  const accesoReportes = true; // cualquier usuario puede crear sus reportes a autoridades; solo ve los suyos
   const reportesRojos = (verTodosReportes ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).filter((r) => semaforoReporte(r).clave === "rojo").length;
   const alertasProyectosUsuario = alertasDeActividades(actividadesProy, proyectos, currentUser);
   const verTodosProyectos = puedeVerTodosProyectos(currentUser);
