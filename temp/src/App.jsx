@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v87";
+const VERSION_APP = "novedades v88";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8174,6 +8174,7 @@ function Catalogos({
               { key: "areaId", label: "Área principal", type: "select", options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
               { key: "areasAdicionales", label: "Áreas adicionales a cargo (Director)", type: "multiselect", options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
               { key: "rol", label: "Rol", type: "select", options: ROLES.map((r) => ({ value: r, label: r })), soloAdmin: true },
+              { key: "borrarProyectos", label: "Puede borrar proyectos y tareas", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
             ]}
             datos={usuarios} onGuardar={guardarUsuario} onEliminar={eliminarUsuario} plantilla={{ nombre: "", email: "", cargo: "", areaId: "", areasAdicionales: [], rol: "Solicitante" }} />
         </>
@@ -8561,7 +8562,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
   const opcionesUsuarios = usuariosOrd.map((u) => ({ value: u.id, label: u.nombre }));
   const nombreUsuario = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
   const nombreEmpresa = (id) => empresas.find((e) => e.id === id)?.nombre || "—";
-  const esAdminOCompras = currentUser.rol === "Administrador" || currentUser.rol === "Compras";
+  const esAdminOCompras = currentUser.rol === "Administrador" || currentUser.rol === "Compras" || usuarios.find((u) => u.id === currentUser.id)?.borrarProyectos === "si"; // también quien tenga la casilla «Puede borrar proyectos y tareas» en Catálogo → Usuarios
 
   const visibles = puedeVerTodos ? proyectos : proyectos.filter((p) => p.creadoPor === yo || p.responsableId === yo || p.directorId === yo || actividades.some((a) => a.proyectoId === p.id && (a.responsableId === yo || a.directorId === yo)));
   const actsDe = (pid) => actividades.filter((a) => a.proyectoId === pid);
@@ -9586,8 +9587,8 @@ export default function App() {
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
-    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url }),
-    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol }),
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}) }),
     orderBy: 'nombre',
   });
   const { datos: parametros, guardar: guardarParametro } = useSupabaseTable('parametros', {
