@@ -74,10 +74,17 @@ export function useSolicitudes() {
 
   const crear = async (nueva) => {
     // se pide de vuelta el id real (lo genera la base de datos): lo necesitan las notificaciones, que apuntan a la solicitud
-    const { data, error } = await supabase.from('solicitudes').insert(haciaFila(nueva)).select('id').single()
-    if (error) { console.error('Error creando solicitud:', error.message); return { error } }
-    await recargar()
-    return { id: data?.id }
+    // El consecutivo lo da la base de datos (función siguiente_folio): quien solo ve sus propias solicitudes
+    // no puede calcularlo bien en pantalla y repetiría números ya usados. Si algo falla se usa el de pantalla.
+    let fila = haciaFila(nueva)
+    for (let intento = 0; intento < 4; intento++) {
+      const { data: folioNuevo, error: errFolio } = await supabase.rpc('siguiente_folio')
+      if (!errFolio && folioNuevo) fila = { ...fila, folio: folioNuevo }
+      const { data, error } = await supabase.from('solicitudes').insert(fila).select('id').single()
+      if (!error) { await recargar(); return { id: data?.id, folio: fila.folio } }
+      // 23505 = número repetido (otra persona tomó el mismo consecutivo a la vez): se pide otro y se reintenta
+      if (error.code !== '23505' || intento === 3) { console.error('Error creando solicitud:', error.message); return { error } }
+    }
   }
 
   const actualizar = async (sol) => {

@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v88";
+const VERSION_APP = "novedades v90";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3428,7 +3428,10 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     setMostrarCotGeneral(false);
   };
 
-  const submit = () => {
+  const enviandoRef = useRef(false); // evita que un doble clic cree la solicitud (y mande los correos) varias veces
+  const [enviandoSol, setEnviandoSol] = useState(false);
+  const submit = async () => {
+    if (enviandoRef.current) return;
     const sinNombre = items.findIndex((i) => !i.nombre.trim());
     if (sinNombre >= 0) { abItems.abrir(items[sinNombre].id); alert(`Falta el nombre del ítem ${sinNombre + 1}.`); return; }
     if (!items.length || !objetivo.trim() || !justificacion.trim()) return;
@@ -3479,7 +3482,9 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     // auto-aprobada (no tiene sentido que se apruebe a sí mismo con un clic aparte) y pasa directo a Compras.
     const esDirectorDeSuArea = esDirectorDeArea(currentUser, areaId);
     const statusInicial = esDirectorDeSuArea ? "cotizando" : "aprobacion_director";
-    onCrear({
+    enviandoRef.current = true; setEnviandoSol(true);
+    let creada = null;
+    try { creada = await onCrear({
       id: nextId(), folio,
       tipo, empresaId, areaId, departamentoId: departamentoId || null, centroCosto: conceptosGasto.find((c) => c.id === conceptoGastoId)?.centroCosto || "", conceptoGastoId, solicitanteId: currentUser.id,
       fechaCreacion: hoy(), fechaEstimada, objetivo, justificacion,
@@ -3506,7 +3511,11 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
       notificaciones: esDirectorDeSuArea
         ? [{ fecha: ahoraISO(), mensaje: `Solicitud creada y auto-aprobada por ${currentUser.nombre} (director de área) — lista para cotizar.` }]
         : [{ fecha: ahoraISO(), mensaje: director?.email ? `Correo enviado a ${director.nombre} (${director.email})` : "Solicitud creada. No hay un director de área con correo configurado para notificar." }],
-    });
+    }); } finally { enviandoRef.current = false; setEnviandoSol(false); }
+    // los correos salen SOLO si la solicitud quedó guardada de verdad (antes salían aunque fallara el guardado)
+    if (!creada) return;
+    const folioPantalla = folio;
+    { const folio = creada.folio || folioPantalla;
     if (!esDirectorDeSuArea && director?.email) {
       enviarCorreo(
         director.email,
@@ -3536,6 +3545,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           boton: { texto: "Ver mi solicitud", url: `${URL_APP}#/solicitudes` },
         })
       );
+    }
     }
   };
 
@@ -3650,7 +3660,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           <span className="text-[11px] text-slate-400 hidden sm:block">{items.length} ítem(s) · Total {fmt(totalGeneral.total)}</span>
           <div className="flex gap-2 ml-auto">
             <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm text-slate-500 border border-slate-200">Cancelar</button>
-            <button onClick={submit} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium">Enviar solicitud</button>
+            <button onClick={submit} disabled={enviandoSol} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-50">{enviandoSol ? "Enviando…" : "Enviar solicitud"}</button>
           </div>
         </div>
       </div>
@@ -9805,11 +9815,12 @@ export default function App() {
 
   const crearSolicitud = async (nueva) => {
     const resultadoCrear = await crearSolicitudDB(nueva);
+    if (resultadoCrear?.folio) nueva = { ...nueva, folio: resultadoCrear.folio }; // el consecutivo real lo asigna la base de datos
     // el hook nuevo devuelve { error } o { id }; el anterior devolvía el error directamente (o nada si todo salió bien)
     const error = resultadoCrear?.error || (resultadoCrear && !("id" in resultadoCrear) && resultadoCrear.message ? resultadoCrear : null);
     const idReal = resultadoCrear?.id;
     // si no se pudo guardar, el formulario se queda abierto para no perder lo escrito
-    if (error) { mostrarToast(`No se pudo crear la solicitud: ${error.message || "error desconocido"}. Inténtalo de nuevo.`, "alerta"); return; }
+    if (error) { mostrarToast(`No se pudo crear la solicitud: ${error.message || "error desconocido"}. Inténtalo de nuevo.`, "alerta"); return null; }
     setCreando(false); setBorrador(null); setTab("solicitudes");
     const destinos = { aprobacion_director: "aprobación del director de área", cotizando: "Compras para cotizar" };
     const textoToast = `Solicitud ${nueva.folio} creada y enviada a ${destinos[nueva.status] || PASOS.find((p) => p.key === nueva.status)?.label || "aprobación"}`;
@@ -9818,6 +9829,7 @@ export default function App() {
       : usuarios.filter((u) => ["Compras", "Administrador"].includes(u.rol));
     anunciarCambio({ mostrar: mostrarToast, crearNotificacion: crearNotiUsuario, currentUser, solicitud: { ...nueva, id: idReal || null }, texto: textoToast, para: siguientes,
       mensajePara: nueva.status === "aprobacion_director" ? `${currentUser.nombre} envió la solicitud ${nueva.folio}: está pendiente de tu aprobación como director de área.` : `La solicitud ${nueva.folio} está lista para cotizar.` });
+    return { id: idReal, folio: nueva.folio };
   };
   // devuelve el error (si lo hubo) para que quien llama sepa si el cambio quedó guardado de verdad
   const actualizarSolicitud = async (upd) => {
