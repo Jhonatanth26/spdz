@@ -782,7 +782,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v101";
+const VERSION_APP = "novedades v103";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3085,7 +3085,7 @@ function AutocompletarProveedor({ proveedores, valorTexto, proveedorId, onElegir
               onClick={() => { onElegir(p); setAbierto(false); }}
               className={`w-full text-left px-3 py-1.5 text-xs ${idx === indiceActivo ? "bg-indigo-50 text-indigo-700" : proveedorId === p.id ? "bg-indigo-50 text-indigo-700 font-medium" : "text-slate-700"}`}
             >
-              <div>{p.nombre}</div>
+              <div>{p.nombre}{p.datosPendientes === "si" && <span className="ml-1.5 text-[10px] text-amber-600">(por confirmar por Compras)</span>}</div>
               {(p.categoria || p.suministra) && <div className="text-[10px] text-slate-400 truncate">{[p.categoria, p.suministra].filter(Boolean).join(" · ")}</div>}
             </button>
           ))}
@@ -5204,6 +5204,8 @@ function OcEnviadaPanel({ solicitud, proveedores, empresa, currentUser, onGuarda
   const generarOrdenAutomatica = async (idx) => {
     const orden = ordenes[idx];
     if (orden.archivoFirmadoUrl) return; // ya firmada — no se puede regenerar (invalidaría la firma)
+    const sinConfirmarGen = proveedoresSinConfirmar(solicitud, proveedores);
+    if (sinConfirmarGen.length) mostrarToast(textoProveedoresSinConfirmar(sinConfirmarGen), "alerta", { duracion: 9000 }); // solo avisa: no bloquea
     setGenerandoIdx(idx);
     try {
       const itemsDelProveedor = solicitud.items.filter((it) => {
@@ -6829,6 +6831,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     if (s === "aprobacion_director") { patch({ status: "cotizando", prioridad: prioridadSel, firmas: { ...solicitud.firmas, director: firmar() }, historialEstados: empujarHistorial("cotizando"), notificaciones: notificar(`Correo simulado a Compras: solicitud ${solicitud.folio} aprobada, lista para cotizar.`) }); anunciar(`✓ Solicitud ${solicitud.folio} aprobada como director de área — enviada a Compras para cotizar`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} ya está aprobada por ${currentUser.nombre} y lista para cotizar.`); }
     else if (s === "cotizando" && todasCotizadas) { patch({ status: "comparativo", historialEstados: empujarHistorial("comparativo") }); anunciar(`Cuadro comparativo de ${solicitud.folio} generado. Falta un último paso: revísalo y pulsa el botón del final para enviarla a aprobación.`, [], "", "alerta", { duracion: 9000, onClick: () => setTimeout(irAlBotonPrincipal, 50) }); setTimeout(irAlBotonPrincipal, 400); }
     else if (s === "comparativo") {
+      const sinConfirmar = proveedoresSinConfirmar(solicitud, proveedores);
+      if (sinConfirmar.length) mostrarToast(textoProveedoresSinConfirmar(sinConfirmar), "alerta", { duracion: 9000 }); // solo avisa: no bloquea
       if (seleccionSinJustificar) { mostrarToast("Falta la justificación de elegir un proveedor que no es el recomendado por el sistema (en el cuadro comparativo).", "alerta", { duracion: 7000 }); return; }
       const next = requiereDireccion(total) ? "aprobacion_financiera" : requiereGerencia(total) ? "aprobacion_gerencia" : "orden";
       patch({ status: next, historialEstados: empujarHistorial(next), notificaciones: notificar(`Correo simulado: solicitud ${solicitud.folio} avanza a ${PASOS.find((p) => p.key === next)?.label}.`) });
@@ -6846,6 +6850,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     }
     else if (s === "aprobacion_gerencia") { patch({ status: "orden", firmas: { ...solicitud.firmas, gerencia: firmar() }, historialEstados: empujarHistorial("orden") }); anunciar(`✓ ${solicitud.folio} aprobada por Gerencia — pasa a generación de la orden`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} fue aprobada por Gerencia: ya puedes generar la orden.`); }
     else if (s === "orden") {
+      const sinConfirmarOrd = proveedoresSinConfirmar(solicitud, proveedores);
+      if (sinConfirmarOrd.length) mostrarToast(textoProveedoresSinConfirmar(sinConfirmarOrd), "alerta", { duracion: 9000 }); // solo avisa: no bloquea
       if (!todasOrdenesFirmadas(solicitud, proveedores)) return;
       const ordenesConCorreo = [];
       const ordenesSinCorreo = [];
@@ -7046,6 +7052,14 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
             : <> Compras ajustará las cantidades y los precios; cada cambio quedará en el historial de cambios.</>}
         </div>
       )}
+      {puedeGestionarCotizaciones(currentUser) && ["comparativo", "aprobacion_financiera", "aprobacion_gerencia", "orden", "oc_enviada"].includes(solicitud.status) && (() => {
+        const sinConf = proveedoresSinConfirmar(solicitud, proveedores);
+        return sinConf.length > 0 && (
+          <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-800">
+            <b>Proveedor por confirmar:</b> {sinConf.join(", ")}. Lo creó un solicitante y sus datos (NIT, correo…) aún no están confirmados por Compras. Confírmalos en «Proveedores nuevos por completar» (Pendientes) o en Catálogo → Proveedores; al confirmarlos se actualizan en esta y en todas las solicitudes.
+          </div>
+        );
+      })()}
       <HistorialCambiosOrden solicitud={solicitud} />
 
       <SeccionColapsable titulo="Ítems solicitados" resumen={<span>{solicitud.items.length} ítem(s) · {fmt(total)}</span>} abierto={fases.abierto("items")} onToggle={() => fases.alternar("items")}>
@@ -7396,6 +7410,14 @@ function proveedoresAdjudicadosDetalle(s, proveedores) {
   return lista;
 }
 
+// Proveedores adjudicados que Compras aún NO confirmó: los que un solicitante escribió y siguen «por completar», o los que ni siquiera
+// están en el catálogo (solo un nombre escrito). Mientras existan, la solicitud no puede avanzar a aprobación ni a orden.
+function proveedoresSinConfirmar(solicitud, proveedores) {
+  return proveedoresAdjudicadosDetalle(solicitud, proveedores)
+    .filter((n) => { const prov = buscarProveedorDeOrden(n, proveedores); return !prov || prov.datosPendientes === "si"; })
+    .map((n) => n.proveedorNombre);
+}
+const textoProveedoresSinConfirmar = (nombres) => `Aviso: los datos del proveedor ${nombres.join(", ")} aún no están confirmados por Compras. Puedes continuar, pero confírmalos en «Proveedores nuevos por completar» (Pendientes) o en Catálogo → Proveedores antes de enviar la orden.`;
 // compara si dos referencias de proveedor (id o nombre libre) son la misma
 // ítems adjudicados a un proveedor y su plan de pagos (cronograma), para anexarlo a la orden de ese proveedor.
 // Toma el plan confirmado; si no, el plan que corresponde hoy (pago anticipado, el propio del proveedor o el sugerido).
@@ -9688,7 +9710,7 @@ export default function App() {
     haciaDb: (r) => ({ id: r.id, nombre: r.nombre, nit: r.nit, logo_url: r.logoUrl }),
     orderBy: 'nombre',
   });
-  const { datos: proveedores, cargando: cargandoProveedores, guardar: guardarProveedor, eliminar: eliminarProveedor, guardarVarios: importarProveedores, recargar: recargarProveedores } = useSupabaseTable('proveedores', {
+  const { datos: proveedores, cargando: cargandoProveedores, guardar: guardarProveedorBase, eliminar: eliminarProveedor, guardarVarios: importarProveedores, recargar: recargarProveedores } = useSupabaseTable('proveedores', {
     desdeDb: (r) => ({ id: r.id, nombre: r.nombre, tipoProveedor: r.tipo_proveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representanteLegal: r.representante_legal, actividadEconomica: r.actividad_economica, suministra: r.servicio_producto || "", categoria: r.categoria || "", datosPendientes: r.datos_pendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2 }),
     haciaDb: (r) => ({ id: r.id, nombre: r.nombre, tipo_proveedor: r.tipoProveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representante_legal: r.representanteLegal, actividad_economica: r.actividadEconomica, servicio_producto: r.suministra || null, categoria: r.categoria || null, datos_pendientes: r.datosPendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2 }),
     orderBy: 'nombre',
@@ -9951,6 +9973,32 @@ export default function App() {
     return error;
   };
 
+  // Proveedores: lo que crea un solicitante queda SIEMPRE «por completar» hasta que Compras lo confirme. Cuando Compras lo confirma
+  // (pasa de «por completar» a completo), las cotizaciones y órdenes de cualquier solicitud que solo tenían el nombre escrito se vinculan
+  // al proveedor del catálogo, y así toda solicitud muestra sus datos reales y actualizados.
+  const vincularSolicitudesAProveedor = async (nombre, provId) => {
+    const norm = (t) => String(t || "").trim().toLowerCase();
+    let n = 0;
+    for (const sol of solicitudes) {
+      let cambio = false;
+      const items = (sol.items || []).map((it) => ({ ...it, cotizaciones: (it.cotizaciones || []).map((c) => { if (!c.proveedorId && norm(c.proveedorNombre) === norm(nombre)) { cambio = true; return { ...c, proveedorId: provId, proveedorNombre: "" }; } return c; }) }));
+      const ords = sol.ocEnviada?.ordenesProveedor;
+      const ordenes = ords ? ords.map((o) => { if (!o.proveedorId && norm(o.proveedorNombre) === norm(nombre)) { cambio = true; return { ...o, proveedorId: provId }; } return o; }) : null;
+      if (!cambio) continue;
+      const error = await actualizarSolicitud({ ...sol, items, ...(ordenes ? { ocEnviada: { ...sol.ocEnviada, ordenesProveedor: ordenes } } : {}) });
+      if (!error) n++;
+    }
+    if (n) mostrarToast(`Proveedor confirmado: se actualizó en ${n} solicitud(es).`);
+  };
+  const guardarProveedor = async (p) => {
+    const previo = p?.id && p.id !== "nuevo" ? proveedores.find((x) => x.id === p.id) : null;
+    let dato = p;
+    if (!previo && !puedeGestionarCotizaciones(currentUser) && currentUser.rol !== "Administrador") dato = { ...p, datosPendientes: "si" };
+    const res = await guardarProveedorBase(dato);
+    if (previo && previo.datosPendientes === "si" && dato.datosPendientes === "no") vincularSolicitudesAProveedor(previo.nombre, previo.id);
+    return res;
+  };
+
   const confirmarDuplicado = async (solicitud, mantenerPrecios) => {
     try {
       const b = await construirBorrador(solicitud, mantenerPrecios);
@@ -10162,9 +10210,14 @@ export default function App() {
             {puedeGestionarCotizaciones(currentUser) && proveedores.some((pv) => pv.datosPendientes === "si") && (
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
                 <div className="text-sm font-semibold text-amber-800">Proveedores nuevos por completar ({proveedores.filter((pv) => pv.datosPendientes === "si").length})</div>
-                <div className="text-xs text-amber-700">Un solicitante escribió estos proveedores solo con el nombre (o sin NIT/correo). Completa su información real en el catálogo; al terminar, cambia «¿Datos por completar?» a «No».</div>
-                <ul className="text-xs text-slate-700 list-disc pl-5">
-                  {proveedores.filter((pv) => pv.datosPendientes === "si").map((pv) => <li key={pv.id}>{pv.nombre}{!pv.nit ? " — falta NIT" : ""}{!pv.email ? " — falta correo" : ""}</li>)}
+                <div className="text-xs text-amber-700">Un solicitante creó estos proveedores. Se pueden usar, pero <b>confírmalos antes de enviar la orden</b>: completa y revisa su información en el catálogo y pulsa «Confirmar datos»; desde ese momento se actualizan en todas las solicitudes.</div>
+                <ul className="text-xs text-slate-700 space-y-1">
+                  {proveedores.filter((pv) => pv.datosPendientes === "si").map((pv) => (
+                    <li key={pv.id} className="flex items-center gap-2 flex-wrap">
+                      <span>{pv.nombre}{!pv.nit ? " — falta NIT" : ""}{!pv.email ? " — falta correo" : ""}</span>
+                      <button disabled={!pv.nit || !pv.email} title={!pv.nit || !pv.email ? "Completa primero el NIT y el correo en el catálogo" : "Los datos están correctos"} onClick={() => guardarProveedor({ ...pv, datosPendientes: "no" })} className="text-[11px] bg-emerald-600 text-white px-2 py-0.5 rounded-md font-medium disabled:opacity-40">Confirmar datos</button>
+                    </li>
+                  ))}
                 </ul>
                 {puedeVerCatalogos(currentUser) && <button onClick={() => { setCatSubInicial("proveedores"); setTab("catalogos"); setAbierta(null); setCreando(false); setPerfil(false); }} className="text-xs bg-amber-600 text-white px-3 py-1.5 rounded-md font-medium">Completar en el catálogo →</button>}
               </div>
