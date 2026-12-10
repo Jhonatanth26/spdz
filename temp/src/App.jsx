@@ -782,7 +782,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v98";
+const VERSION_APP = "novedades v99";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3373,17 +3373,40 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
   const [items, setItems] = useState(borrador?.items ? () => borrador.items : [{ id: nextId(), itemCatalogoId: "", nombre: "", cantidad: 1, unidad: "unidad", precioEstimado: "", moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: 19, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, cotizaciones: [] }]);
   const [aiu, setAiu] = useState(borrador?.aiu || { administracionPct: "", utilidadPct: "", imprevistosPct: "" });
 
-  // BORRADOR TEMPORAL: para solicitudes largas que se arman en varias sesiones. Se guarda en este navegador (no en la base de datos),
-  // así que se retoma desde el mismo equipo y navegador. Se borra solo al enviar la solicitud.
+  // BORRADOR TEMPORAL: para solicitudes largas que se arman en varias sesiones. Se guarda en la base de datos (tabla borradores_solicitud,
+  // un borrador por usuario) y por eso se retoma desde cualquier equipo. Si la tabla aún no existe, queda en este navegador como respaldo.
+  // Se borra solo al enviar la solicitud.
   const { mostrar: mostrarToastBorr } = useToast();
   const claveBorr = `cap_borrador_solicitud_${currentUser.id}`;
-  const [borrGuardado, setBorrGuardado] = useState(() => { if (borrador) return null; try { return JSON.parse(localStorage.getItem(claveBorr) || "null"); } catch { return null; } });
-  const guardarBorradorTemporal = () => {
+  const leerLocal = () => { try { return JSON.parse(localStorage.getItem(claveBorr) || "null"); } catch { return null; } };
+  const [borrGuardado, setBorrGuardado] = useState(() => (borrador ? null : leerLocal()));
+  const [guardandoBorr, setGuardandoBorr] = useState(false);
+  useEffect(() => {
+    if (borrador) return;
+    let vivo = true;
+    supabase.from("borradores_solicitud").select("datos, actualizado").eq("usuario_id", currentUser.id).maybeSingle().then(({ data, error }) => {
+      if (!vivo || error || !data?.datos) return;
+      const remoto = { ...data.datos, fecha: data.actualizado || data.datos.fecha };
+      setBorrGuardado((previo) => (!previo || String(remoto.fecha) >= String(previo.fecha || "") ? remoto : previo));
+    }, () => {});
+    return () => { vivo = false; };
+  }, []); // eslint-disable-line
+  const guardarBorradorTemporal = async () => {
+    if (guardandoBorr) return;
+    const datos = { fecha: new Date().toISOString(), tipo, empresaId, areaId, departamentoId, conceptoGastoId, fechaEstimada, objetivo, justificacion, items, aiu };
+    setGuardandoBorr(true);
     try {
-      localStorage.setItem(claveBorr, JSON.stringify({ fecha: new Date().toISOString(), tipo, empresaId, areaId, departamentoId, conceptoGastoId, fechaEstimada, objetivo, justificacion, items, aiu }));
+      const { error } = await supabase.from("borradores_solicitud").upsert({ usuario_id: currentUser.id, datos, actualizado: datos.fecha });
+      if (error) throw error;
+      try { localStorage.removeItem(claveBorr); } catch {}
       setBorrGuardado(null);
-      mostrarToastBorr("Borrador guardado en este equipo. Al volver a «Nueva solicitud» podrás continuar.");
-    } catch { mostrarToastBorr("No se pudo guardar el borrador (el navegador no lo permite o no hay espacio).", "alerta"); }
+      mostrarToastBorr("Borrador guardado. Puedes continuarlo desde cualquier equipo, en «Nueva solicitud».");
+    } catch {
+      // la tabla aún no existe o no hay conexión: se guarda solo en este navegador
+      try { localStorage.setItem(claveBorr, JSON.stringify(datos)); setBorrGuardado(null); mostrarToastBorr("Borrador guardado solo en este equipo (falta activar el guardado en la nube).", "alerta"); }
+      catch { mostrarToastBorr("No se pudo guardar el borrador.", "alerta"); }
+    }
+    setGuardandoBorr(false);
   };
   const continuarBorrador = () => {
     const b = borrGuardado; if (!b) return;
@@ -3396,7 +3419,8 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     }
     setBorrGuardado(null);
   };
-  const descartarBorrador = () => { try { localStorage.removeItem(claveBorr); } catch {} setBorrGuardado(null); };
+  const borrarBorradorGuardado = () => { try { localStorage.removeItem(claveBorr); } catch {} supabase.from("borradores_solicitud").delete().eq("usuario_id", currentUser.id).then(() => {}, () => {}); };
+  const descartarBorrador = () => { borrarBorradorGuardado(); setBorrGuardado(null); };
 
   const resumenItemForm = (it) => {
     const d = desgloseItem(it, tipo === "servicio");
@@ -3555,7 +3579,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     }); } finally { enviandoRef.current = false; setEnviandoSol(false); }
     // los correos salen SOLO si la solicitud quedó guardada de verdad (antes salían aunque fallara el guardado)
     if (!creada) return;
-    try { localStorage.removeItem(claveBorr); } catch {} // ya se envió: el borrador guardado deja de servir
+    borrarBorradorGuardado(); // ya se envió: el borrador guardado deja de servir
     const folioPantalla = folio;
     { const folio = creada.folio || folioPantalla;
     if (!esDirectorDeSuArea && director?.email) {
@@ -3708,7 +3732,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           <span className="text-[11px] text-slate-400 hidden sm:block">{items.length} ítem(s) · Total {fmt(totalGeneral.total)}</span>
           <div className="flex gap-2 ml-auto">
             <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm text-slate-500 border border-slate-200">Cancelar</button>
-            <button type="button" onClick={guardarBorradorTemporal} title="Guarda lo que llevas para seguir después, desde este mismo equipo" className="px-4 py-2 rounded-lg text-sm text-indigo-700 border border-indigo-200 bg-indigo-50">Guardar borrador</button>
+            <button type="button" onClick={guardarBorradorTemporal} disabled={guardandoBorr} title="Guarda lo que llevas para seguir después, desde cualquier equipo" className="px-4 py-2 rounded-lg text-sm text-indigo-700 border border-indigo-200 bg-indigo-50 disabled:opacity-50">{guardandoBorr ? "Guardando…" : "Guardar borrador"}</button>
             <button onClick={submit} disabled={enviandoSol} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-50">{enviandoSol ? "Enviando…" : "Enviar solicitud"}</button>
           </div>
         </div>
