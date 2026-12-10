@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v91";
+const VERSION_APP = "novedades v92";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8463,10 +8463,10 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
                 <tbody>{porEmpresa.map((x) => <tr key={x.nombre} className="border-t border-slate-100"><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.tareas}</td><td className="px-2 py-1.5"><div className="h-2 bg-slate-100 rounded"><div className="h-2 rounded bg-indigo-500" style={{ width: `${(x.tareas / porEmpresa[0].tareas) * 100}%` }} /></div></td><td className="px-2 py-1.5 text-right">{x.avance}%</td></tr>)}</tbody></table>
             </Caja>
             <Caja titulo="Estado de cumplimiento">
-              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={porEstado.filter((e) => e.valor)} dataKey="valor" nameKey="nombre" outerRadius={80} label={({ percent }) => `${Math.round(percent * 100)}%`}>{porEstado.filter((e) => e.valor).map((e) => <Cell key={e.clave} fill={COLOR_ESTADO_ACT[e.clave]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div>
+              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={porEstado.filter((e) => e.valor)} dataKey="valor" nameKey="nombre" cy="45%" outerRadius={70} label={({ percent }) => `${Math.round(percent * 100)}%`}>{porEstado.filter((e) => e.valor).map((e) => <Cell key={e.clave} fill={COLOR_ESTADO_ACT[e.clave]} />)}</Pie><Tooltip /><Legend wrapperStyle={{ fontSize: 12 }} /></PieChart></ResponsiveContainer></div>
             </Caja>
             <Caja titulo="Tareas programadas por área" ayuda="Según el área de la persona responsable">
-              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={porArea} dataKey="value" nameKey="name" outerRadius={80} label={({ percent }) => `${Math.round(percent * 100)}%`}>{porArea.map((x, i) => <Cell key={x.name} fill={PALETA[i % PALETA.length]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div>
+              <div style={{ height: Math.max(220, porArea.length * 36 + 30) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={porArea} layout="vertical" margin={{ left: 0, right: 28, top: 4, bottom: 4 }}><CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="name" width={150} tick={{ fontSize: 11 }} tickFormatter={(t) => (String(t).length > 24 ? String(t).slice(0, 23) + "…" : t)} /><Tooltip formatter={(v) => [v, "Tareas"]} /><Bar dataKey="value" name="Tareas" label={{ position: "right", fontSize: 11 }}>{porArea.map((x, i) => <Cell key={x.name} fill={PALETA[i % PALETA.length]} />)}</Bar></BarChart></ResponsiveContainer></div>
             </Caja>
             <Caja titulo="Tareas por mes" ayuda="Según la fecha estimada de entrega">
               <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><BarChart data={meses}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="mes" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Bar dataKey="Programadas" fill="#6F6700" /><Bar dataKey="Finalizadas" fill="#2E8B57" /></BarChart></ResponsiveContainer></div>
@@ -8494,7 +8494,7 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
           </div>
           <div className="grid lg:grid-cols-3 gap-4">
             <Caja titulo="Estado de los proyectos">
-              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={estProy.filter((e) => e.valor)} dataKey="valor" nameKey="nombre" outerRadius={80} label={({ percent }) => `${Math.round(percent * 100)}%`}>{estProy.filter((e) => e.valor).map((e) => <Cell key={e.nombre} fill={COL_PROY[e.nombre]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer></div>
+              <div style={{ height: 220 }}><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={estProy.filter((e) => e.valor)} dataKey="valor" nameKey="nombre" cy="45%" outerRadius={70} label={({ percent }) => `${Math.round(percent * 100)}%`}>{estProy.filter((e) => e.valor).map((e) => <Cell key={e.nombre} fill={COL_PROY[e.nombre]} />)}</Pie><Tooltip /><Legend wrapperStyle={{ fontSize: 12 }} /></PieChart></ResponsiveContainer></div>
             </Caja>
             <div className="lg:col-span-2"><Caja titulo="% de avance por proyecto" ayuda="Promedio del avance de sus tareas">
               <div style={{ height: Math.max(220, porProyecto.length * 30 + 40) }}><ResponsiveContainer width="100%" height="100%"><BarChart data={porProyecto} layout="vertical" margin={{ left: 20, right: 30 }}><CartesianGrid strokeDasharray="3 3" horizontal={false} /><XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="nombre" width={160} tick={{ fontSize: 11 }} /><Tooltip formatter={(v) => `${v}%`} /><Bar dataKey="avance" name="% avance" fill="#2F6FDE" /></BarChart></ResponsiveContainer></div>
