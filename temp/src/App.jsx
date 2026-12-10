@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v92";
+const VERSION_APP = "novedades v93";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8397,6 +8397,7 @@ const Gauge = ({ valor }) => (
 
 function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
   const [sub, setSub] = useState("empresa");
+  const [selEmp, setSelEmp] = useState(null); // empleado cuyo detalle de tareas se está viendo (clic en el ranking)
   const [f, setF] = useState({ desde: "", hasta: "", empresa: "", responsable: "", direccion: "" });
   const nomUsr = (id) => usuarios.find((u) => u.id === id)?.nombre || "Sin asignar";
   const nomEmp = (id) => empresas.find((e) => e.id === id)?.nombre || "Sin empresa";
@@ -8512,8 +8513,20 @@ function EstadisticasSeguimiento({ filas, empresas, usuarios, areas = [] }) {
           </Caja>
           <Caja titulo="Detalle por empleado">
             <div className="overflow-x-auto"><table className="w-full text-xs mt-2"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">#</th><th className="px-2 py-1.5">Empleado</th><th className="px-2 py-1.5">Tareas</th><th className="px-2 py-1.5">Finalizadas</th><th className="px-2 py-1.5">En proceso / por aprobar</th><th className="px-2 py-1.5">Por iniciar</th><th className="px-2 py-1.5">Vencidas</th><th className="px-2 py-1.5">Avance</th><th className="px-2 py-1.5 text-right">Puntuación</th></tr></thead>
-              <tbody>{empleados.map((x, i) => <tr key={x.id} className="border-t border-slate-100"><td className="px-2 py-1.5 text-slate-400">{i + 1}</td><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.n}</td><td className="px-2 py-1.5">{x.fin}</td><td className="px-2 py-1.5">{x.proc}</td><td className="px-2 py-1.5">{x.ini}</td><td className={`px-2 py-1.5 ${x.venc ? "text-rose-700 font-medium" : ""}`}>{x.venc}</td><td className="px-2 py-1.5">{x.avance}%</td><td className="px-2 py-1.5 text-right font-semibold">{x.puntos}</td></tr>)}</tbody></table></div>
+              <tbody>{empleados.map((x, i) => <tr key={x.id} onClick={() => setSelEmp(selEmp === x.id ? null : x.id)} title="Clic para ver sus tareas" className={`border-t border-slate-100 cursor-pointer hover:bg-slate-50 ${selEmp === x.id ? "bg-indigo-50" : ""}`}><td className="px-2 py-1.5 text-slate-400">{i + 1}</td><td className="px-2 py-1.5 font-medium text-slate-700">{x.nombre}</td><td className="px-2 py-1.5">{x.n}</td><td className="px-2 py-1.5">{x.fin}</td><td className="px-2 py-1.5">{x.proc}</td><td className="px-2 py-1.5">{x.ini}</td><td className={`px-2 py-1.5 ${x.venc ? "text-rose-700 font-medium" : ""}`}>{x.venc}</td><td className="px-2 py-1.5">{x.avance}%</td><td className="px-2 py-1.5 text-right font-semibold">{x.puntos}</td></tr>)}</tbody></table></div>
+            <div className="text-[11px] text-slate-400 mt-2">Haz clic en un empleado para ver sus tareas y proyectos.</div>
           </Caja>
+          {selEmp !== null && (() => {
+            const mias = datos.filter((d) => (d.a.responsableId || "") === selEmp).sort((x, y) => (actVencida(y.a) ? 1 : 0) - (actVencida(x.a) ? 1 : 0) || String(x.fecha).localeCompare(String(y.fecha)));
+            const proyectosDe = new Set(mias.map((d) => d.p?.id).filter(Boolean)).size;
+            return (
+              <Caja titulo={`Tareas de ${nomUsr(selEmp)}`} ayuda={`${mias.length} tarea${mias.length === 1 ? "" : "s"} en ${proyectosDe} proyecto${proyectosDe === 1 ? "" : "s"} (con los filtros actuales)`}>
+                <div className="flex justify-end -mt-1"><button onClick={() => setSelEmp(null)} className="text-xs text-slate-500 hover:text-slate-700">Cerrar ✕</button></div>
+                <div className="overflow-x-auto"><table className="w-full text-xs mt-1"><thead><tr className="text-left text-slate-500 bg-slate-100"><th className="px-2 py-1.5">Tarea</th><th className="px-2 py-1.5">Proyecto</th><th className="px-2 py-1.5">Empresa</th><th className="px-2 py-1.5">Estado</th><th className="px-2 py-1.5">Avance</th><th className="px-2 py-1.5">Fecha estimada</th></tr></thead>
+                  <tbody>{mias.map((d) => <tr key={d.a.id} className="border-t border-slate-100"><td className="px-2 py-1.5 font-medium text-slate-700">{d.a.descripcion}</td><td className="px-2 py-1.5">{d.p?.nombre || "—"}</td><td className="px-2 py-1.5">{nomEmp(d.emp)}</td><td className="px-2 py-1.5 whitespace-nowrap"><span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ background: COLOR_ESTADO_ACT[d.a.estado] }} />{ESTADOS_ACT[d.a.estado]?.label || d.a.estado}{actVencida(d.a) && <span className="ml-1.5 text-rose-700 font-semibold">· Vencida</span>}</td><td className="px-2 py-1.5">{Math.round(Number(d.a.avance) || 0)}%</td><td className="px-2 py-1.5 whitespace-nowrap">{d.fecha ? fechaCortaRep(d.fecha) : "—"}</td></tr>)}</tbody></table></div>
+              </Caja>
+            );
+          })()}
         </div>
       ) : (
         <div className="space-y-4">
