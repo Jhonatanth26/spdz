@@ -53,6 +53,7 @@ const haciaFila = (s) => ({
     ultimoRechazo: s.ultimoRechazo,
     pagosConfirmadosPor: s.pagosConfirmadosPor,
     presupuestoAlEnviar: s.presupuestoAlEnviar,
+    esperandoReenvio: s.esperandoReenvio,
   },
 })
 

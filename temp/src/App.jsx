@@ -414,6 +414,22 @@ function primerErrorPrecio(item) {
   for (const c of item.cotizaciones || []) { const e = erroresPrecioCotizacion(item, c); if (e.length) return e[0].texto; }
   return null;
 }
+// Cotización general: si el ítem YA tiene una cotización de ese mismo proveedor, la nueva la reemplaza (conserva su lugar, su id y los
+// días de entrega) en vez de duplicarla. Devuelve null si el ítem ya tiene 3 cotizaciones de otros proveedores.
+function clavesCotProveedor(c, proveedores) {
+  const nombre = (c.proveedorId ? (proveedores || []).find((p) => p.id === c.proveedorId)?.nombre : "") || c.proveedorNombre || "";
+  return [c.proveedorId || "", nombre.trim().toLowerCase()].filter(Boolean);
+}
+function agregarOReemplazarCot(cots, nueva, proveedores) {
+  const kn = clavesCotProveedor(nueva, proveedores);
+  const idx = kn.length ? cots.findIndex((c) => clavesCotProveedor(c, proveedores).some((k) => kn.includes(k))) : -1;
+  if (idx >= 0) {
+    const previa = cots[idx]; const copia = [...cots];
+    copia[idx] = { ...nueva, id: previa.id || nueva.id, diasEntrega: previa.diasEntrega || nueva.diasEntrega, condicionesScore: previa.condicionesScore ?? nueva.condicionesScore };
+    return copia;
+  }
+  return cots.length >= 3 ? null : [...cots, nueva];
+}
 const idCotizacion = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 // los tres porcentajes (Admón., Utilidad, Imprevistos) están digitados (0 vale, vacío no)
 const aiuCompleto = (aiu) => !!aiu && CAMPOS_AIU.every((k) => aiu[k] !== "" && aiu[k] !== null && aiu[k] !== undefined);
@@ -609,7 +625,7 @@ function estadoCuadre(pagos, total) {
 function siguientePasoPlanes(solicitud, currentUser) {
   const total = totalSolicitud(solicitud);
   switch (solicitud.status) {
-    case "aprobacion_director": return { accion: accionLabel(solicitud, total), rol: null, responsable: "el director del área", yo: puedeAprobarDirector(currentUser, solicitud) };
+    case "aprobacion_director": return { accion: accionLabel(solicitud, total), rol: null, responsable: "el director del área", yo: puedeAprobarDirector(currentUser, solicitud) && !solicitud.esperandoReenvio };
     case "cotizando": case "comparativo": case "orden": return { accion: accionLabel(solicitud, total), rol: "Compras", responsable: "Compras", yo: puedeGestionarCotizaciones(currentUser) };
     case "aprobacion_financiera": return { accion: accionLabel(solicitud, total), rol: "Dirección Financiera", responsable: "Dirección Financiera", yo: puedeAprobarFinanciera(currentUser) };
     case "aprobacion_gerencia": return { accion: accionLabel(solicitud, total), rol: "Gerencia", responsable: "Gerencia", yo: puedeAprobarGerencia(currentUser) };
@@ -766,7 +782,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v96";
+const VERSION_APP = "novedades v98";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2025,7 +2041,7 @@ function DuplicarModal({ solicitud, onCancelar, onConfirmar }) {
 // quién puede borrar una solicitud: el Administrador siempre; el solicitante solo la suya y mientras el Director de Área no la haya aprobado
 function puedeBorrarSolicitud(s, user) {
   if (!s || !user) return false;
-  if (user.rol === "Administrador") return true;
+  if (user.rol === "Administrador" || user.puedeBorrarSolicitudes) return true;
   return s.solicitanteId === user.id && s.firmas?.director?.aprobado !== true;
 }
 function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, currentUser, onActualizar }) {
@@ -3030,7 +3046,7 @@ function AutocompletarProveedor({ proveedores, valorTexto, proveedorId, onElegir
   }, []);
 
   const coincidencias = valorTexto.trim()
-    ? proveedores.filter((p) => { const q = valorTexto.trim().toLowerCase(); return [p.nombre, p.suministra, p.categoria, p.nit].some((v) => (v || "").toLowerCase().includes(q)); }).slice(0, 20)
+    ? proveedores.filter((p) => { const sinTilde = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); const q = sinTilde(valorTexto.trim()); return [p.nombre, p.suministra, p.categoria, p.nit].some((v) => sinTilde(v).includes(q)); }).slice(0, 20)
     : proveedores.slice(0, 20);
 
   useEffect(() => { setIndiceActivo(0); }, [valorTexto, abierto]);
@@ -3141,7 +3157,7 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
   const totalGeneralCot = itemsSel.reduce((a, it) => a + totalDeItem(it), 0);
 
   const aplicar = async () => {
-    if (!listo) return;
+    if (!listo || guardando) return; // evita que un doble clic aplique la cotización dos veces
     setGuardando(true);
     let idFinal = proveedorId;
     if (!idFinal && proveedorNombre.trim() && guardarProveedor) {
@@ -3357,6 +3373,31 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
   const [items, setItems] = useState(borrador?.items ? () => borrador.items : [{ id: nextId(), itemCatalogoId: "", nombre: "", cantidad: 1, unidad: "unidad", precioEstimado: "", moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: 19, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, cotizaciones: [] }]);
   const [aiu, setAiu] = useState(borrador?.aiu || { administracionPct: "", utilidadPct: "", imprevistosPct: "" });
 
+  // BORRADOR TEMPORAL: para solicitudes largas que se arman en varias sesiones. Se guarda en este navegador (no en la base de datos),
+  // así que se retoma desde el mismo equipo y navegador. Se borra solo al enviar la solicitud.
+  const { mostrar: mostrarToastBorr } = useToast();
+  const claveBorr = `cap_borrador_solicitud_${currentUser.id}`;
+  const [borrGuardado, setBorrGuardado] = useState(() => { if (borrador) return null; try { return JSON.parse(localStorage.getItem(claveBorr) || "null"); } catch { return null; } });
+  const guardarBorradorTemporal = () => {
+    try {
+      localStorage.setItem(claveBorr, JSON.stringify({ fecha: new Date().toISOString(), tipo, empresaId, areaId, departamentoId, conceptoGastoId, fechaEstimada, objetivo, justificacion, items, aiu }));
+      setBorrGuardado(null);
+      mostrarToastBorr("Borrador guardado en este equipo. Al volver a «Nueva solicitud» podrás continuar.");
+    } catch { mostrarToastBorr("No se pudo guardar el borrador (el navegador no lo permite o no hay espacio).", "alerta"); }
+  };
+  const continuarBorrador = () => {
+    const b = borrGuardado; if (!b) return;
+    setTipo(b.tipo || "compra"); setEmpresaId(b.empresaId || empresaId); setAreaId(b.areaId || areaId); setDepartamentoId(b.departamentoId || "");
+    setConceptoGastoId(b.conceptoGastoId || ""); setFechaEstimada(b.fechaEstimada || ""); setObjetivo(b.objetivo || ""); setJustificacion(b.justificacion || "");
+    if (b.aiu) setAiu(b.aiu);
+    if (Array.isArray(b.items) && b.items.length) {
+      idCounter = Math.max(idCounter, ...b.items.map((i) => parseInt(i.id, 10) || 0)) + 1; // que los ítems nuevos no repitan el id de los restaurados
+      setItems(b.items);
+    }
+    setBorrGuardado(null);
+  };
+  const descartarBorrador = () => { try { localStorage.removeItem(claveBorr); } catch {} setBorrGuardado(null); };
+
   const resumenItemForm = (it) => {
     const d = desgloseItem(it, tipo === "servicio");
     return <span>{it.cantidad} {it.unidad}{parseFloat(it.precioEstimado) > 0 ? ` · ${fmt(tipo === "servicio" ? d.subtotal : d.total)}` : " · sin precio"}</span>;
@@ -3422,8 +3463,8 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
   const aplicarCotizacionGeneral = (precios, cotizacionBase, pagosPorItem, descuentosPorItem) => {
     setItems((prev) => prev.map((i) => {
       if (!(i.id in precios)) return i;
-      if (i.cotizaciones.length >= 3) return i;
-      return { ...i, cotizaciones: [...i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }] };
+      const nuevas = agregarOReemplazarCot(i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }, proveedores);
+      return nuevas ? { ...i, cotizaciones: nuevas } : i;
     }));
     setMostrarCotGeneral(false);
   };
@@ -3514,6 +3555,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     }); } finally { enviandoRef.current = false; setEnviandoSol(false); }
     // los correos salen SOLO si la solicitud quedó guardada de verdad (antes salían aunque fallara el guardado)
     if (!creada) return;
+    try { localStorage.removeItem(claveBorr); } catch {} // ya se envió: el borrador guardado deja de servir
     const folioPantalla = folio;
     { const folio = creada.folio || folioPantalla;
     if (!esDirectorDeSuArea && director?.email) {
@@ -3553,6 +3595,12 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     <div className="flex gap-5 items-start w-full">
     <div className="bg-white rounded-xl border border-slate-200 p-6 flex-1 min-w-0">
       <h2 className="text-lg font-semibold text-slate-800 mb-5">{borrador ? `Nueva solicitud — copia de ${borrador.origen.split(",")[0]}` : "Nueva solicitud"}</h2>
+      {borrGuardado && (
+        <div className="mb-4 text-xs bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg px-3 py-2 flex items-center justify-between gap-3 flex-wrap">
+          <span>Tienes un <b>borrador guardado</b> del {fechaCortaRep(String(borrGuardado.fecha || "").slice(0, 10))} ({(borrGuardado.items || []).length} ítem(s)). ¿Quieres continuar con él?</span>
+          <span className="flex gap-2"><button type="button" onClick={continuarBorrador} className="bg-indigo-600 text-white px-3 py-1 rounded-md font-medium">Continuar el borrador</button><button type="button" onClick={descartarBorrador} className="border border-indigo-200 text-indigo-700 px-3 py-1 rounded-md">Descartar</button></span>
+        </div>
+      )}
       {borrador && (
         <div className="mb-4 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">
           Es una copia de <b>{borrador.origen}</b>. Revisa los ítems y las cantidades, y pon la <b>fecha estimada</b>.{borrador.mantenerPrecios ? " Los precios copiados los confirma Compras; puedes agregar un proveedor nuevo en cada ítem (máx. 3)." : " Los ítems vienen sin precio: ponlos de nuevo."}
@@ -3660,6 +3708,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           <span className="text-[11px] text-slate-400 hidden sm:block">{items.length} ítem(s) · Total {fmt(totalGeneral.total)}</span>
           <div className="flex gap-2 ml-auto">
             <button onClick={onCancel} className="px-4 py-2 rounded-lg text-sm text-slate-500 border border-slate-200">Cancelar</button>
+            <button type="button" onClick={guardarBorradorTemporal} title="Guarda lo que llevas para seguir después, desde este mismo equipo" className="px-4 py-2 rounded-lg text-sm text-indigo-700 border border-indigo-200 bg-indigo-50">Guardar borrador</button>
             <button onClick={submit} disabled={enviandoSol} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-50">{enviandoSol ? "Enviando…" : "Enviar solicitud"}</button>
           </div>
         </div>
@@ -6562,6 +6611,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     // rechazo de Compras: lo corrige el solicitante (agrega ítems, ajusta datos) y el director vuelve a aprobar
     if (reiniciaDirector) cambios.firmas = { ...(cambios.firmas || solicitud.firmas), director: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null } };
     if (revision) cambios.revisionCompras = { estado: "pendiente", observacion: "", usuario: "", fecha: "" };
+    // mientras se corrige, el director NO puede aprobarla: solo cuando el solicitante pulse «Reenviar solicitud»
+    if (destino === "aprobacion_director") cambios.esperandoReenvio = true;
     patch(cambios);
     mostrarToast("Solicitud reabierta para corregir");
   };
@@ -6632,7 +6683,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         `<p>Hola ${responsable.nombre},</p><p>${currentUser.nombre} corrigió la solicitud <b>${solicitud.folio}</b> y quedó lista de nuevo para tu aprobación.</p><p><b>Objetivo:</b> ${solicitud.objetivo}</p>`
       );
     }
-    patch({ notificaciones: notificar(responsable?.email ? `${currentUser.nombre} reenvió la solicitud corregida. Correo enviado a ${responsable.nombre} (${responsable.email}).` : `${currentUser.nombre} reenvió la solicitud corregida. No hay un responsable con correo configurado para notificar.`) });
+    patch({ esperandoReenvio: false, notificaciones: notificar(responsable?.email ? `${currentUser.nombre} reenvió la solicitud corregida. Correo enviado a ${responsable.nombre} (${responsable.email}).` : `${currentUser.nombre} reenvió la solicitud corregida. No hay un responsable con correo configurado para notificar.`) });
     if (responsable?.email) anunciar(`Corrección de ${solicitud.folio} reenviada — se avisó a ${responsable.nombre}`, [responsable], `${currentUser.nombre} corrigió la solicitud ${solicitud.folio} y quedó lista de nuevo para tu aprobación.`);
     else { anunciar(`Corrección de ${solicitud.folio} reenviada`, [responsable].filter(Boolean), `${currentUser.nombre} corrigió la solicitud ${solicitud.folio} y quedó lista de nuevo para tu aprobación.`); mostrarToast("No hay un responsable con correo configurado: el aviso por correo no se envió.", "alerta", { duracion: 7000 }); }
   };
@@ -6690,8 +6741,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const aplicarCotizacionGeneralCompras = (precios, cotizacionBase, pagosPorItem, descuentosPorItem) => {
     patch({
       items: solicitud.items.map((i) => {
-        if (!(i.id in precios) || i.cotizaciones.length >= 3) return i;
-        const nuevas = [...i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }];
+        if (!(i.id in precios)) return i;
+        const nuevas = agregarOReemplazarCot(i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }, proveedores);
+        if (!nuevas) return i;
         return { ...i, cotizaciones: nuevas, ...reconciliarSeleccion(i, nuevas, solicitud.tipo === "servicio") };
       }),
     });
@@ -6734,7 +6786,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
 
   const puedeActuar = () => {
     switch (solicitud.status) {
-      case "aprobacion_director": return puedeAprobarDirector(currentUser, solicitud);
+      case "aprobacion_director": return puedeAprobarDirector(currentUser, solicitud) && (!solicitud.esperandoReenvio || currentUser.rol === "Administrador");
       case "cotizando": return puedeGestionarCotizaciones(currentUser) && (solicitud.tipo !== "compra" || solicitud.revisionCompras.estado === "aprobada");
       case "comparativo": return puedeGestionarCotizaciones(currentUser);
       case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
@@ -6927,7 +6979,16 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         const enCorreccion = solicitud.status !== "rechazada" && solicitud.historialEstados?.some((h) => h.status === "rechazada");
         const deFinanzas = rechazoDeFinanzas(solicitud);
         const puedeReabrirEste = deFinanzas ? (puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Administrador") : (puedeReabrir(currentUser) || currentUser.id === solicitud.solicitanteId);
-        if (solicitud.status === "rechazada" && deFinanzas && !puedeReabrirEste) return null;
+        if (solicitud.status === "rechazada" && !puedeReabrirEste) {
+          // los rechazos de Dirección Financiera/Gerencia no se muestran al solicitante; los demás usuarios con acceso (directores, Administrador…) sí ven el motivo
+          if (deFinanzas && currentUser.id === solicitud.solicitanteId) return null;
+          return (
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-sm text-rose-700">
+              Esta solicitud fue rechazada por {firmaRechazo?.nombre || "—"}{firmaRechazo?.rol ? ` (${firmaRechazo.rol})` : ""}.
+              {firmaRechazo?.observacion && <div className="mt-1 italic">"{firmaRechazo.observacion}"</div>}
+            </div>
+          );
+        }
         if (solicitud.status === "rechazada" && puedeReabrirEste) {
           return (
             <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
@@ -7008,6 +7069,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                 ) : it.detalles ? (
                   <div className="mt-1.5 text-[11px] text-slate-600 bg-white/70 border border-slate-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium text-slate-500">Detalles adicionales: </span>{it.detalles}</div>
                 ) : null}
+                {(it.cotizaciones || []).length === 1 && (it.cotizaciones[0].justificacionUnico || "").trim() && (
+                  <div className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium">Un solo proveedor — motivo: </span>{it.cotizaciones[0].justificacionUnico}</div>
+                )}
                 {(it.fotos?.length > 0 || puedeEditarFotos) && <div className="mt-1.5"><FotosItem editable={puedeEditarFotos} fotos={it.fotos || []} onChange={(f) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, fotos: f } : x)) })} /></div>}
               </td>
               <td className="py-2 px-2 text-right whitespace-nowrap">
@@ -7204,7 +7268,10 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       <TiempoProceso historial={solicitud.historialEstados} />
       <NotificacionesPanel notificaciones={solicitud.notificaciones} />
 
-      {!autorizado && pasoLeConcierne && solicitud.status !== "completada" && solicitud.status !== "rechazada" && (
+      {solicitud.status === "aprobacion_director" && solicitud.esperandoReenvio && currentUser.id !== solicitud.solicitanteId && (
+        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} /> Esta solicitud se está corrigiendo. Podrá aprobarse cuando {usuarios.find((u) => u.id === solicitud.solicitanteId)?.nombre || "el solicitante"} pulse «Reenviar solicitud».</div>
+      )}
+      {!autorizado && pasoLeConcierne && !(solicitud.status === "aprobacion_director" && solicitud.esperandoReenvio) && solicitud.status !== "completada" && solicitud.status !== "rechazada" && (
         <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} />
           {solicitud.status === "aprobacion_director" && directorDelArea(solicitud.areaId, usuarios)
             ? (directorDelArea(solicitud.areaId, usuarios).id === currentUser.id
@@ -7390,7 +7457,7 @@ function evaluacionCompleta(solicitud) {
 function requiereMiAccion(currentUser, s, proveedores) {
   if (["completada", "rechazada"].includes(s.status)) return false;
   switch (s.status) {
-    case "aprobacion_director": return puedeAprobarDirector(currentUser, s);
+    case "aprobacion_director": return puedeAprobarDirector(currentUser, s) && !s.esperandoReenvio;
     case "cotizando": return puedeGestionarCotizaciones(currentUser) && (s.tipo !== "compra" || s.revisionCompras.estado === "aprobada");
     case "comparativo": return puedeGestionarCotizaciones(currentUser);
     case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
@@ -7524,7 +7591,7 @@ function ListaSolicitudes({ solicitudes, areas, empresas, proveedores, currentUs
   const [seleccionadas, setSeleccionadas] = useState([]);
   const [porPagina, setPorPagina] = useState(25);
   const [paginaActual, setPaginaActual] = useState(1);
-  const esAdmin = currentUser?.rol === "Administrador";
+  const esAdmin = currentUser?.rol === "Administrador" || !!currentUser?.puedeBorrarSolicitudes;
   const hayCasillas = esAdmin || !!onDuplicar; // casillas para elegir una solicitud (Administrador: borrar; todos: duplicar)
 
   // paginaSegura ya se encarga de que nunca quede "atascado" en una página que dejó de existir
@@ -8186,6 +8253,7 @@ function Catalogos({
               { key: "rol", label: "Rol", type: "select", options: ROLES.map((r) => ({ value: r, label: r })), soloAdmin: true },
               { key: "sinAutoridades", label: "Ocultar Gestión de autoridades", type: "select", options: [{ value: "no", label: "No (lo ve)" }, { value: "si", label: "Sí (se le oculta)" }], soloAdmin: true },
               { key: "borrarProyectos", label: "Puede borrar proyectos y tareas", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
+              { key: "borrarSolicitudes", label: "Puede borrar solicitudes", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
             ]}
             datos={usuarios} onGuardar={guardarUsuario} onEliminar={eliminarUsuario} plantilla={{ nombre: "", email: "", cargo: "", areaId: "", areasAdicionales: [], rol: "Solicitante" }} />
         </>
@@ -9053,7 +9121,7 @@ function CampoRep({ label, children, className }) { return <div className={class
 
 // ===================== Ayuda: manuales dentro de la aplicación =====================
 const manualDeRol = (rol) => (MANUALES.find((m) => m.roles.includes(rol)) || MANUALES[0]).id;
-const CSS_MANUAL = `.manual-html{font-size:14px;line-height:1.6;color:#334155}.manual-html p{margin:0 0 .7em}.manual-html ul{list-style:disc;padding-left:1.4em;margin:0 0 .8em}.manual-html ol{list-style:decimal;padding-left:1.4em;margin:0 0 .8em}.manual-html li{margin:.25em 0}.manual-html li>p{margin:0}.manual-html strong{color:#1e293b}.manual-html table{border-collapse:collapse;width:100%;margin:.5em 0 1em;font-size:13px}.manual-html th,.manual-html td{border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top}.manual-html th{background:#f1f5f9;color:#334155}.manual-html img{max-width:100%;height:auto;border:1px solid #e2e8f0;border-radius:8px;margin:.4em 0}.manual-html em{color:#475569}`;
+const CSS_MANUAL = `.manual-html{font-size:14px;line-height:1.6;color:#334155}.manual-html p{margin:0 0 .7em}.manual-html ul{list-style:disc;padding-left:1.4em;margin:0 0 .8em}.manual-html ol{list-style:decimal;padding-left:1.4em;margin:0 0 .8em}.manual-html li{margin:.25em 0}.manual-html li>p{margin:0}.manual-html strong{color:#1e293b}.manual-html table{border-collapse:collapse;width:100%;margin:.5em 0 1em;font-size:13px}.manual-html th,.manual-html td{border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top}.manual-html th{background:#f1f5f9;color:#334155}.manual-html img{max-width:100%;height:auto;border:1px solid #e2e8f0;border-radius:8px;margin:.4em 0}.manual-html em{color:#475569}.manual-html h3{font-size:15px;font-weight:700;color:#1e293b;margin:1.2em 0 .4em}`;
 function AyudaManuales({ rol, inicial }) {
   const [busca, setBusca] = useState("");
   const [abierto, setAbierto] = useState(null); // { manualId, seccionId }
@@ -9610,8 +9678,8 @@ export default function App() {
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
-    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, sinAutoridades: r.sin_autoridades ? "si" : "no", _hayColSinAut: r.sin_autoridades !== undefined, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined }),
-    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.sinAutoridades === "si" || r._hayColSinAut) ? { sin_autoridades: r.sinAutoridades === "si" } : {}), ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}) }),
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, sinAutoridades: r.sin_autoridades ? "si" : "no", _hayColSinAut: r.sin_autoridades !== undefined, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined, borrarSolicitudes: r.puede_borrar_solicitudes ? "si" : "no", _hayColBorrarSol: r.puede_borrar_solicitudes !== undefined }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.sinAutoridades === "si" || r._hayColSinAut) ? { sin_autoridades: r.sinAutoridades === "si" } : {}), ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}), ...((r.borrarSolicitudes === "si" || r._hayColBorrarSol) ? { puede_borrar_solicitudes: r.borrarSolicitudes === "si" } : {}) }),
     orderBy: 'nombre',
   });
   const { datos: parametros, guardar: guardarParametro } = useSupabaseTable('parametros', {
@@ -9824,6 +9892,7 @@ export default function App() {
     firmaFotoUrl: perfilAuth.firma_foto_url,
     areaId: perfilAuth.area_id,
     areasAdicionales: perfilAuth.areas_adicionales || [],
+    puedeBorrarSolicitudes: usuarios.find((u) => u.id === perfilAuth.id)?.borrarSolicitudes === "si", // casilla «Puede borrar solicitudes» (Catálogo → Usuarios)
   };
 
   const crearSolicitud = async (nueva) => {
@@ -9869,7 +9938,7 @@ export default function App() {
     mostrarToast(`Solicitud ${folio} eliminada`);
   };
   const eliminarSolicitudesSeleccionadas = async (ids) => {
-    if (currentUser.rol !== "Administrador") return;
+    if (currentUser.rol !== "Administrador" && !currentUser.puedeBorrarSolicitudes) return;
     let eliminadas = 0;
     for (const id of ids) { const error = await eliminarSolicitudDB(id); if (!error) { eliminadas++; supabase.from("notificaciones_usuario").delete().eq("solicitud_id", id).then(() => {}, () => {}); } }
     recargarNotis();
