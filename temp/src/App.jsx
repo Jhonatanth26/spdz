@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v95";
+const VERSION_APP = "novedades v96";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -9374,34 +9374,30 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
           <div className="p-8 text-center text-sm text-slate-400">{reportes.length === 0 ? (puedeGestionar ? "Aún no hay reportes. Importa el Excel de reportabilidad o crea uno con «Nuevo reporte»." : "Aún no tienes reportes. Crea uno con «Nuevo reporte».") : "No hay reportes con esos filtros."}</div>
         ) : (
           <table className="w-full table-fixed text-xs">
-            <colgroup><col style={{ width: "11%" }} /><col style={{ width: "7%" }} /><col style={{ width: "9%" }} /><col style={{ width: "17%" }} /><col style={{ width: "12%" }} /><col style={{ width: "8%" }} /><col style={{ width: "8%" }} /><col style={{ width: "8%" }} /><col style={{ width: "12%" }} /><col style={{ width: "8%" }} /></colgroup>
+            <colgroup><col style={{ width: "14%" }} /><col style={{ width: "28%" }} /><col style={{ width: "15%" }} /><col style={{ width: "12%" }} /><col style={{ width: "9%" }} /><col style={{ width: "13%" }} /><col style={{ width: "9%" }} /></colgroup>
             <thead className="bg-slate-50 text-slate-500 text-left">
               <tr>
-                <th className="px-2 py-2 font-medium">Semáforo</th><th className="px-2 py-2 font-medium">Empresa</th><th className="px-2 py-2 font-medium">Autoridad</th>
-                <th className="px-2 py-2 font-medium">Reporte</th><th className="px-2 py-2 font-medium">Responsable</th><th className="px-2 py-2 font-medium">Periodicidad</th>
-                <th className="px-2 py-2 font-medium">Último envío</th><th className="px-2 py-2 font-medium">Próximo</th><th className="px-2 py-2 font-medium">Observaciones</th><th className="px-2 py-2"></th>
+                <th className="px-3 py-2 font-medium">Semáforo</th><th className="px-3 py-2 font-medium">Reporte</th><th className="px-3 py-2 font-medium">Responsable</th>
+                <th className="px-3 py-2 font-medium">Periodicidad</th><th className="px-3 py-2 font-medium">Próximo</th><th className="px-3 py-2 font-medium">Observaciones</th><th className="px-3 py-2"></th>
               </tr>
             </thead>
             <tbody>
               {filas.map((r) => (
                 <React.Fragment key={r.id}>
-                  <tr onClick={() => setAbierto(abierto === r.id ? null : r.id)} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer">
-                    <td className="px-2 py-2"><span className={`inline-flex items-center gap-1 border rounded-full px-2 py-0.5 font-medium ${ESTILO_SEMAFORO[r.sem.clave].chip}`}><span className={`w-2 h-2 rounded-full ${ESTILO_SEMAFORO[r.sem.clave].dot}`} />{r.sem.texto}</span></td>
-                    <td className="px-2 py-2 break-words">{nombreEmpresa(r.empresaId)}</td>
-                    <td className="px-2 py-2 font-medium text-slate-700 break-words">{r.autoridad}</td>
-                    <td className="px-2 py-2 break-words">{r.descripcion}{r.categoria && <div className="text-[10px] text-slate-400">{r.categoria}</div>}</td>
-                    <td className="px-2 py-2 break-words">{nombreResp(r)}</td>
-                    <td className="px-2 py-2 break-words">{PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label.replace(" (sin fecha fija)", "") || "—"}</td>
-                    <td className="px-2 py-2 whitespace-nowrap">{fechaCortaRep(r.ultimoEnvio)}</td>
-                    <td className="px-2 py-2 whitespace-nowrap font-medium text-slate-700">{fechaCortaRep(r.proximoEnvio)}</td>
-                    <td className="px-2 py-2 text-xs text-slate-500 break-words" title={r.observaciones || ""}><div className="line-clamp-2">{r.observaciones || "—"}</div></td>
-                    <td className="px-2 py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                  <tr onClick={() => setAbierto(abierto === r.id ? null : r.id)} className="border-t border-slate-100 hover:bg-slate-50 cursor-pointer align-top">
+                    <td className="px-3 py-2.5 whitespace-nowrap"><span className={`inline-flex items-center gap-1.5 border rounded-full px-2.5 py-0.5 font-medium ${ESTILO_SEMAFORO[r.sem.clave].chip}`}><span className={`w-2 h-2 rounded-full shrink-0 ${ESTILO_SEMAFORO[r.sem.clave].dot}`} />{r.sem.texto.replace("hace ", "")}</span></td>
+                    <td className="px-3 py-2.5 break-words"><div className="font-semibold text-slate-700">{r.autoridad}</div><div className="text-slate-600">{r.descripcion}</div><div className="text-[10px] text-slate-400">{nombreEmpresa(r.empresaId)}{r.categoria ? ` · ${r.categoria}` : ""}</div></td>
+                    <td className="px-3 py-2.5 break-words">{nombreResp(r)}</td>
+                    <td className="px-3 py-2.5"><div>{PERIODICIDADES.find((p) => p.value === r.periodicidad)?.label.replace(" (sin fecha fija)", "") || "—"}</div><div className="text-[10px] text-slate-400 whitespace-nowrap">Último: {fechaCortaRep(r.ultimoEnvio)}</div></td>
+                    <td className="px-3 py-2.5 whitespace-nowrap font-medium text-slate-700">{fechaCortaRep(r.proximoEnvio)}</td>
+                    <td className="px-3 py-2.5 text-slate-500 break-words" title={r.observaciones || ""}><div className="line-clamp-3">{r.observaciones || "—"}</div></td>
+                    <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
                       {puedeRegistrar(r) && <button onClick={() => setRegistrando({ r, fecha: hoyLocalISO(), proximo: calcularProximoReporte(r, hoyLocalISO()), evidencia: "", nota: "" })} className="text-[11px] leading-tight border border-indigo-600 text-indigo-600 px-1.5 py-1 rounded-md font-medium">Registrar envío</button>}
                     </td>
                   </tr>
                   {abierto === r.id && (
                     <tr className="bg-slate-50/70">
-                      <td colSpan={9} className="px-4 py-3">
+                      <td colSpan={7} className="px-4 py-3">
                         <div className="grid md:grid-cols-3 gap-4 text-xs text-slate-600">
                           <div className="space-y-0.5">
                             <div className="font-medium text-slate-700">Contacto en la autoridad</div>
