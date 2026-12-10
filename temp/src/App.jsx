@@ -782,7 +782,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v99";
+const VERSION_APP = "novedades v100";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7497,6 +7497,7 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
   const [fEmpresa, setFEmpresa] = useState("todas");
   const [fEstado, setFEstado] = useState("todos");
   const [fTipo, setFTipo] = useState("todos");
+  const [fPrioridad, setFPrioridad] = useState("todas");
   const [fCreadoPor, setFCreadoPor] = useState("todos");
   const [fDesde, setFDesde] = useState("");
   const [fHasta, setFHasta] = useState("");
@@ -7510,6 +7511,7 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
     (fEmpresa === "todas" || s.empresaId === fEmpresa) &&
     (fEstado === "todos" || s.status === fEstado) &&
     (fTipo === "todos" || s.tipo === fTipo) &&
+    (fPrioridad === "todas" || (fPrioridad === "sin" ? !s.prioridad : s.prioridad === fPrioridad)) &&
     (fCreadoPor === "todos" || s.solicitanteId === fCreadoPor) &&
     (!fDesde || s.fechaCreacion >= fDesde) &&
     (!fHasta || s.fechaCreacion <= fHasta) &&
@@ -7585,6 +7587,10 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
         <div>
           <label className="text-[11px] font-medium text-slate-500">Tipo</label>
           <select value={fTipo} onChange={(e) => setFTipo(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option><option value="compra">Solicitud de compra</option><option value="servicio">Orden de servicio/trabajo</option></select>
+        </div>
+        <div>
+          <label className="text-[11px] font-medium text-slate-500">Prioridad</label>
+          <select value={fPrioridad} onChange={(e) => setFPrioridad(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todas">Todas</option><option value="Alto">Alto</option><option value="Medio">Medio</option><option value="Bajo">Bajo</option><option value="sin">Sin prioridad</option></select>
         </div>
         <div>
           <label className="text-[11px] font-medium text-slate-500">Fecha de registro — desde</label>
