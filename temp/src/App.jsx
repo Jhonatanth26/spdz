@@ -766,7 +766,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v90";
+const VERSION_APP = "novedades v91";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8184,6 +8184,7 @@ function Catalogos({
               { key: "areaId", label: "Área principal", type: "select", options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
               { key: "areasAdicionales", label: "Áreas adicionales a cargo (Director)", type: "multiselect", options: areas.map((a) => ({ value: a.id, label: a.nombre })) },
               { key: "rol", label: "Rol", type: "select", options: ROLES.map((r) => ({ value: r, label: r })), soloAdmin: true },
+              { key: "sinAutoridades", label: "Ocultar Gestión de autoridades", type: "select", options: [{ value: "no", label: "No (lo ve)" }, { value: "si", label: "Sí (se le oculta)" }], soloAdmin: true },
               { key: "borrarProyectos", label: "Puede borrar proyectos y tareas", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
             ]}
             datos={usuarios} onGuardar={guardarUsuario} onEliminar={eliminarUsuario} plantilla={{ nombre: "", email: "", cargo: "", areaId: "", areasAdicionales: [], rol: "Solicitante" }} />
@@ -9597,8 +9598,8 @@ export default function App() {
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
-    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined }),
-    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}) }),
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, sinAutoridades: r.sin_autoridades ? "si" : "no", _hayColSinAut: r.sin_autoridades !== undefined, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.sinAutoridades === "si" || r._hayColSinAut) ? { sin_autoridades: r.sinAutoridades === "si" } : {}), ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}) }),
     orderBy: 'nombre',
   });
   const { datos: parametros, guardar: guardarParametro } = useSupabaseTable('parametros', {
@@ -9871,7 +9872,7 @@ export default function App() {
   const solicitudesMisPendientes = solicitudes.filter((s) => requiereMiAccion(currentUser, s, proveedores));
   const alertasReportesUsuario = alertasDeReportes(reportes, currentUser);
   const verTodosReportes = puedeVerTodosReportes(currentUser);
-  const accesoReportes = true; // cualquier usuario puede crear sus reportes a autoridades; solo ve los suyos
+  const accesoReportes = usuarios.find((u) => u.id === currentUser.id)?.sinAutoridades !== "si"; // todos pueden crear sus reportes a autoridades, salvo a quien se le oculte el módulo en Catálogo → Usuarios
   const reportesRojos = (verTodosReportes ? reportes : reportes.filter((r) => esReporteDe(r, currentUser))).filter((r) => semaforoReporte(r).clave === "rojo").length;
   const alertasProyectosUsuario = alertasDeActividades(actividadesProy, proyectos, currentUser);
   const verTodosProyectos = puedeVerTodosProyectos(currentUser);
@@ -9981,6 +9982,7 @@ export default function App() {
 
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <div className="flex justify-end items-center gap-2 px-4 pt-3 shrink-0">
+          {tab !== "ayuda" && <button type="button" title="Ayuda: abrir el manual de esta pantalla" aria-label="Ayuda" onClick={() => { setAyudaInicial({ manualId: tab === "reportabilidad" ? "reportes" : tab === "proyectos" ? "seguimiento" : manualDeRol(currentUser.rol), n: Date.now() }); setTab("ayuda"); setAbierta(null); setCreando(false); setPerfil(false); }} className="bg-white border border-slate-200 rounded-full p-2.5 shadow-sm hover:bg-slate-50 print:hidden"><HelpCircle size={18} className="text-slate-600" /></button>}
           <BotonPaleta tema={temaActual} onElegir={elegirTema} />
           <NotificacionesBell notificaciones={[...alertasProyectosUsuario, ...alertasReportesUsuario, ...notisUsuario]} onAbrirProyecto={(id) => { setProyectoInicial(id); setTab("proyectos"); setAbierta(null); setCreando(false); setPerfil(false); }} onAbrirReporte={() => { setTab("reportabilidad"); setAbierta(null); setCreando(false); setPerfil(false); }} onMarcarLeida={marcarNotiLeida} onMarcarTodasLeidas={marcarTodasNotisLeidas} onBorrar={eliminarNoti} onBorrarTodas={borrarTodasNotis} onAbrir={(id) => { setAbierta(id); setCreando(false); setPerfil(false); }} />
         </div>
@@ -10125,9 +10127,6 @@ export default function App() {
     </div>
     {duplicando && <DuplicarModal solicitud={duplicando} onCancelar={() => setDuplicando(null)} onConfirmar={confirmarDuplicado} />}
     <ToastHost toasts={toasts} onCerrar={cerrarToast} />
-    {tab !== "ayuda" && (
-      <button title="Ayuda: abrir el manual de esta pantalla" onClick={() => { setAyudaInicial({ manualId: tab === "reportabilidad" ? "reportes" : tab === "proyectos" ? "seguimiento" : manualDeRol(currentUser.rol), n: Date.now() }); setTab("ayuda"); setAbierta(null); setCreando(false); setPerfil(false); }} className="fixed bottom-5 right-5 print:hidden z-40 bg-indigo-600 text-white rounded-full shadow-lg w-11 h-11 flex items-center justify-center hover:bg-indigo-700"><HelpCircle size={22} /></button>
-    )}
     </UnidadesContext.Provider>
     </ToastContext.Provider>
   );
