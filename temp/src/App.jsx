@@ -782,7 +782,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v100";
+const VERSION_APP = "novedades v101";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7593,12 +7593,13 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
           <select value={fPrioridad} onChange={(e) => setFPrioridad(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todas">Todas</option><option value="Alto">Alto</option><option value="Medio">Medio</option><option value="Bajo">Bajo</option><option value="sin">Sin prioridad</option></select>
         </div>
         <div>
-          <label className="text-[11px] font-medium text-slate-500">Fecha de registro — desde</label>
-          <input type="date" value={fDesde} onChange={(e) => setFDesde(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
-        </div>
-        <div>
-          <label className="text-[11px] font-medium text-slate-500">hasta</label>
-          <input type="date" value={fHasta} onChange={(e) => setFHasta(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
+          <label className="text-[11px] font-medium text-slate-500">Fecha de registro</label>
+          <div className="flex items-center gap-1.5 mt-1 flex-nowrap">
+            <span className="text-[11px] text-slate-400">desde</span>
+            <input type="date" value={fDesde} onChange={(e) => setFDesde(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
+            <span className="text-[11px] text-slate-400">hasta</span>
+            <input type="date" value={fHasta} onChange={(e) => setFHasta(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm" />
+          </div>
         </div>
         <div>
           <label className="text-[11px] font-medium text-slate-500">Ordenar por</label>
