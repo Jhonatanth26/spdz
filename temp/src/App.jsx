@@ -817,7 +817,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v109";
+const VERSION_APP = "novedades v110";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4452,7 +4452,7 @@ function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectur
   );
 }
 
-function ComparativoTabla({ item, numero, proveedores, onSeleccionar, seleccionada, soloLectura, sinIva, tinte, ocultarAiu, abierto = true, onToggle }) {
+function ComparativoTabla({ item, numero, proveedores, onSeleccionar, seleccionada, soloLectura, sinIva, tinte, ocultarAiu, abierto = true, onToggle, motivoComun = "" }) {
   const scored = calcularScores(item.cotizaciones, item.cantidad, sinIva, item.aiu);
   const bestIdx = mejorCotizacionIdx(item.cotizaciones, item.cantidad, sinIva, item.aiu);
   const elegidaIdx = seleccionada ?? bestIdx;
@@ -4540,7 +4540,7 @@ function ComparativoTabla({ item, numero, proveedores, onSeleccionar, selecciona
             : `Anticipo ${fmt(elegida.pagos.anticipo?.valor)} (${elegida.pagos.anticipo?.fecha || "sin fecha"})${elegida.pagos.intermedio?.activo ? `, Intermedio ${fmt(elegida.pagos.intermedio.valor)} (${elegida.pagos.intermedio.fecha || "sin fecha"})` : ""}, Final ${fmt(elegida.pagos.final?.valor)} (${elegida.pagos.final?.fecha || "sin fecha"})`}
         </div>
       )}
-      {item.cotizaciones.length === 1 && item.cotizaciones[0].justificacionUnico && <div className="px-3 py-2 border-t border-slate-100 text-[11px] text-slate-600 bg-slate-50">Cotización única — motivo: "{item.cotizaciones[0].justificacionUnico}"</div>}
+      {item.cotizaciones.length === 1 && item.cotizaciones[0].justificacionUnico && (item.cotizaciones[0].justificacionUnico || "").trim() !== motivoComun && <div className="px-3 py-2 border-t border-slate-100 text-[11px] text-slate-600 bg-slate-50">Cotización única — motivo: "{item.cotizaciones[0].justificacionUnico}"</div>}
       {item.observacionSeleccion && <div className="px-3 py-2 border-t border-slate-100 text-[11px] text-amber-700 italic bg-amber-50/50">Justificación de selección no sugerida: "{item.observacionSeleccion}"</div>}
       {seleccionada !== null && seleccionada !== undefined && seleccionada !== bestIdx && !item.observacionSeleccion && pendienteIdx === null && (
         <div className="px-3 py-2 border-t border-amber-200 bg-amber-50 text-[11px] text-amber-700 flex items-center justify-between gap-2 flex-wrap">
@@ -7108,6 +7108,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         {(currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && solicitud.items.every((it) => !(it.cotizaciones?.length > 0)) && (
           <div className="text-xs text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-md px-3 py-2 mb-3">Puedes corregir el precio estimado de cada ítem mientras la solicitud esté en este paso.</div>
         )}
+        <BannerMotivoComun texto={notaComunProveedorUnico(solicitud.items)} />
         <div className="overflow-x-auto">
         <table className="w-full text-sm mb-2 min-w-[880px]">
           <thead className="text-slate-400 text-xs">
@@ -7149,7 +7150,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                 ) : it.detalles ? (
                   <div className="mt-1.5 text-[11px] text-slate-600 bg-white/70 border border-slate-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium text-slate-500">Detalles adicionales: </span>{it.detalles}</div>
                 ) : null}
-                {(it.cotizaciones || []).length === 1 && (it.cotizaciones[0].justificacionUnico || "").trim() && (
+                {notaDeItemSinComun(it, notaComunProveedorUnico(solicitud.items)) && (
                   <div className="mt-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium">Un solo proveedor — motivo: </span>{it.cotizaciones[0].justificacionUnico}</div>
                 )}
                 {(it.fotos?.length > 0 || puedeEditarFotos) && <div className="mt-1.5"><FotosItem editable={puedeEditarFotos} fotos={it.fotos || []} onChange={(f) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, fotos: f } : x)) })} /></div>}
@@ -7271,8 +7272,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                   </div>
                 )}
                 {modo === "general" && <ComparativoGeneral items={solicitud.items} proveedores={proveedores} sinIva={solicitud.tipo === "servicio"} ocultarAiu={solicitud.tipo === "servicio" && !aiuVisible(solicitud)} soloLectura={comparativoBloqueado || !puedeGestionarCotizaciones(currentUser) || ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status)} onSeleccionarGeneral={seleccionarCotizaciones} />}
+                {modo !== "general" && <BannerMotivoComun texto={notaComunProveedorUnico(solicitud.items)} />}
                 {modo !== "general" && <ControlExpandirTodo n={solicitud.items.filter((i) => i.cotizaciones.length > 0).length} onTodos={abComp.todos} />}
-                {modo !== "general" && solicitud.items.filter((i) => i.cotizaciones.length > 0).map((it) => <ComparativoTabla key={it.id} abierto={abComp.abierto(it.id)} onToggle={() => abComp.alternar(it.id)} item={it} tinte={tinteItem(solicitud.items.findIndex((x) => x.id === it.id))} numero={solicitud.items.findIndex((x) => x.id === it.id) + 1} proveedores={proveedores} onSeleccionar={seleccionarCotizacion} seleccionada={it.cotizacionSeleccionada} soloLectura={comparativoBloqueado || !puedeGestionarCotizaciones(currentUser) || ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status)} sinIva={solicitud.tipo === "servicio"} ocultarAiu={solicitud.tipo === "servicio" && !aiuVisible(solicitud)} />)}
+                {modo !== "general" && solicitud.items.filter((i) => i.cotizaciones.length > 0).map((it) => <ComparativoTabla key={it.id} motivoComun={notaComunProveedorUnico(solicitud.items)} abierto={abComp.abierto(it.id)} onToggle={() => abComp.alternar(it.id)} item={it} tinte={tinteItem(solicitud.items.findIndex((x) => x.id === it.id))} numero={solicitud.items.findIndex((x) => x.id === it.id) + 1} proveedores={proveedores} onSeleccionar={seleccionarCotizacion} seleccionada={it.cotizacionSeleccionada} soloLectura={comparativoBloqueado || !puedeGestionarCotizaciones(currentUser) || ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status)} sinIva={solicitud.tipo === "servicio"} ocultarAiu={solicitud.tipo === "servicio" && !aiuVisible(solicitud)} />)}
               </>
             );
           })()}
