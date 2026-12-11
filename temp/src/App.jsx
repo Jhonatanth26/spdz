@@ -806,7 +806,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v107";
+const VERSION_APP = "novedades v108";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -9834,7 +9834,7 @@ export default function App() {
     if (!document.querySelector('meta[name="google"]')) { const m = document.createElement("meta"); m.name = "google"; m.content = "notranslate"; document.head.appendChild(m); }
   }, []);
   // al abrir una solicitud se trae solo ESA (antes se descargaban todas cada vez que se abría o cerraba una)
-  useEffect(() => { recargarProveedores(); if (abierta) recargarUnaSolicitud(abierta); }, [abierta, recargarProveedores, recargarUnaSolicitud]);
+  useEffect(() => { recargarProveedores(); if (abierta) { if (typeof recargarUnaSolicitud === "function") recargarUnaSolicitud(abierta); else recargarSolicitudes(); } }, [abierta, recargarProveedores, recargarUnaSolicitud, recargarSolicitudes]); // si el archivo del hook es el anterior (sin recargarUna), recarga todo en vez de fallar
   useEffect(() => {
     // lo mismo con las solicitudes: cada usuario veía el paso en que estaba la solicitud al cargar la página, no el que le dejó otro usuario
     const alVolver = () => { if (document.visibilityState === "visible") { recargarProveedores(); recargarSolicitudes(); } };

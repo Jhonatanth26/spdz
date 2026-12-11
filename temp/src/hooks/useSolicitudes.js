@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabaseClient'
 
 // Convierte una fila de Supabase (columnas sueltas + detalle jsonb)
@@ -61,14 +61,31 @@ export function useSolicitudes() {
   const [solicitudes, setSolicitudes] = useState([])
   const [cargando, setCargando] = useState(true)
 
-  const recargar = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('solicitudes')
-      .select('*')
-      .order('created_at', { ascending: false })
-    if (error) console.error('Error cargando solicitudes:', error.message)
-    else setSolicitudes((data || []).map(desdeFila))
-    setCargando(false)
+  // Si ya hay una carga en curso, quien pide otra recibe esa misma (en vez de descargar todo dos veces: al entrar, al volver a la
+  // pestaña y al enfocar la ventana se pedían juntas). Con forzar=true se hace una carga nueva (después de crear o borrar).
+  const enVuelo = useRef(null)
+  const recargar = useCallback((forzar = false) => {
+    if (enVuelo.current && !forzar) return enVuelo.current
+    const p = (async () => {
+      const { data, error } = await supabase
+        .from('solicitudes')
+        .select('*')
+        .order('created_at', { ascending: false })
+      if (error) console.error('Error cargando solicitudes:', error.message)
+      else setSolicitudes((data || []).map(desdeFila))
+      setCargando(false)
+    })().finally(() => { if (enVuelo.current === p) enVuelo.current = null })
+    enVuelo.current = p
+    return p
+  }, [])
+
+  // Trae solo UNA solicitud (al abrirla), en vez de descargar todas.
+  const recargarUna = useCallback(async (id) => {
+    if (!id) return
+    const { data, error } = await supabase.from('solicitudes').select('*').eq('id', id).maybeSingle()
+    if (error || !data) return
+    const nueva = desdeFila(data)
+    setSolicitudes((prev) => (prev.some((x) => x.id === id) ? prev.map((x) => (x.id === id ? nueva : x)) : [nueva, ...prev]))
   }, [])
 
   useEffect(() => { recargar() }, [recargar])
@@ -82,7 +99,7 @@ export function useSolicitudes() {
       const { data: folioNuevo, error: errFolio } = await supabase.rpc('siguiente_folio')
       if (!errFolio && folioNuevo) fila = { ...fila, folio: folioNuevo }
       const { data, error } = await supabase.from('solicitudes').insert(fila).select('id').single()
-      if (!error) { await recargar(); return { id: data?.id, folio: fila.folio } }
+      if (!error) { await recargar(true); return { id: data?.id, folio: fila.folio } }
       // 23505 = número repetido (otra persona tomó el mismo consecutivo a la vez): se pide otro y se reintenta
       if (error.code !== '23505' || intento === 3) { console.error('Error creando solicitud:', error.message); return { error } }
     }
@@ -97,18 +114,20 @@ export function useSolicitudes() {
     if (!data || data.length === 0) {
       const sinPermiso = new Error('la base de datos no guardó el cambio: tu usuario no tiene permiso para modificar esta solicitud (regla de seguridad). Avísale al administrador.')
       console.error('Actualización rechazada (0 filas modificadas) en la solicitud', sol.id)
-      await recargar() // la pantalla vuelve a lo que de verdad hay guardado
+      await recargar(true) // la pantalla vuelve a lo que de verdad hay guardado
       return sinPermiso
     }
-    await recargar()
+    // se actualiza solo esa solicitud en pantalla (con lo que de verdad se guardó); antes se descargaban TODAS las solicitudes de nuevo
+    const guardada = desdeFila({ id: sol.id, ...haciaFila(sol) })
+    setSolicitudes((prev) => prev.map((x) => (x.id === sol.id ? guardada : x)))
   }
 
   const eliminar = async (id) => {
     const { data, error } = await supabase.from('solicitudes').delete().eq('id', id).select('id')
     if (error) { console.error('Error eliminando solicitud:', error.message); return error }
-    if (!data || data.length === 0) { await recargar(); return new Error('la base de datos no eliminó la solicitud: tu usuario no tiene permiso (regla de seguridad).') }
-    await recargar()
+    if (!data || data.length === 0) { await recargar(true); return new Error('la base de datos no eliminó la solicitud: tu usuario no tiene permiso (regla de seguridad).') }
+    setSolicitudes((prev) => prev.filter((x) => x.id !== id))
   }
 
-  return { solicitudes, cargando, crear, actualizar, eliminar, recargar }
+  return { solicitudes, cargando, crear, actualizar, eliminar, recargar, recargarUna }
 }
