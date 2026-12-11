@@ -681,6 +681,27 @@ function reescalarPlanPago(pagos, totalNuevo) {
     final: { ...pagos.final, valor: pagos.final.valor ? r2(parseFloat(pagos.final.valor) * factor) : pagos.final.valor },
   };
 }
+// Cuando cambia el total de un ítem (AIU, precio o descuento negociado, otro proveedor ganador, cotización general…), su plan de pagos se
+// reajusta solo —mismas proporciones y fechas— para que siga cuadrando con el nuevo total, sin depender de que alguien abra el panel de pagos.
+// Si el plan ya estaba confirmado, queda ajustado pero «por confirmar» otra vez (el valor cambió). No toca planes con pagos ya hechos ni
+// solicitudes cuya orden ya se envió (ahí aplica el flujo de cambio de orden).
+function ajustarPlanesPorCambioDeTotal(solicitudPrev, itemsNuevos) {
+  const sinIva = solicitudPrev.tipo === "servicio";
+  if (["oc_enviada", "recepcion", "completada", "rechazada"].includes(solicitudPrev.status)) return { items: itemsNuevos, ajustados: [], reconfirmar: [] };
+  const ajustados = [], reconfirmar = [];
+  const items = itemsNuevos.map((it) => {
+    const prev = (solicitudPrev.items || []).find((x) => x.id === it.id);
+    const plan = it.pagos;
+    if (!prev || !planTieneValores(plan) || ["pagoUnico", "anticipo", "intermedio", "final"].some((k) => plan[k]?.pagado)) return it;
+    const totalAntes = totalItemConAiu(prev, sinIva), totalAhora = totalItemConAiu(it, sinIva);
+    if (!(totalAhora > 0) || Math.abs(totalAhora - totalAntes) < 0.5 || Math.abs(totalAhora - totalPagado(plan)) < 0.5) return it;
+    const nuevo = { ...it, pagos: reescalarPlanPago({ ...planPagosVacio(), ...plan }, totalAhora) };
+    ajustados.push(it.nombre);
+    if (it.pagosConfirmados) { nuevo.pagosConfirmados = false; delete nuevo.pagosConfirmadosPor; reconfirmar.push(it.nombre); }
+    return nuevo;
+  });
+  return { items, ajustados, reconfirmar };
+}
 // total real de UN ítem (Costo Directo + su propio AIU, con el mismo respaldo cotización→ítem que
 // usa el cálculo general) — es la base contra la que debe cuadrar el plan de pagos de ese ítem
 function totalItemConAiu(item, sinIva) {
@@ -782,7 +803,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v104";
+const VERSION_APP = "novedades v105";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -6614,6 +6635,13 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const todasCotizadas = !aiuFaltante && solicitud.items.every((i) => i.cotizaciones.length > 0 && i.cotizaciones.every((c) => c.proveedorId || (c.proveedorNombre || "").trim()) && !cotizacionUnicaSinJustificar(i) && !itemConPrecioInvalido(i));
   const comparativoBloqueado = ["orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status);
   const patch = (fields) => {
+    if (fields.items) {
+      const r = ajustarPlanesPorCambioDeTotal(solicitud, fields.items);
+      if (r.ajustados.length) {
+        fields = { ...fields, items: r.items };
+        mostrarToast(r.reconfirmar.length ? `El total cambió: el plan de pagos de ${r.reconfirmar.join(", ")} se ajustó solo (mismas proporciones y fechas) y debe confirmarse de nuevo.` : `El total cambió: el plan de pagos de ${r.ajustados.join(", ")} se ajustó solo para seguir cuadrando.`, "alerta", { duracion: 8000 });
+      }
+    }
     const guardado = Promise.resolve(onUpdate({ ...solicitud, ...fields }));
     guardadoPendiente.current = guardado;
     setGuardandoSol(true);
