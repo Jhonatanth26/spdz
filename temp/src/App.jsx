@@ -234,7 +234,9 @@ function useAbiertosItems(items, abiertoInicial) {
     todos: (v) => setMapa(Object.fromEntries((items || []).map((it) => [it.id, v]))),
   };
 }
-function ItemColapsable({ abierto, onToggle, numero, titulo, resumen, insignia, tinte, children }) {
+// motivo escrito cuando un ítem tiene UNA sola cotización (se muestra aunque el ítem esté contraído)
+const notaProveedorUnico = (it) => ((it.cotizaciones || []).length === 1 ? (it.cotizaciones[0].justificacionUnico || "").trim() : "");
+function ItemColapsable({ abierto, onToggle, numero, titulo, resumen, insignia, tinte, nota, children }) {
   const t = tinte || TINTES_ITEM[0];
   return (
     <div className={`border ${t.borde} ${t.fondo} rounded-lg`}>
@@ -244,6 +246,7 @@ function ItemColapsable({ abierto, onToggle, numero, titulo, resumen, insignia, 
         <span className="text-sm font-medium text-slate-700 truncate">{numero}. {titulo || "Ítem sin nombre"}</span>
         <span className="ml-auto flex items-center gap-2 text-xs text-slate-500 shrink-0">{resumen}{insignia}</span>
       </button>
+      {nota && <div className="mx-3 mb-2 -mt-0.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium">Un solo proveedor — motivo: </span>{nota}</div>}
       <div className={abierto ? "px-2 pb-2" : "hidden"}>{children}</div>
     </div>
   );
@@ -803,7 +806,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v105";
+const VERSION_APP = "novedades v107";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7200,7 +7203,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           )}
           <ControlExpandirTodo n={solicitud.items.length} onTodos={abAdj.todos} />
           {solicitud.items.map((it, idx) => (
-            <ItemColapsable key={it.id} abierto={abAdj.abierto(it.id)} onToggle={() => abAdj.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)} resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}>
+            <ItemColapsable key={it.id} abierto={abAdj.abierto(it.id)} onToggle={() => abAdj.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)} nota={notaProveedorUnico(it)} resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}>
               <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={(_, cots) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, cotizaciones: cots } : x)) })} compacto sinIva={solicitud.tipo === "servicio"} registro={registroCots} />
             </ItemColapsable>
           ))}
@@ -7230,6 +7233,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           <ControlExpandirTodo n={solicitud.items.length} onTodos={abCot.todos} />
           {solicitud.items.map((it, idxIt) => (
             <ItemColapsable key={it.id} abierto={abCot.abierto(it.id)} onToggle={() => abCot.alternar(it.id)} numero={idxIt + 1} titulo={it.nombre} tinte={tinteItem(idxIt)}
+              nota={notaProveedorUnico(it)}
               resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}
               insignia={itemConPrecioInvalido(it) ? <Badge tone="red">Revisar precio</Badge> : cotizacionUnicaSinJustificar(it) ? <Badge tone="amber">Falta comentario</Badge> : null}>
               <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={guardarCotizaciones} sinIva={solicitud.tipo === "servicio"} registro={registroCots} />
@@ -9805,7 +9809,7 @@ export default function App() {
   const cargandoCatalogos = cargandoAreas || cargandoDepartamentos || cargandoEmpresas || cargandoProveedores || cargandoUsuarios || cargandoItems || cargandoConceptos;
 
   const [historico, setHistorico] = useState(HISTORICO_INIT);
-  const { solicitudes: solicitudesDB, cargando: cargandoSolicitudes, crear: crearSolicitudDB, actualizar: actualizarSolicitudDB, eliminar: eliminarSolicitudDB, recargar: recargarSolicitudes } = useSolicitudes();
+  const { solicitudes: solicitudesDB, cargando: cargandoSolicitudes, crear: crearSolicitudDB, actualizar: actualizarSolicitudDB, eliminar: eliminarSolicitudDB, recargar: recargarSolicitudes, recargarUna: recargarUnaSolicitud } = useSolicitudes();
   const solicitudes = useMemo(() => solicitudesDB.map(normalizarEstadoLegado), [solicitudesDB]);
   // unidades de medida: las crea Compras en Catálogo → Unidades de medida. Mientras ese catálogo esté vacío (o la tabla aún no exista) se usan las base.
   const { datos: unidadesCat, guardar: guardarUnidad, eliminar: eliminarUnidad } = useSupabaseTable('unidades_medida', { orderBy: 'nombre' });
@@ -9829,13 +9833,14 @@ export default function App() {
     } catch { /* el ícono es solo decorativo */ }
     if (!document.querySelector('meta[name="google"]')) { const m = document.createElement("meta"); m.name = "google"; m.content = "notranslate"; document.head.appendChild(m); }
   }, []);
-  useEffect(() => { recargarProveedores(); recargarSolicitudes(); }, [abierta, recargarProveedores, recargarSolicitudes]);
+  // al abrir una solicitud se trae solo ESA (antes se descargaban todas cada vez que se abría o cerraba una)
+  useEffect(() => { recargarProveedores(); if (abierta) recargarUnaSolicitud(abierta); }, [abierta, recargarProveedores, recargarUnaSolicitud]);
   useEffect(() => {
     // lo mismo con las solicitudes: cada usuario veía el paso en que estaba la solicitud al cargar la página, no el que le dejó otro usuario
     const alVolver = () => { if (document.visibilityState === "visible") { recargarProveedores(); recargarSolicitudes(); } };
     document.addEventListener("visibilitychange", alVolver);
     window.addEventListener("focus", alVolver);
-    const t = setInterval(alVolver, 30000);
+    const t = setInterval(alVolver, 60000);
     return () => { document.removeEventListener("visibilitychange", alVolver); window.removeEventListener("focus", alVolver); clearInterval(t); };
   }, [recargarProveedores, recargarSolicitudes]);
   const [creando, setCreando] = useState(false);
