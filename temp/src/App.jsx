@@ -236,6 +236,17 @@ function useAbiertosItems(items, abiertoInicial) {
 }
 // motivo escrito cuando un ítem tiene UNA sola cotización (se muestra aunque el ítem esté contraído)
 const notaProveedorUnico = (it) => ((it.cotizaciones || []).length === 1 ? (it.cotizaciones[0].justificacionUnico || "").trim() : "");
+// Si varios ítems tienen EXACTAMENTE el mismo motivo (cotización general de un solo proveedor), se muestra una sola vez arriba, en el
+// encabezado de la sección; los ítems con un motivo distinto lo conservan en su propia fila.
+function notaComunProveedorUnico(items) {
+  const notas = (items || []).map(notaProveedorUnico).filter(Boolean);
+  return notas.length >= 2 && new Set(notas).size === 1 ? notas[0] : "";
+}
+const notaDeItemSinComun = (it, comun) => { const n = notaProveedorUnico(it); return comun && n === comun ? "" : n; };
+function BannerMotivoComun({ texto }) {
+  if (!texto) return null;
+  return <div className="mb-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 whitespace-pre-wrap"><span className="font-medium">Un solo proveedor para todos los ítems — motivo: </span>{texto}</div>;
+}
 function ItemColapsable({ abierto, onToggle, numero, titulo, resumen, insignia, tinte, nota, children }) {
   const t = tinte || TINTES_ITEM[0];
   return (
@@ -806,7 +817,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v108";
+const VERSION_APP = "novedades v109";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7201,9 +7212,10 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           {mostrarCotGeneralCompras && (
             <CotizacionGeneralForm servicio={solicitud.tipo === "servicio"} items={solicitud.items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneralCompras} onCerrar={() => setMostrarCotGeneralCompras(false)} />
           )}
+          <BannerMotivoComun texto={notaComunProveedorUnico(solicitud.items)} />
           <ControlExpandirTodo n={solicitud.items.length} onTodos={abAdj.todos} />
           {solicitud.items.map((it, idx) => (
-            <ItemColapsable key={it.id} abierto={abAdj.abierto(it.id)} onToggle={() => abAdj.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)} nota={notaProveedorUnico(it)} resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}>
+            <ItemColapsable key={it.id} abierto={abAdj.abierto(it.id)} onToggle={() => abAdj.alternar(it.id)} numero={idx + 1} titulo={it.nombre} tinte={tinteItem(idx)} nota={notaDeItemSinComun(it, notaComunProveedorUnico(solicitud.items))} resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}>
               <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={(_, cots) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, cotizaciones: cots } : x)) })} compacto sinIva={solicitud.tipo === "servicio"} registro={registroCots} />
             </ItemColapsable>
           ))}
@@ -7230,10 +7242,11 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           {mostrarCotGeneralCompras && (
             <CotizacionGeneralForm servicio={solicitud.tipo === "servicio"} items={solicitud.items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneralCompras} onCerrar={() => setMostrarCotGeneralCompras(false)} />
           )}
+          <BannerMotivoComun texto={notaComunProveedorUnico(solicitud.items)} />
           <ControlExpandirTodo n={solicitud.items.length} onTodos={abCot.todos} />
           {solicitud.items.map((it, idxIt) => (
             <ItemColapsable key={it.id} abierto={abCot.abierto(it.id)} onToggle={() => abCot.alternar(it.id)} numero={idxIt + 1} titulo={it.nombre} tinte={tinteItem(idxIt)}
-              nota={notaProveedorUnico(it)}
+              nota={notaDeItemSinComun(it, notaComunProveedorUnico(solicitud.items))}
               resumen={<span>{(it.cotizaciones || []).length} cotización(es)</span>}
               insignia={itemConPrecioInvalido(it) ? <Badge tone="red">Revisar precio</Badge> : cotizacionUnicaSinJustificar(it) ? <Badge tone="amber">Falta comentario</Badge> : null}>
               <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={guardarCotizaciones} sinIva={solicitud.tipo === "servicio"} registro={registroCots} />
