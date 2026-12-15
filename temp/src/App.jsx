@@ -819,7 +819,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v123";
+const VERSION_APP = "novedades v124";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2040,7 +2040,7 @@ async function construirBorrador(s, mantenerPrecios) {
     items.push(nuevo);
   }
   return {
-    clave: nextId(), origen, mantenerPrecios,
+    clave: nextId(), origen, origenId: s.id, origenFolio: s.folio, mantenerPrecios,
     tipo: s.tipo, empresaId: s.empresaId, areaId: s.areaId, departamentoId: s.departamentoId || "", conceptoGastoId: s.conceptoGastoId || "",
     objetivo: s.objetivo || "", justificacion: s.justificacion || "", aiu: s.aiu || { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, items,
   };
@@ -3595,6 +3595,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
       id: nextId(), folio,
       tipo, empresaId, areaId, departamentoId: departamentoId || null, centroCosto: conceptosGasto.find((c) => c.id === conceptoGastoId)?.centroCosto || "", conceptoGastoId, solicitanteId: currentUser.id,
       fechaCreacion: hoy(), fechaEstimada, objetivo, justificacion,
+      copiaDe: borrador?.origenFolio ? { folio: borrador.origenFolio, id: borrador.origenId } : null,
       status: statusInicial,
       presupuestoAlEnviar: { presupuesto: areaSel?.presupuesto || 0, comprometido: comprometidoArea, disponible: disponibleArea, total: totalGeneral.total },
       aiu: tipo === "servicio" ? aiu : { administracionPct: "", utilidadPct: "", imprevistosPct: "" },
@@ -6491,6 +6492,25 @@ function AgregarItemForm({ tipo, itemsCatalogo, onAgregar }) {
   );
 }
 
+// objetivo / justificación: de solo lectura, salvo para el solicitante mientras la solicitud espera la aprobación del director (p. ej. al corregir un rechazo).
+// Se guarda al salir del campo.
+function CampoTextoEditable({ valor, onGuardar, editable }) {
+  const [txt, setTxt] = useState(valor || "");
+  const [foco, setFoco] = useState(false);
+  useEffect(() => { if (!foco) setTxt(valor || ""); }, [valor, foco]);
+  if (!editable) return <div className="text-sm text-slate-700 border border-slate-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap">{valor}</div>;
+  return (
+    <textarea
+      value={txt} rows={3}
+      onFocus={() => setFoco(true)}
+      onChange={(e) => setTxt(e.target.value)}
+      onBlur={() => { setFoco(false); const t = txt.trim(); if (t && t !== (valor || "").trim()) onGuardar(t); else setTxt(valor || ""); }}
+      title="Puedes corregir este texto mientras el director no apruebe la solicitud"
+      className="w-full text-sm text-slate-700 border border-indigo-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap"
+    />
+  );
+}
+
 function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios, proveedores, guardarProveedor, itemsCatalogo, conceptosGasto, historico, setHistorico, currentUser, onUpdate, onEliminar, onVolver, crearNotificacion: crearNotificacionBase, guardarItemCatalogo, solicitudes, onDuplicar }) {
   const [observacion, setObservacion] = useState("");
   const [prioridadSel, setPrioridadSel] = useState(solicitud.prioridad || "Medio");
@@ -7066,9 +7086,15 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
             {requiereGerencia(total) && <div className="mt-1"><Badge tone="red">Requiere Gerencia</Badge></div>}
           </div>
         </div>
+        {(solicitud.copiaDe || (solicitud.duplicadaPor || []).length > 0) && (
+          <div className="mt-3 text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-lg px-3 py-2 space-y-0.5">
+            {solicitud.copiaDe && <div>Creada como copia de <b>{solicitud.copiaDe.folio}</b></div>}
+            {(solicitud.duplicadaPor || []).map((d, i) => <div key={i}>Duplicada por <b>{d.por}</b> — {new Date(d.fecha).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" })}</div>)}
+          </div>
+        )}
         <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><Target size={12} /> Objetivo</div><div className="text-sm text-slate-700 border border-slate-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap">{solicitud.objetivo}</div></div>
-          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><ClipboardList size={12} /> Justificación</div><div className="text-sm text-slate-700 border border-slate-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap">{solicitud.justificacion}</div></div>
+          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><Target size={12} /> Objetivo</div><CampoTextoEditable valor={solicitud.objetivo} editable={puedeAgregarItems} onGuardar={(t) => { patch({ objetivo: t }); mostrarToast("Objetivo actualizado"); }} /></div>
+          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><ClipboardList size={12} /> Justificación</div><CampoTextoEditable valor={solicitud.justificacion} editable={puedeAgregarItems} onGuardar={(t) => { patch({ justificacion: t }); mostrarToast("Justificación actualizada"); }} /></div>
         </div>
         <div className="mt-4 pt-4 border-t border-slate-100"><Stepper status={solicitud.status} /></div>
       </div>
@@ -10103,6 +10129,8 @@ export default function App() {
   const confirmarDuplicado = async (solicitud, mantenerPrecios) => {
     try {
       const b = await construirBorrador(solicitud, mantenerPrecios);
+      // deja constancia en la solicitud original (silencioso: si no hay permiso de escribirla, la copia sigue su curso)
+      try { actualizarSolicitudDB({ ...solicitud, duplicadaPor: [...(solicitud.duplicadaPor || []), { por: currentUser.nombre, fecha: ahoraISO() }] }); } catch { /* sin constancia */ }
       setBorrador(b); setDuplicando(null); setCreando(true); setAbierta(null); setPerfil(false);
     } catch (e) {
       mostrarToast(`No se pudo duplicar la solicitud: ${e.message || "error desconocido"}`, "alerta");
