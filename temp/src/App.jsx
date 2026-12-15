@@ -817,7 +817,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v110";
+const VERSION_APP = "novedades v111";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3149,7 +3149,10 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
   const [moneda, setMoneda] = useState("COP");
   const [tasaCambio, setTasaCambio] = useState(1);
   // por defecto cada ítem trae su cantidad y el valor unitario que estimó el solicitante (se corrige según el documento)
-  const [precios, setPrecios] = useState(() => Object.fromEntries(items.map((i) => [i.id, parseFloat(i.precioEstimado) > 0 ? String(i.precioEstimado) : ""])));
+  // solo se guardan los valores que el usuario escribe AQUÍ; los demás se leen en vivo del ítem (así, si el precio del ítem se escribe o cambia
+  // después de abrir este formulario, se refleja de inmediato en vez de quedar vacío)
+  const [preciosEd, setPrecios] = useState({});
+  const precios = Object.fromEntries(items.map((i) => [i.id, preciosEd[i.id] !== undefined ? preciosEd[i.id] : (parseFloat(i.precioEstimado) > 0 ? String(i.precioEstimado) : "")]));
   const [aiuGen, setAiuGen] = useState({ administracionPct: "", utilidadPct: "", imprevistosPct: "" }); // OT/OS: un solo AIU para toda la cotización
   const [comentario, setComentario] = useState("");
   const [descTipo, setDescTipo] = useState("porcentaje"); // descuento general de la cotización: en % o en $ (se reparte entre los ítems)
