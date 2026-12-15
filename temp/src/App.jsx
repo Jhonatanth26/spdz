@@ -817,7 +817,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v116";
+const VERSION_APP = "novedades v118";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -6248,6 +6248,7 @@ function OrdenDocumento({ solicitud, empresa, area, departamento, solicitante, p
           <div className="text-right">
             <div className="text-xs text-slate-500">Costo Directo: {fmt(d.costoDirecto)}</div>
             <div><span className="text-slate-500">Total: </span><b className="text-slate-800">{fmt(d.total)}</b></div>
+            <div className="text-[10px] text-slate-400 italic mt-1 max-w-sm ml-auto">Valor sin IVA: en las órdenes de servicio el IVA (19%) se calcula sobre la Utilidad del AIU, y el AIU se define con la cotización del proveedor. Todavía no hay AIU, por eso aquí no aparece el IVA.</div>
           </div>
         </div>
       ) : (
@@ -7040,7 +7041,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
             <div className="text-sm text-slate-500 mt-1 flex items-center gap-3 flex-wrap"><span className="flex items-center gap-1"><Building2 size={13} /> {empresa?.nombre}</span><span>Área: {area?.nombre}{departamento && ` · Depto: ${departamento.nombre}`}</span><span>Solicitante: {solicitante?.nombre}</span><span className="flex items-center gap-1"><Calendar size={13} /> Est.: {solicitud.fechaEstimada || "—"}</span><span className="flex items-center gap-1"><Clock size={13} /> {diasTranscurridos(solicitud)} día{diasTranscurridos(solicitud) === 1 ? "" : "s"} {["completada", "rechazada"].includes(solicitud.status) ? "en total" : "en curso"}</span></div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-slate-400">Total solicitud (con IVA)</div>
+            <div className="text-xs text-slate-400">{solicitud.tipo === "servicio" ? (desgloseSolicitud(solicitud).ivaUtilidad > 0 ? "Total solicitud (con AIU e IVA)" : "Total solicitud (sin IVA — falta AIU)") : "Total solicitud (con IVA)"}</div>
             <div className="text-xl font-semibold text-slate-800">{fmt(total)}</div>
             {requiereDireccion(total) && <Badge tone="amber">Requiere Dirección Financiera</Badge>}
             {requiereGerencia(total) && <div className="mt-1"><Badge tone="red">Requiere Gerencia</Badge></div>}
