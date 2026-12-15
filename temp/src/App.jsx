@@ -817,7 +817,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v113";
+const VERSION_APP = "novedades v116";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2073,11 +2073,13 @@ function DuplicarModal({ solicitud, onCancelar, onConfirmar }) {
     </div>
   );
 }
-// quién puede borrar una solicitud: el Administrador siempre; el solicitante solo la suya y mientras el Director de Área no la haya aprobado
+// quién puede borrar una solicitud: el Administrador y los usuarios con la casilla «Puede borrar solicitudes» en cualquier estado;
+// el solicitante, solo la suya y mientras el Director de Área no la haya aprobado NI rechazado
 function puedeBorrarSolicitud(s, user) {
   if (!s || !user) return false;
   if (user.rol === "Administrador" || user.puedeBorrarSolicitudes) return true;
-  return s.solicitanteId === user.id && s.firmas?.director?.aprobado !== true;
+  const ap = s.firmas?.director?.aprobado;
+  return s.solicitanteId === user.id && ["solicitud", "aprobacion_jefe", "aprobacion_director"].includes(s.status) && ap !== true && ap !== false;
 }
 function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, currentUser, onActualizar }) {
   const { mostrar: mostrarToast } = useToast();
@@ -3759,6 +3761,30 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           </ItemColapsable>
         ))}
       </div>
+
+      {/* resumen del total antes de enviar a aprobación */}
+      {items.length > 0 && totalGeneral.total > 0 && (
+        <div className="mt-3 border border-slate-200 bg-slate-50 rounded-xl p-4 text-sm">
+          <div className="text-xs font-medium text-slate-500 mb-2">Resumen de {tipo === "servicio" ? "la orden" : "la solicitud"} ({items.length} ítem{items.length === 1 ? "" : "s"})</div>
+          <div className="space-y-1 max-w-md ml-auto">
+            {tipo === "servicio" ? (
+              <>
+                <div className="flex justify-between text-slate-600"><span>Costo directo (suma de ítems)</span><span>{fmt(totalGeneral.costoDirecto)}</span></div>
+                {totalGeneral.administracion > 0 && <div className="flex justify-between text-slate-600"><span>Administración</span><span>{fmt(totalGeneral.administracion)}</span></div>}
+                {totalGeneral.imprevistos > 0 && <div className="flex justify-between text-slate-600"><span>Imprevistos</span><span>{fmt(totalGeneral.imprevistos)}</span></div>}
+                {totalGeneral.utilidad > 0 && <div className="flex justify-between text-slate-600"><span>Utilidad</span><span>{fmt(totalGeneral.utilidad)}</span></div>}
+                {totalGeneral.ivaUtilidad > 0 && <div className="flex justify-between text-slate-600"><span>IVA</span><span>{fmt(totalGeneral.ivaUtilidad)}</span></div>}
+              </>
+            ) : (
+              <>
+                <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{fmt(totalGeneral.subtotal)}</span></div>
+                <div className="flex justify-between text-slate-600"><span>IVA</span><span>{fmt(totalGeneral.iva)}</span></div>
+              </>
+            )}
+            <div className="flex justify-between font-semibold text-slate-800 border-t border-slate-300 pt-1.5 mt-1"><span>Total {tipo === "servicio" ? "de la orden" : "estimado"}</span><span>{fmt(totalGeneral.total)}</span></div>
+          </div>
+        </div>
+      )}
 
       {/* barra de acciones (ver la explicación de "refBarra" arriba): ocupa siempre su lugar al final del formulario y, si ese lugar queda
           fuera de la pantalla, se dibuja pegada al borde inferior con el mismo ancho que el formulario */}
