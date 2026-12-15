@@ -819,7 +819,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v124";
+const VERSION_APP = "novedades v125";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7022,9 +7022,20 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     }
     setObservacion("");
   };
+  // guarda un motivo nuevo en el catálogo y avisa si NO se pudo (antes fallaba sin avisar)
+  const guardarMotivoNuevo = async () => {
+    const nombre = motivoNuevo.trim();
+    if (!nombre) return;
+    const ya = (motivosRechazo || []).find((m) => m.nombre.toLowerCase() === nombre.toLowerCase());
+    if (ya) { setMotivoSel(ya.nombre); setMotivoNuevo(""); return; }
+    const res = await guardarMotivoRechazo({ id: "mot_" + Date.now(), nombre });
+    if (esError(res)) { mostrarToast(`⚠ El motivo NO se guardó en la lista: ${res.message || "error desconocido"}`, "alerta", { duracion: 12000 }); return; }
+    setMotivoSel(nombre); setMotivoNuevo("");
+    mostrarToast("Motivo agregado a la lista");
+  };
   const rechazar = () => {
     if (!motivoCompleto) { alert(["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) ? "Elige el motivo del rechazo — es lo que verá Compras para poder corregir la solicitud." : "Elige el motivo del rechazo — es lo que verá el solicitante para poder corregir la solicitud."); return; }
-    if (motivoSel === "__nuevo__" && motivoNuevo.trim() && !(motivosRechazo || []).some((m) => m.nombre.toLowerCase() === motivoNuevo.trim().toLowerCase())) guardarMotivoRechazo({ id: "mot_" + Date.now(), nombre: motivoNuevo.trim() });
+    if (motivoSel === "__nuevo__" && motivoNuevo.trim()) guardarMotivoNuevo();
     const campo = solicitud.status === "aprobacion_jefe" ? "jefe" : solicitud.status === "aprobacion_director" ? "director" : solicitud.status === "aprobacion_financiera" ? "financiera" : solicitud.status === "aprobacion_gerencia" ? "gerencia" : null;
     patch({ status: "rechazada", ultimoRechazo: { nombre: currentUser.nombre, rol: currentUser.rol, observacion: motivoCompleto, fecha: hoy(), pasoOrigen: solicitud.status }, firmas: campo ? { ...solicitud.firmas, [campo]: { aprobado: false, nombre: currentUser.nombre, cargo: currentUser.cargo || "", empresa: empresa?.nombre || "", fecha: hoy(), observacion: motivoCompleto, fotoUrl: currentUser.firmaFotoUrl || null } } : solicitud.firmas, historialEstados: empujarHistorial("rechazada"), notificaciones: notificar(`Correo enviado a ${solicitante?.nombre} (${solicitante?.email || "sin correo"}): tu solicitud ${solicitud.folio} fue rechazada.`) });
     const rechazaFinanzas = ["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status);
@@ -7483,7 +7494,12 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                 {(motivosRechazo || []).map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
                 <option value="__nuevo__">➕ Agregar otro motivo...</option>
               </select>
-              {motivoSel === "__nuevo__" && <input value={motivoNuevo} onChange={(e) => setMotivoNuevo(e.target.value)} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Escribe el nuevo motivo (quedará en el catálogo)" />}
+              {motivoSel === "__nuevo__" && (
+                <div className="flex gap-2">
+                  <input value={motivoNuevo} onChange={(e) => setMotivoNuevo(e.target.value)} className="flex-1 border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Escribe el nuevo motivo (quedará en el catálogo)" />
+                  <button type="button" onClick={guardarMotivoNuevo} disabled={!motivoNuevo.trim()} className="text-xs bg-white border border-rose-300 text-rose-700 px-3 rounded-lg font-medium disabled:opacity-40 shrink-0">Guardar en la lista</button>
+                </div>
+              )}
               <textarea value={motivoRechazo} onChange={(e) => setMotivoRechazo(e.target.value)} rows={2} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm resize-none bg-white" placeholder="Detalle de lo que debe corregir (opcional)..." />
               <div className="flex gap-2 justify-end">
                 <button onClick={() => { setRechazando(false); setMotivoRechazo(""); setMotivoSel(""); setMotivoNuevo(""); }} className="text-xs text-slate-500 px-3 py-1.5">Cancelar</button>
