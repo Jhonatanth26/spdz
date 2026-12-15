@@ -819,7 +819,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v122";
+const VERSION_APP = "novedades v123";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -6773,6 +6773,23 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     if (sig.accion && !sig.yo && sig.rol) usuarios.filter((u) => u.rol === sig.rol).forEach((u) => crearNotificacion?.(u.id, `Los planes de pago de ${solicitud.folio} quedaron confirmados: ya puedes «${sig.accion}».`, solicitud.id));
   };
 
+  // correo inmediato a Dirección Financiera (aprobación pendiente o firma de la orden pendiente)
+  const avisarPorCorreoFinanciera = (asunto, texto, textoBoton) => {
+    usuariosDeRol("Dirección Financiera").filter((u) => u.email && u.id !== currentUser?.id).forEach((u) => {
+      enviarCorreo(
+        u.email,
+        asunto,
+        plantillaCorreo({
+          empresas: empresa ? [empresa] : [],
+          titulo: asunto,
+          saludo: `Hola ${u.nombre},`,
+          parrafos: [texto],
+          datos: [["Solicitud", solicitud.folio], ["Empresa", empresa?.nombre], ["Área", area?.nombre], ["Objetivo", solicitud.objetivo], ["Valor", fmt(total)]].filter((d) => d[1]),
+          boton: { texto: textoBoton, url: `${URL_APP}#/pendientes` },
+        })
+      );
+    });
+  };
   // el solicitante confirma que ya corrigió y avisa por correo a quien le toca aprobar ahora
   const reenviarParaAprobacion = () => {
     const responsable = directorDelArea(solicitud.areaId, usuarios);
@@ -6910,9 +6927,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       if (seleccionSinJustificar) { mostrarToast("Falta la justificación de elegir un proveedor que no es el recomendado por el sistema (en el cuadro comparativo).", "alerta", { duracion: 7000 }); return; }
       const next = requiereDireccion(total) ? "aprobacion_financiera" : requiereGerencia(total) ? "aprobacion_gerencia" : "orden";
       patch({ status: next, historialEstados: empujarHistorial(next), notificaciones: notificar(`Correo simulado: solicitud ${solicitud.folio} avanza a ${PASOS.find((p) => p.key === next)?.label}.`) });
-      if (next === "aprobacion_financiera") anunciar(`Solicitud ${solicitud.folio} enviada a Dirección Financiera para su aprobación`, usuariosDeRol("Dirección Financiera"), `La solicitud ${solicitud.folio} está pendiente de tu aprobación.`);
+      if (next === "aprobacion_financiera") { anunciar(`Solicitud ${solicitud.folio} enviada a Dirección Financiera para su aprobación`, usuariosDeRol("Dirección Financiera"), `La solicitud ${solicitud.folio} está pendiente de tu aprobación.`); avisarPorCorreoFinanciera(`Solicitud pendiente de tu aprobación: ${solicitud.folio}`, `La solicitud <b>${solicitud.folio}</b> terminó el cuadro comparativo y está pendiente de tu aprobación.`, "Revisar y aprobar la solicitud"); }
       else if (next === "aprobacion_gerencia") anunciar(`Solicitud ${solicitud.folio} enviada a Gerencia para su aprobación`, usuariosDeRol("Gerencia"), `La solicitud ${solicitud.folio} está pendiente de tu aprobación.`);
-      else anunciar(`Orden de ${solicitud.folio} generada — pendiente de firma de Dirección Financiera`, usuariosDeRol("Dirección Financiera"), `La orden de ${solicitud.folio} fue generada y queda pendiente de tu firma.`);
+      else { anunciar(`Orden de ${solicitud.folio} generada — pendiente de firma de Dirección Financiera`, usuariosDeRol("Dirección Financiera"), `La orden de ${solicitud.folio} fue generada y queda pendiente de tu firma.`); avisarPorCorreoFinanciera(`Orden pendiente de tu firma: ${solicitud.folio}`, `La orden de <b>${solicitud.folio}</b> fue generada y queda pendiente de tu firma.`, "Revisar y firmar la orden"); }
     }
     else if (s === "aprobacion_financiera") {
       const pagosOk = planesTodosConfirmados(solicitud);
@@ -7661,7 +7678,8 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
         <h2 className="text-lg font-semibold text-slate-800">{titulo}</h2>
         <button onClick={exportarExcel} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><FileText size={13} /> Descargar Excel</button>
       </div>
-      <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap gap-3 items-end">
+      <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex flex-col gap-2">
+        <div className="flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[220px]">
           <label className="text-[11px] font-medium text-slate-500">Buscar</label>
           <div className="relative mt-1">
@@ -7685,6 +7703,8 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
           <label className="text-[11px] font-medium text-slate-500">Estado</label>
           <select value={fEstado} onChange={(e) => setFEstado(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option>{PASOS_ACTIVOS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}<option value="rechazada">Rechazada</option></select>
         </div>
+        </div>
+        <div className="flex flex-wrap gap-3 items-end">
         <div>
           <label className="text-[11px] font-medium text-slate-500">Tipo</label>
           <select value={fTipo} onChange={(e) => setFTipo(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option><option value="compra">Solicitud de compra</option><option value="servicio">Orden de servicio/trabajo</option></select>
@@ -7708,6 +7728,7 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
         </div>
         {hayFiltros && <button onClick={limpiarFiltros} className="text-xs text-slate-500 underline mb-1.5">Limpiar filtros</button>}
         <div className="text-xs text-slate-400 ml-auto mb-1.5">{filtradas.length} de {solicitudes.length} solicitudes</div>
+        </div>
       </div>
       <ListaSolicitudes solicitudes={ordenadas} areas={areas} empresas={empresas} proveedores={proveedores} currentUser={currentUser} onAbrir={onAbrir} onExportar={onExportar} onEliminarSeleccionadas={onEliminarSeleccionadas} onDuplicar={onDuplicar} />
     </div>
