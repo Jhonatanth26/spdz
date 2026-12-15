@@ -817,7 +817,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v111";
+const VERSION_APP = "novedades v113";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7227,10 +7227,10 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         </SeccionColapsable>
       )}
 
-      {currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && solicitud.historialEstados.some((h) => h.status === "rechazada") && (
+      {(currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && directorDelArea(solicitud.areaId, usuarios)?.id !== currentUser.id && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && (solicitud.status === "aprobacion_director" || solicitud.esperandoReenvio || solicitud.historialEstados.some((h) => h.status === "rechazada")) && (
         <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap">
-          <div className="text-sm text-indigo-700">Cuando termines de corregir, avísale a quien debe aprobarla — le llega un correo directo.</div>
-          <button onClick={reenviarParaAprobacion} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium shrink-0 flex items-center gap-1"><Send size={13} /> Reenviar solicitud</button>
+          <div className="text-sm text-indigo-700">{solicitud.historialEstados.some((h) => h.status === "rechazada") ? "Cuando termines de corregir, avísale a quien debe aprobarla — le llega un correo directo." : "Si hiciste cambios o correcciones, avísale al director del área — le llega un correo directo."}</div>
+          <button onClick={reenviarParaAprobacion} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium shrink-0 flex items-center gap-1"><Send size={13} /> {solicitud.historialEstados.some((h) => h.status === "rechazada") ? "Reenviar solicitud" : "Avisar al director"}</button>
         </div>
       )}
 
