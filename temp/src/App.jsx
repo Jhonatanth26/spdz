@@ -155,7 +155,7 @@ const IVA_OPCIONES = [0, 5, 19];
 const MONEDAS = ["COP", "USD", "EUR", "MXN"];
 // el primero es el color de acento: sigue la paleta de cada usuario (el resto son colores de estado y no cambian)
 const COLORS = ["var(--color-indigo-600)", "#f59e0b", "#10b981", "#ef4444", "#0ea5e9", "#a855f7"];
-const ROLES = ["Solicitante", "Jefe de Área", "Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Contabilidad", "Gerencia", "Compras", "Administrador"];
+const ROLES = ["Solicitante", "Jefe de Área", "Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Contabilidad", "Gerencia", "Compras", "Consulta de órdenes", "Administrador"];
 
 const PASOS = [
   { key: "solicitud", label: "Solicitud creada" },
@@ -832,7 +832,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v128";
+const VERSION_APP = "novedades v129";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -883,7 +883,8 @@ const puedeVerTodasSolicitudes = (u) => tienePermiso(u.rol, "ver_todas_solicitud
 const puedeEditarPagos = (u) => tienePermiso(u.rol, "editar_pagos");
 const puedeVerMisPendientes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_mis_pendientes");
 const puedeVerCalendarioPagos = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_calendario_pagos");
-const puedeVerOrdenesEnviadas = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_ordenes_enviadas");
+const ROL_SOLO_ORDENES = "Consulta de órdenes"; // rol de solo lectura: únicamente ve «Gestión integral de OC/OS/OT»
+const puedeVerOrdenesEnviadas = (u) => u.rol === "Administrador" || u.rol === ROL_SOLO_ORDENES || tienePermiso(u.rol, "ver_ordenes_enviadas");
 const puedeVerPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_plan_inversion");
 const puedeVerTodosReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad") || tienePermiso(u.rol, "asignar_reportabilidad");
 const puedeAsignarReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "asignar_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad");
@@ -10207,27 +10208,28 @@ export default function App() {
   const accesoProyectos = verTodosProyectos || puedeCrearProyectos(currentUser) || proyectos.some((p) => p.creadoPor === currentUser.id || p.responsableId === currentUser.id || p.directorId === currentUser.id) || actividadesProy.some((x) => x.responsableId === currentUser.id || x.directorId === currentUser.id);
   const proyectosRojos = alertasProyectosUsuario.filter((x) => x.clave === "rojo").length;
 
+  const soloOrdenes = currentUser.rol === ROL_SOLO_ORDENES;
   const abrirNuevaSolicitud = () => { setBorrador(null); setCreando(true); setAbierta(null); setPerfil(false); };
   const misActividadesPend = actividadesProy.filter((a) => a.responsableId === currentUser.id && a.estado !== "finalizada").length;
   const gruposMenu = [
     { key: "compras", titulo: "Gestión de compras", tono: "compras", items: [
-      { key: "nueva", icon: Plus, label: "Nueva solicitud", desc: "Crear una solicitud de compra", accion: abrirNuevaSolicitud },
-      { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes", desc: "Consulta y seguimiento de las solicitudes", resumen: `${solicitudesVisibles.length} en total` },
+      !soloOrdenes && { key: "nueva", icon: Plus, label: "Nueva solicitud", desc: "Crear una solicitud de compra", accion: abrirNuevaSolicitud },
+      !soloOrdenes && { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes", desc: "Consulta y seguimiento de las solicitudes", resumen: `${solicitudesVisibles.length} en total` },
       puedeVerMisPendientes(currentUser) && { id: "misPendientes", icon: Clock, label: "Pendientes", desc: "Solicitudes que esperan tu acción", badge: solicitudesMisPendientes.length, resumen: `${solicitudesMisPendientes.length} por atender` },
       puedeAprobarFinanciera(currentUser) && { id: "porFirmar", icon: PenTool, label: "Órdenes por firmar", desc: "Órdenes que debes firmar", badge: solicitudesPorFirmar.length, resumen: `${solicitudesPorFirmar.length} por firmar` },
-      { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto", desc: "Presupuesto ejecutado y disponible" },
-      { id: "estadisticas", icon: BarChart3, label: "Estadísticas", desc: "Indicadores de las compras" },
+      !soloOrdenes && { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto", desc: "Presupuesto ejecutado y disponible" },
+      !soloOrdenes && { id: "estadisticas", icon: BarChart3, label: "Estadísticas", desc: "Indicadores de las compras" },
       puedeVerEvaluaciones(currentUser) && { id: "evalProveedores", icon: Award, label: "Evaluación proveedores", desc: "Calificación del desempeño de proveedores" },
       puedeVerOrdenesEnviadas(currentUser) && { id: "ordenesEnviadas", icon: FileText, label: "Gestión integral de OC/OS/OT", desc: "Órdenes de compra, servicio y trabajo" },
       puedeVerPlanInversion(currentUser) && { id: "planInversion", icon: DollarSign, label: "Cronograma de pagos", desc: "Calendario de pagos programados" },
       puedeVerCatalogos(currentUser) && { id: "catalogos", icon: Settings, label: "Catálogo", desc: "Proveedores, ítems y parámetros" },
     ] },
     { key: "autoridades", titulo: "Gestión de autoridades", tono: "autoridades", items: [
-      accesoReportes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
+      accesoReportes && !soloOrdenes && { id: "reportabilidad", icon: ShieldCheck, label: "Reportabilidad a autoridades", desc: "Reportes a entidades y sus vencimientos", badge: reportesRojos, resumen: reportesRojos ? `${reportesRojos} en rojo` : "Al día" },
     ] },
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
-      accesoProyectos && { id: "proyectos", icon: IconoSeguimiento, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
-      accesoProyectos && { id: "estadisticasSeg", icon: BarChart3, label: "Estadísticas", desc: "Estadísticas de seguimiento: avance, ranking y cumplimiento de tareas" },
+      accesoProyectos && !soloOrdenes && { id: "proyectos", icon: IconoSeguimiento, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
+      accesoProyectos && !soloOrdenes && { id: "estadisticasSeg", icon: BarChart3, label: "Estadísticas", desc: "Estadísticas de seguimiento: avance, ranking y cumplimiento de tareas" },
     ] },
     { key: "ayuda", titulo: "Ayuda", tono: "ayuda", items: [
       { id: "ayuda", icon: BookOpen, label: "Manuales y ayuda", desc: "Consulta cómo funciona cada módulo" },
