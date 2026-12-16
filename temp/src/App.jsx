@@ -14,7 +14,20 @@ import { unificarArchivosPDF, generarResumenSolicitudPDF } from "./lib/unificarA
 import { COLUMNAS_EMPLEADOS, validarEmpleados, importarEmpleadosEnLotes } from "./lib/importarEmpleados";
 import { PALETAS, TEMA_ORIGINAL, aplicarTema, sanitizarTema, soportaTema, leerOriginal, estiloDocumento, generarEscala, parametrosDe } from "./lib/tema";
 import { filasExportarAreas, filasDirectoresValidos, filasInstruccionesAreas, validarAreas, registrosParaGuardarAreas } from "./lib/areasExcel";
-import { enviarCorreo } from "./lib/correo";
+import { enviarCorreo as enviarCorreoBase } from "./lib/correo";
+// correos de solicitudes con prioridad ALTA: asunto y encabezado con alerta especial (se reconoce la solicitud por su folio SOL-####)
+let FOLIOS_PRIORIDAD_ALTA = new Set();
+const registrarPrioridadAlta = (lista) => { FOLIOS_PRIORIDAD_ALTA = new Set((lista || []).filter((x) => x.prioridad === "Alto").map((x) => x.folio)); };
+const marcarPrioridadAlta = (folio, alta) => { if (!folio) return; if (alta) FOLIOS_PRIORIDAD_ALTA.add(folio); else FOLIOS_PRIORIDAD_ALTA.delete(folio); };
+const enviarCorreo = (para, asunto, html, ...resto) => {
+  const folio = (String(asunto || "").match(/SOL-\d+/) || (typeof html === "string" ? html.match(/SOL-\d+/) : null) || [])[0];
+  if (folio && FOLIOS_PRIORIDAD_ALTA.has(folio) && typeof html === "string") {
+    const banner = '<div style="background:#dc2626;color:#ffffff;padding:12px 16px;font:bold 15px Arial,sans-serif;text-align:center;letter-spacing:.5px">🔴 PRIORIDAD ALTA — ATENCIÓN URGENTE</div>';
+    const conBanner = /<body[^>]*>/i.test(html) ? html.replace(/(<body[^>]*>)/i, "$1" + banner) : banner + html;
+    return enviarCorreoBase(para, `🔴 URGENTE · PRIORIDAD ALTA — ${asunto}`, conBanner, ...resto);
+  }
+  return enviarCorreoBase(para, asunto, html, ...resto);
+};
 import { MANUALES, MANUALES_ACTUALIZADOS } from "./lib/manualesData";
 import LoginReal from "./LoginReal";
 import { LOGO_FULL } from "./lib/logo"; // (ya no se usa en el menú; se deja por si otras pantallas lo necesitan)
@@ -819,7 +832,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v125";
+const VERSION_APP = "novedades v127";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2412,7 +2425,7 @@ function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualiz
   };
   const periodosVista = plan ? (hayFiltroFecha ? plan.periodos.filter(periodoEnRango) : plan.periodos) : [];
   const sumaVista = (p) => periodosVista.reduce((acc, pe) => acc + (parseFloat(p.valores?.[pe.id]) || 0), 0);
-  const proyectosVista = plan ? (hayFiltroFecha ? plan.proyectos.filter((p) => sumaVista(p) > 0) : plan.proyectos) : [];
+  const proyectosVista = plan ? (hayFiltroFecha ? plan.proyectos.filter((p) => sumaVista(p) > 0) : plan.proyectos).filter((p) => !(p.solicitudId && solicitudes.length > 0 && !solicitudes.some((x) => x.id === p.solicitudId))) : []; // las filas de solicitudes eliminadas no se muestran
   const totalVistaPeriodo = (id) => totalPorPeriodo(proyectosVista, id);
 
   // actualiza la pantalla al instante, y guarda en Supabase con un pequeño retraso (no en cada
@@ -2739,7 +2752,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
     { nombre: "Recepción / Ejecución (pendiente)", value: base.filter((s) => s.status === "recepcion" && !s.recepcion?.recibidoSatisfaccion).length },
     { nombre: "Recibida (falta evaluación)", value: base.filter((s) => s.status === "recepcion" && s.recepcion?.recibidoSatisfaccion).length },
   ].filter((e) => e.value > 0);
-  const porEmpresaComparativo = empresas.map((e) => ({ nombre: e.nombre, monto: solicitudes.filter((s) => s.empresaId === e.id && !ESTADOS_SIN_COMPROMISO.includes(s.status)).reduce((acc, s) => acc + totalSolicitud(s), 0) }));
+  const porEmpresaComparativo = empresas.map((e) => ({ nombre: e.nombre, monto: solicitudes.filter((s) => s.empresaId === e.id && s.status !== "rechazada" && s.firmas?.financiera?.aprobado === true).reduce((acc, s) => acc + totalSolicitud(s), 0) })).filter((e) => e.monto > 0); // solo órdenes ya aprobadas por Dirección Financiera
   const proveedorMonto = {};
   base.forEach((s) => s.items.forEach((it) => {
     if (!it.cotizaciones.length) return;
@@ -2768,7 +2781,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
     return { total: prom(totales), nTotal: totales.length, envio: prom(aEnvio), nEnvio: aEnvio.length, etapas };
   };
   const leadCompra = leadTime("compra"), leadServicio = leadTime("servicio");
-  const fd = (v) => (v === null || v === undefined ? "—" : `${(Math.round(v * 10) / 10).toLocaleString("es-CO")} días`);
+  const fd = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 1440).toLocaleString("es-CO")} min`);
   const totalGeneral = base.reduce((acc, s) => acc + totalSolicitud(s), 0);
   const ivaGeneral = base.reduce((acc, s) => acc + desgloseSolicitud(s).iva, 0);
 
@@ -2810,13 +2823,13 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
         <div className="bg-white rounded-xl border border-slate-200 p-5"><div className="font-medium text-slate-700 mb-3 text-sm">Solicitudes por estado del flujo</div>
           <ResponsiveContainer width="100%" height={240}><BarChart data={porEstado} layout="vertical" margin={{ left: 40 }}><CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" /><XAxis type="number" tick={{ fontSize: 10 }} allowDecimals={false} /><YAxis dataKey="nombre" type="category" tick={{ fontSize: 10 }} width={140} /><Tooltip /><Bar dataKey="value" fill="#0ea5e9" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-5"><div className="font-medium text-slate-700 mb-3 text-sm">Comparativo entre empresas (siempre totales)</div>
+        <div className="bg-white rounded-xl border border-slate-200 p-5"><div className="font-medium text-slate-700 mb-3 text-sm">Comparativo de órdenes aprobadas por Dirección Financiera en $ COP</div>
           <ResponsiveContainer width="100%" height={240}><PieChart><Pie data={porEmpresaComparativo} dataKey="monto" nameKey="nombre" cx="50%" cy="50%" outerRadius={80} label={(e) => e.nombre}>{porEmpresaComparativo.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip formatter={(v) => fmt(v)} /></PieChart></ResponsiveContainer>
         </div>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-3 border-b border-slate-100">
-          <div className="font-medium text-slate-700 text-sm">Lead time (días promedio)</div>
+          <div className="font-medium text-slate-700 text-sm">Minutos promedio en cada etapa</div>
           <div className="text-[11px] text-slate-400">Desde que se crea la solicitud. «Hasta enviar al proveedor» cuenta las solicitudes cuya orden ya se envió; «Hasta completar», solo las completadas.</div>
         </div>
         <table className="w-full text-sm">
@@ -2824,7 +2837,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
           <tbody>
             <tr className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700 font-medium">Lead time hasta enviar al proveedor</td><td className="px-5 py-2 text-right">{fd(leadCompra.envio)} <span className="text-[10px] text-slate-400">({leadCompra.nEnvio})</span></td><td className="px-5 py-2 text-right">{fd(leadServicio.envio)} <span className="text-[10px] text-slate-400">({leadServicio.nEnvio})</span></td></tr>
             <tr className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700 font-medium">Lead time total, hasta completar</td><td className="px-5 py-2 text-right">{fd(leadCompra.total)} <span className="text-[10px] text-slate-400">({leadCompra.nTotal})</span></td><td className="px-5 py-2 text-right">{fd(leadServicio.total)} <span className="text-[10px] text-slate-400">({leadServicio.nTotal})</span></td></tr>
-            <tr className="border-t border-slate-200 bg-slate-50"><td colSpan={3} className="px-5 py-1.5 text-[11px] text-slate-500 font-medium">Días promedio en cada etapa</td></tr>
+            <tr className="border-t border-slate-200 bg-slate-50"><td colSpan={3} className="px-5 py-1.5 text-[11px] text-slate-500 font-medium">Minutos promedio en cada etapa</td></tr>
             {ETAPAS_LEAD.map((k) => (
               <tr key={k} className="border-t border-slate-100"><td className="px-5 py-1.5 text-slate-600">{PASOS.find((p) => p.key === k)?.label}</td><td className="px-5 py-1.5 text-right text-slate-600">{fd(leadCompra.etapas[k])}</td><td className="px-5 py-1.5 text-right text-slate-600">{fd(leadServicio.etapas[k])}</td></tr>
             ))}
@@ -3680,6 +3693,13 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           <div className="flex gap-2 mt-1">
             <button onClick={() => setTipo("compra")} className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium ${tipo === "compra" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}><ShoppingCart size={15} /> Solicitud de compra</button>
             <button onClick={() => setTipo("servicio")} className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium ${tipo === "servicio" ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}><Wrench size={15} /> Orden de servicio/trabajo</button>
+          </div>
+          <div className="mt-2 text-[11px] leading-snug bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
+            <div className="font-semibold mb-0.5">Antes de elegir, tenga en cuenta esta clasificación:</div>
+            <div><b>Orden de Compra (OC):</b> adquirir bienes tangibles o insumos.</div>
+            <div><b>Orden de Servicio (OS):</b> contratar la ejecución de un servicio intangible.</div>
+            <div><b>Orden de Trabajo (OT):</b> ejecutar una labor técnica, operativa o de reparación.</div>
+            <div className="mt-0.5 text-amber-800">En la app: la OC va como «Solicitud de compra»; la OS y la OT van como «Orden de servicio/trabajo».</div>
           </div>
         </div>
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Solicitante <span className="text-slate-400 font-normal">(firma automática)</span></label><div title={currentUser.nombre} className="w-full mt-1 border border-slate-100 bg-slate-50 rounded-lg px-3 py-2 text-sm text-slate-600 truncate">{currentUser.nombre}</div></div>
@@ -6513,7 +6533,7 @@ function CampoTextoEditable({ valor, onGuardar, editable }) {
 
 function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios, proveedores, guardarProveedor, itemsCatalogo, conceptosGasto, historico, setHistorico, currentUser, onUpdate, onEliminar, onVolver, crearNotificacion: crearNotificacionBase, guardarItemCatalogo, solicitudes, onDuplicar }) {
   const [observacion, setObservacion] = useState("");
-  const [prioridadSel, setPrioridadSel] = useState(solicitud.prioridad || "Medio");
+  const [prioridadSel, setPrioridadSel] = useState(solicitud.prioridad || ""); // el director debe elegirla (obligatoria)
   // Compras corrige el nombre que escribió el solicitante y queda guardado en el catálogo de ítems
   const puedeCorregirItems = puedeGestionarCotizaciones(currentUser) && ["cotizando", "comparativo"].includes(solicitud.status);
   // la orden cambió después de enviada: mientras se vuelve a cotizar, Compras puede ajustar cantidades (y los precios en las cotizaciones)
@@ -6939,7 +6959,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const avanzar = () => {
     const s = solicitud.status;
     // notifica a TODOS los usuarios de un rol (para Dirección Financiera/Gerencia, que suelen ser varios)
-    if (s === "aprobacion_director") { patch({ status: "cotizando", prioridad: prioridadSel, firmas: { ...solicitud.firmas, director: firmar() }, historialEstados: empujarHistorial("cotizando"), notificaciones: notificar(`Correo simulado a Compras: solicitud ${solicitud.folio} aprobada, lista para cotizar.`) }); anunciar(`✓ Solicitud ${solicitud.folio} aprobada como director de área — enviada a Compras para cotizar`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} ya está aprobada por ${currentUser.nombre} y lista para cotizar.`); }
+    if (s === "aprobacion_director" && !prioridadSel) { mostrarToast("Elige la prioridad (Alto, Medio o Bajo) antes de aprobar.", "alerta"); return; }
+    if (s === "aprobacion_director") { marcarPrioridadAlta(solicitud.folio, prioridadSel === "Alto"); patch({ status: "cotizando", prioridad: prioridadSel, firmas: { ...solicitud.firmas, director: firmar() }, historialEstados: empujarHistorial("cotizando"), notificaciones: notificar(`Correo simulado a Compras: solicitud ${solicitud.folio} aprobada, lista para cotizar.`) }); anunciar(`✓ Solicitud ${solicitud.folio} aprobada como director de área — enviada a Compras para cotizar`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} ya está aprobada por ${currentUser.nombre} y lista para cotizar.`); }
     else if (s === "cotizando" && todasCotizadas) { patch({ status: "comparativo", historialEstados: empujarHistorial("comparativo") }); anunciar(`Cuadro comparativo de ${solicitud.folio} generado. Falta un último paso: revísalo y pulsa el botón del final para enviarla a aprobación.`, [], "", "alerta", { duracion: 9000, onClick: () => setTimeout(irAlBotonPrincipal, 50) }); setTimeout(irAlBotonPrincipal, 400); }
     else if (s === "comparativo") {
       const sinConfirmar = proveedoresSinConfirmar(solicitud, proveedores);
@@ -7458,7 +7479,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           {solicitud.status === "aprobacion_financiera" && planesTodosConfirmados(solicitud) && <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center gap-1.5"><CheckCircle2 size={14} /> Los planes de pago de todos los ítems están confirmados: ya puedes continuar.</div>}
           {solicitud.status === "aprobacion_director" && (
             <div>
-              <label className="text-xs font-medium text-slate-500">Prioridad</label>
+              <label className="text-xs font-medium text-slate-500">Prioridad <span className="text-rose-500">(obligatoria para aprobar)</span></label>
               <div className="flex gap-2 mt-1">
                 {["Alto", "Medio", "Bajo"].map((p) => (
                   <button key={p} type="button" onClick={() => setPrioridadSel(p)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${prioridadSel === p ? (p === "Alto" ? "bg-rose-600 text-white border-rose-600" : p === "Medio" ? "bg-amber-500 text-white border-amber-500" : "bg-slate-500 text-white border-slate-500") : "bg-white text-slate-600 border-slate-200"}`}>{p}</button>
@@ -7510,7 +7531,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           <div className="flex gap-2 justify-end">
             <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>
             {solicitud.status === "cotizando" && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
-            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
+            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "aprobacion_director" && !prioridadSel) || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
           </div>
         </div>
       )}
@@ -7642,7 +7663,7 @@ function requiereMiAccion(currentUser, s, proveedores) {
   if (["completada", "rechazada"].includes(s.status)) return false;
   switch (s.status) {
     case "aprobacion_director": return puedeAprobarDirector(currentUser, s) && !s.esperandoReenvio;
-    case "cotizando": return puedeGestionarCotizaciones(currentUser) && (s.tipo !== "compra" || s.revisionCompras.estado === "aprobada");
+    case "cotizando": return puedeGestionarCotizaciones(currentUser) && (s.tipo !== "compra" || ["aprobada", "pendiente"].includes(s.revisionCompras?.estado));
     case "comparativo": return puedeGestionarCotizaciones(currentUser);
     case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
     case "aprobacion_gerencia": return puedeAprobarGerencia(currentUser);
@@ -10110,6 +10131,7 @@ export default function App() {
     return { id: idReal, folio: nueva.folio };
   };
   // devuelve el error (si lo hubo) para que quien llama sepa si el cambio quedó guardado de verdad
+  registrarPrioridadAlta(solicitudes);
   const actualizarSolicitud = async (upd) => {
     const error = await actualizarSolicitudDB(upd);
     if (error) mostrarToast(`⚠ El cambio NO se guardó: ${error.message || "error desconocido"}`, "alerta", { duracion: 12000 });
