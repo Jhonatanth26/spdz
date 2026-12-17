@@ -467,6 +467,8 @@ function tieneAiuValores(aiu) { return !!aiu && !!(parseFloat(aiu.administracion
 // digitado pero en 0 (la cotización NO toma AIU) el IVA del 19% va sobre todo el Costo Directo.
 function aiuYIvaServicio(subtotal, cotizacion, itemAiu) {
   const aiuCot = cotizacion?.aiu;
+  // orden marcada «sin IVA ni AIU» al crearla (persona natural, alquiler…): el total es el costo directo. Si luego se digita un AIU real, ese manda.
+  if (itemAiu?.sinIva && !tieneAiuValores(aiuCot) && !tieneAiuValores(itemAiu)) return { aiu: {}, sinAiu: true, sinIva: true, adm: 0, util: 0, imprev: 0, iva: 0, total: subtotal };
   // «sin AIU» (IVA 19% sobre todo el Costo Directo): la cotización lo marca con AIU en 0, o NI la cotización NI el ítem traen porcentajes de AIU
   // (lo normal en la mayoría de los trabajos; si luego se carga un AIU real, ese lo reemplaza)
   const sinAiu = !tieneAiuValores(aiuCot) && (aiuCompleto(aiuCot) || !tieneAiuValores(itemAiu));
@@ -832,7 +834,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v130";
+const VERSION_APP = "novedades v132";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -879,7 +881,7 @@ function pasoDelRechazo(solicitud) {
   return { status: "aprobacion_director", campo: null };
 }
 const puedeVerCatalogos = (u) => tienePermiso(u.rol, "ver_catalogos");
-const puedeVerTodasSolicitudes = (u) => tienePermiso(u.rol, "ver_todas_solicitudes");
+const puedeVerTodasSolicitudes = (u) => u.rol === "Consulta de órdenes" || tienePermiso(u.rol, "ver_todas_solicitudes");
 const puedeEditarPagos = (u) => tienePermiso(u.rol, "editar_pagos");
 const puedeVerMisPendientes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_mis_pendientes");
 const puedeVerCalendarioPagos = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_calendario_pagos");
@@ -3222,7 +3224,7 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
     const c = { precioUnitario: parseFloat(precios[it.id]) || 0, moneda, tasaCambio, ...descuentoDeItem(it), ivaPct: servicio ? 0 : 19, unidadCotizada: it.unidad, factorConversion: 1 };
     const d = desgloseCotizacion(c, it.cantidad);
     if (!servicio) return d.total;
-    return aiuYIvaServicio(d.subtotal, { aiu: aiuGenCompleto }, {}).total;
+    return aiuYIvaServicio(d.subtotal, { aiu: aiuGenCompleto }, it.aiu?.sinIva ? { sinIva: true } : {}).total;
   };
   const itemsSel = items.filter((it) => seleccionados.includes(it.id));
   const totalGeneralCot = itemsSel.reduce((a, it) => a + totalDeItem(it), 0);
@@ -3527,7 +3529,9 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     if (observador) { observador.observe(document.body); if (refBarra.current) observador.observe(refBarra.current); }
     return () => { window.removeEventListener("scroll", medir, true); window.removeEventListener("resize", medir); observador?.disconnect(); };
   }, []); // en el formulario todo arranca abierto; al agregar un ítem, los anteriores se contraen
-  const addItem = () => { abItems.todos(false); setItems([...items, { id: nextId(), itemCatalogoId: "", nombre: "", cantidad: 1, unidad: "unidad", precioEstimado: "", moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: 19, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, cotizaciones: [] }]); };
+  // «esta orden no lleva IVA ni AIU» (persona natural, alquiler…): se marca en la solicitud y en cada ítem, y todos los totales lo respetan
+  const alternarSinIva = (v) => { setAiu((a) => ({ ...a, sinIva: v })); setItems((prev) => prev.map((i) => ({ ...i, aiu: { ...(i.aiu || {}), sinIva: v } }))); };
+  const addItem = () => { abItems.todos(false); setItems([...items, { id: nextId(), itemCatalogoId: "", nombre: "", cantidad: 1, unidad: "unidad", precioEstimado: "", moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: 19, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "", ...(aiu.sinIva ? { sinIva: true } : {}) }, cotizaciones: [] }]); };
   const removeItem = (id) => setItems(items.filter((i) => i.id !== id));
   const updateItem = (id, field, val) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, [field]: val } : i)));
   const [cargandoTasaItem, setCargandoTasaItem] = useState(null);
@@ -3629,7 +3633,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
       presupuestoAlEnviar: { presupuesto: areaSel?.presupuesto || 0, comprometido: comprometidoArea, disponible: disponibleArea, total: totalGeneral.total },
       aiu: tipo === "servicio" ? aiu : { administracionPct: "", utilidadPct: "", imprevistosPct: "" },
       revisionCompras: tipo === "compra" ? { estado: "pendiente", observacion: "", usuario: "", fecha: "" } : { estado: "no_aplica", observacion: "", usuario: "", fecha: "" },
-      items: items.map((i) => ({ ...i, ivaEstimado: tipo === "servicio" ? 0 : i.ivaEstimado, cotizacionSeleccionada: null, observacionSeleccion: "" })),
+      items: items.map((i) => ({ ...i, ivaEstimado: tipo === "servicio" ? 0 : i.ivaEstimado, ...(tipo === "servicio" && aiu.sinIva ? { aiu: { ...(i.aiu || {}), sinIva: true } } : {}), cotizacionSeleccionada: null, observacionSeleccion: "" })),
       firmas: {
         solicitante: { nombre: currentUser.nombre, cargo: currentUser.cargo || "", empresa: empresas.find((e) => e.id === empresaId)?.nombre || "", fecha: hoy(), fotoUrl: currentUser.firmaFotoUrl || null },
         jefe: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null }, // el paso del jefe ya no existe; la clave se conserva por compatibilidad con solicitudes anteriores
@@ -3720,6 +3724,12 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
           </div>
           <div className="mt-0.5 text-amber-800"><b>Tenga en cuenta que en el sistema la OC va como «Solicitud de Compra»; la OS y la OT van como «Orden de Servicio/Trabajo».</b></div>
         </div>
+        {tipo === "servicio" && (
+          <label className="md:col-span-2 xl:col-span-12 flex items-start gap-2 text-sm text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
+            <input type="checkbox" checked={!!aiu.sinIva} onChange={(e) => alternarSinIva(e.target.checked)} className="mt-0.5" />
+            <span><b>Esta orden no lleva IVA ni AIU</b> <span className="text-slate-500">(por ejemplo, persona natural o alquiler). Si no la marcas, se calcula el IVA del 19% sobre el subtotal.</span></span>
+          </label>
+        )}
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Empresa</label><select value={empresaId} onChange={(e) => { setEmpresaId(e.target.value); setConceptoGastoId(""); }} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Área solicitante</label><select value={areaId} onChange={(e) => setAreaId(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">{areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></div>
         <div className="md:col-span-2 xl:col-span-4"><label className="text-xs font-medium text-slate-500">Dirección a cargo</label><select value={departamentoId} onChange={(e) => setDepartamentoId(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm"><option value="">— Sin especificar —</option>{departamentos.map((d) => <option key={d.id} value={d.id}>{d.nombre}</option>)}</select></div>
@@ -3810,6 +3820,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
             {tipo === "servicio" ? (
               <>
                 <div className="flex justify-between text-slate-600"><span>Costo directo (suma de ítems)</span><span>{fmt(totalGeneral.costoDirecto)}</span></div>
+                {aiu.sinIva && <div className="flex justify-between text-slate-500 text-xs"><span>IVA y AIU</span><span>No aplican (marcado al crear)</span></div>}
                 {totalGeneral.administracion > 0 && <div className="flex justify-between text-slate-600"><span>Administración</span><span>{fmt(totalGeneral.administracion)}</span></div>}
                 {totalGeneral.imprevistos > 0 && <div className="flex justify-between text-slate-600"><span>Imprevistos</span><span>{fmt(totalGeneral.imprevistos)}</span></div>}
                 {totalGeneral.utilidad > 0 && <div className="flex justify-between text-slate-600"><span>Utilidad</span><span>{fmt(totalGeneral.utilidad)}</span></div>}
@@ -4345,7 +4356,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
 
             {(c.proveedorId || (c.proveedorNombre || "").trim()) && c.precioUnitario && (() => {
               const aiuC = compacto ? (c.aiu || {}) : aiuDe(c);
-              const totalCotizacion = sinIva ? aiuYIvaServicio(d.subtotal, { aiu: aiuC }, {}).total : d.total;
+              const totalCotizacion = sinIva ? aiuYIvaServicio(d.subtotal, { aiu: aiuC }, item.aiu?.sinIva ? { sinIva: true } : {}).total : d.total;
               return <PlanPagoCotizacion servicio={sinIva} etiqueta="+ Definir plan de pagos de este ítem con este proveedor" titulo="Plan de pagos — este ítem con este proveedor" sinPagoUnico={!!c.anticipoObligatorio} pagos={c.pagos} total={totalCotizacion} onChange={(pagos) => update(i, "pagos", pagos)} />;
             })()}
 
@@ -4358,7 +4369,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
                 const factor = parseFloat(c.factorConversion) || 1;
                 const precioPorUnidad = precioEquivalente(c);
                 const aiuC = compacto ? (c.aiu || {}) : aiuDe(c);
-                const rAiu = aiuYIvaServicio(d.subtotal, { aiu: aiuC }, {});
+                const rAiu = aiuYIvaServicio(d.subtotal, { aiu: aiuC }, item.aiu?.sinIva ? { sinIva: true } : {});
                 const admC = rAiu.adm, utilC = rAiu.util, imprevC = rAiu.imprev, ivaUtilC = rAiu.iva;
                 const totalConAiu = rAiu.total;
                 return (
@@ -7664,6 +7675,11 @@ function estadoMostrado(s) {
   return PASOS.find((p) => p.key === s.status)?.label || s.status;
 }
 
+// hay al menos una orden ya generada que espera la firma de Dirección Financiera (si todo lo generado ya está firmado y solo falta que
+// Compras genere otras órdenes, no hay nada que firmar todavía)
+function hayOrdenPendienteDeFirma(solicitud) {
+  return (solicitud.ocEnviada?.ordenesProveedor || []).some((o) => o.archivoOriginalUrl && !o.archivoFirmadoUrl);
+}
 function todasOrdenesFirmadas(solicitud, proveedores) {
   const necesarios = proveedoresAdjudicadosDetalle(solicitud, proveedores);
   const ordenes = solicitud.ocEnviada.ordenesProveedor || [];
@@ -7684,7 +7700,7 @@ function requiereMiAccion(currentUser, s, proveedores) {
     case "comparativo": return puedeGestionarCotizaciones(currentUser);
     case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
     case "aprobacion_gerencia": return puedeAprobarGerencia(currentUser);
-    case "orden": return puedeAprobarFinanciera(currentUser) && !todasOrdenesFirmadas(s, proveedores);
+    case "orden": return puedeAprobarFinanciera(currentUser) && !todasOrdenesFirmadas(s, proveedores) && hayOrdenPendienteDeFirma(s);
     case "recepcion": return puedeGestionarCotizaciones(currentUser) && (!s.recepcion.recibidoSatisfaccion || !evaluacionCompleta(s));
     default: return false;
   }
@@ -10212,7 +10228,7 @@ export default function App() {
   const guardarPerfil = async (u) => { await actualizarPerfil({ firma_foto_url: u.firmaFotoUrl }); setPerfil(false); };
   const solicitudAbierta = solicitudes.find((s) => s.id === abierta);
   const solicitudesVisibles = puedeVerTodasSolicitudes(currentUser) ? solicitudes : solicitudes.filter((s) => s.solicitanteId === currentUser.id);
-  const solicitudesPorFirmar = solicitudes.filter((s) => s.status === "orden" && !todasOrdenesFirmadas(s, proveedores));
+  const solicitudesPorFirmar = solicitudes.filter((s) => s.status === "orden" && !todasOrdenesFirmadas(s, proveedores) && hayOrdenPendienteDeFirma(s));
   const solicitudesMisPendientes = solicitudes.filter((s) => requiereMiAccion(currentUser, s, proveedores));
   const alertasReportesUsuario = alertasDeReportes(reportes, currentUser);
   const verTodosReportes = puedeVerTodosReportes(currentUser);
@@ -10229,7 +10245,7 @@ export default function App() {
   const gruposMenu = [
     { key: "compras", titulo: "Gestión de compras", tono: "compras", items: [
       !soloOrdenes && { key: "nueva", icon: Plus, label: "Nueva solicitud", desc: "Crear una solicitud de compra", accion: abrirNuevaSolicitud },
-      !soloOrdenes && { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes", desc: "Consulta y seguimiento de las solicitudes", resumen: `${solicitudesVisibles.length} en total` },
+      { id: "solicitudes", icon: ListChecks, label: puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes", desc: "Consulta y seguimiento de las solicitudes", resumen: `${solicitudesVisibles.length} en total` },
       puedeVerMisPendientes(currentUser) && { id: "misPendientes", icon: Clock, label: "Pendientes", desc: "Solicitudes que esperan tu acción", badge: solicitudesMisPendientes.length, resumen: `${solicitudesMisPendientes.length} por atender` },
       puedeAprobarFinanciera(currentUser) && { id: "porFirmar", icon: PenTool, label: "Órdenes por firmar", desc: "Órdenes que debes firmar", badge: solicitudesPorFirmar.length, resumen: `${solicitudesPorFirmar.length} por firmar` },
       !soloOrdenes && { id: "dashboard", icon: LayoutDashboard, label: "Gestión de Presupuesto", desc: "Presupuesto ejecutado y disponible" },
