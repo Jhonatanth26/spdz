@@ -832,7 +832,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v129";
+const VERSION_APP = "novedades v130";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2370,6 +2370,14 @@ function totalGeneralPlan(proyectos) {
   return proyectos.reduce((acc, p) => acc + inversionProyecto(p), 0);
 }
 
+// quita las columnas de periodo (mes/semana) en las que ninguna fila tiene valor: quedan de órdenes que ya no están. Si el plan no tiene
+// ningún valor todavía (recién creado), no toca nada para no borrar las columnas que se acaban de agregar a mano.
+function quitarPeriodosVacios(p) {
+  const usados = new Set();
+  (p.proyectos || []).forEach((pr) => Object.entries(pr.valores || {}).forEach(([id, v]) => { if ((parseFloat(v) || 0) !== 0) usados.add(id); }));
+  if (!usados.size) return p;
+  return { ...p, periodos: p.periodos.filter((pe) => usados.has(pe.id)) };
+}
 function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualizarSolicitud }) {
   const { datos: planes, cargando, guardar: guardarPlanDB, eliminar: eliminarPlanDB } = useSupabaseTable('planes_inversion', {
     desdeDb: (r) => ({ id: r.id, titulo: r.titulo, empresaId: r.empresa_id, anio: r.anio, periodos: r.datos?.periodos || [], proyectos: r.datos?.proyectos || [] }),
@@ -2509,8 +2517,13 @@ function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualiz
   };
   const generarDesdeSolicitudes = () => {
     const candidatas = candidatasDe(plan, false);
-    if (!candidatas.length) { alert("No hay solicitudes nuevas por agregar a este cronograma. Solo se agregan las de la misma empresa y con pagos en el año del cronograma (si la orden es de otra empresa o de otro año, está en el cronograma de esa empresa/año)."); return; }
-    const nuevo = planConNuevas(plan, candidatas);
+    if (!candidatas.length) {
+      const limpio = quitarPeriodosVacios(plan);
+      if (limpio.periodos.length !== plan.periodos.length) { actualizarPlan({ periodos: limpio.periodos }); return; }
+      alert("No hay solicitudes nuevas por agregar a este cronograma. Solo se agregan las de la misma empresa y con pagos en el año del cronograma (si la orden es de otra empresa o de otro año, está en el cronograma de esa empresa/año).");
+      return;
+    }
+    const nuevo = quitarPeriodosVacios(planConNuevas(plan, candidatas));
     actualizarPlan({ periodos: nuevo.periodos, proyectos: nuevo.proyectos });
   };
 
@@ -2519,13 +2532,15 @@ function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualiz
     if (!plan) return;
     const huerfanas = plan.proyectos.filter(esHuerfana);
     const candidatas = candidatasDe(plan, true);
-    if (!huerfanas.length && !candidatas.length) { alert("El cronograma ya está al día: no hay solicitudes eliminadas ni órdenes nuevas por agregar."); return; }
+    const base = { ...plan, proyectos: plan.proyectos.filter((pr) => !esHuerfana(pr)) };
+    const nVacios = plan.periodos.length - quitarPeriodosVacios(base).periodos.length;
+    if (!huerfanas.length && !candidatas.length && !nVacios) { alert("El cronograma ya está al día: no hay solicitudes eliminadas, órdenes nuevas por agregar ni periodos vacíos."); return; }
     const partes = [];
     if (huerfanas.length) partes.push(`quitar ${huerfanas.length} fila(s) de solicitudes que ya fueron eliminadas`);
     if (candidatas.length) partes.push(`agregar ${candidatas.length} orden(es) nueva(s)`);
+    if (nVacios) partes.push(`quitar ${nVacios} columna(s) de periodos sin valores`);
     if (!confirm(`Se va a ${partes.join(" y ")}. ¿Continuar?`)) return;
-    const base = { ...plan, proyectos: plan.proyectos.filter((pr) => !esHuerfana(pr)) };
-    const nuevo = candidatas.length ? planConNuevas(base, candidatas) : base;
+    const nuevo = quitarPeriodosVacios(candidatas.length ? planConNuevas(base, candidatas) : base);
     actualizarPlan({ periodos: nuevo.periodos, proyectos: nuevo.proyectos });
   };
 
@@ -3703,7 +3718,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
             <div><b>Orden de Servicio (OS):</b> contratar la ejecución de un servicio intangible.</div>
             <div><b>Orden de Trabajo (OT):</b> ejecutar una labor técnica, operativa o de reparación.</div>
           </div>
-          <div className="mt-0.5 text-amber-800"><b>Tenga en cuenta esta clasificación.</b> En la app: la OC va como «Solicitud de compra»; la OS y la OT van como «Orden de servicio/trabajo».</div>
+          <div className="mt-0.5 text-amber-800"><b>Tenga en cuenta que en el sistema la OC va como «Solicitud de Compra»; la OS y la OT van como «Orden de Servicio/Trabajo».</b></div>
         </div>
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Empresa</label><select value={empresaId} onChange={(e) => { setEmpresaId(e.target.value); setConceptoGastoId(""); }} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
         <div className="xl:col-span-4"><label className="text-xs font-medium text-slate-500">Área solicitante</label><select value={areaId} onChange={(e) => setAreaId(e.target.value)} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm">{areas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}</select></div>
