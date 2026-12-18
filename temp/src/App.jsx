@@ -407,6 +407,8 @@ function desgloseCotizacion(cot, cantidadSolicitada) {
 // un ítem con UNA sola cotización necesita el comentario de por qué solo se cotizó con un proveedor
 // una cotización GENERAL que sea la única de un ítem también necesita el comentario
 function esCotizacionGeneral(c) { return !!c?.general || /cotizaciones-generales/.test(c?.archivoNombre || ""); }
+// ítems de transporte/flete: un proveedor puede cotizarlos en $0 («no factura transporte»), con motivo obligatorio
+function esItemTransporte(item) { return /transporte|flete|acarreo/i.test(item?.nombre || ""); }
 function cotizacionUnicaSinJustificar(item) {
   return (item.cotizaciones || []).length === 1 && !((item.cotizaciones[0].justificacionUnico || "").trim());
 }
@@ -834,7 +836,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v132";
+const VERSION_APP = "novedades v134";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4157,6 +4159,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   const guardar = async (opciones) => {
     const retornar = !!opciones?.retornar;
     if (cots.some((c) => c.precioUnitario && !(c.proveedorId || (c.proveedorNombre || "").trim()))) { alert(`${item.nombre}: toda cotización debe tener el nombre del proveedor. Escríbelo o elimina esa fila.`); return retornar ? null : undefined; }
+    if (cots.some((c) => c.sinCosto && !(c.motivoSinCosto || "").trim())) { alert(`${item.nombre}: una cotización en $0 necesita el motivo (por ejemplo, «el proveedor no factura transporte»).`); return retornar ? null : undefined; }
     const conPrecioInvalido = cots.find((c) => c.precioUnitario && erroresPrecioCotizacion(item, c).length > 0);
     if (conPrecioInvalido) { alert(`${item.nombre}: ${erroresPrecioCotizacion(item, conPrecioInvalido)[0].texto} Corrígelo antes de guardar.`); return retornar ? null : undefined; }
     // una cotización con datos (proveedor y precio) debe llevar su documento; sin datos no hace falta (se puede crear una solicitud sin cotizaciones)
@@ -4256,7 +4259,14 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
               </div>
               <div className="flex flex-col gap-0.5">
                 <label className="text-[10px] text-slate-400">Valor unitario (precio inicial)</label>
-                <InputMiles value={c.precioUnitario} onChange={(v) => update(i, "precioUnitario", v)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                <InputMiles value={c.precioUnitario} onChange={(v) => update(i, "precioUnitario", v)} disabled={!!c.sinCosto} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
+                {esItemTransporte(item) && (
+                  <label className="flex items-center gap-1 text-[10px] text-slate-500 cursor-pointer">
+                    <input type="checkbox" checked={!!c.sinCosto} onChange={(e) => { update(i, "sinCosto", e.target.checked); update(i, "precioUnitario", e.target.checked ? "0" : ""); if (!e.target.checked) update(i, "motivoSinCosto", ""); }} />
+                    No factura este concepto ($0)
+                  </label>
+                )}
+                {c.sinCosto && <input type="text" placeholder="Motivo (obligatorio), ej.: no factura transporte" value={c.motivoSinCosto || ""} onChange={(e) => update(i, "motivoSinCosto", e.target.value)} className="border border-amber-300 bg-amber-50 rounded-md px-2 py-1 text-[11px] w-56" />}
               </div>
               {!sinIva && (
               <div className="flex flex-col gap-0.5">
@@ -4331,7 +4341,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
               </div>
               <div className="col-span-2 flex flex-col gap-0.5">
                 <label className="text-[10px] text-slate-400">Total ítem ({item.cantidad} × valor)</label>
-                <div data-testid={`total-item-${i}`} className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium">{(parseFloat(c.precioUnitario) || 0) > 0 ? fmt(sinIva ? d.subtotal : d.total) : "—"}</div>
+                <div data-testid={`total-item-${i}`} className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium">{(parseFloat(c.precioUnitario) || 0) > 0 || c.sinCosto ? fmt(sinIva ? d.subtotal : d.total) : "—"}</div>
               </div>
             </div>
 
@@ -6269,7 +6279,7 @@ function OrdenDocumento({ solicitud, empresa, area, departamento, solicitante, p
                     <tr key={i} className="border-t border-slate-50">
                       <td className="py-0.5 px-1.5">{nombreProv(c)}</td>
                       {!pagoActivo && <td className="py-0.5 px-1.5 text-right">{fmt(c.precioUnitario)}</td>}
-                      <td className="py-0.5 px-1.5 text-right">{parseFloat(c.precioUnitario) > 0 ? fmt(precioFinalEfectivo(c)) : "—"}</td>
+                      <td className="py-0.5 px-1.5 text-right">{parseFloat(c.precioUnitario) > 0 || c.sinCosto ? fmt(precioFinalEfectivo(c)) : "—"}</td>
                       <td className="py-0.5 px-1.5 text-right">{fmt(pagoActivo ? totalConAiuCotizacion(c, c, it.aiu) : c.total)}</td>
                       <td className="py-0.5 px-1.5 text-right">{c.diasEntrega} días</td>
                       {!pagoActivo && <td className="py-0.5 px-1.5 text-right">{(c.score * 100).toFixed(0)}%</td>}
@@ -8980,7 +8990,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
   };
   const aprobar = async (a) => {
     setGuardando(true);
-    await guardarAct({ ...a, estado: "finalizada", historial: [...(a.historial || []), evento("aprobada")] });
+    await guardarAct({ ...a, estado: "finalizada", avance: 100, historial: [...(a.historial || []), evento("aprobada")] });
     setGuardando(false); mostrarToast("Tarea aprobada");
   };
   const confirmarReapertura = async () => {
@@ -9029,7 +9039,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
     setGuardando(true);
     if (f.id) {
       const { repetir, frecuencia, veces, ...resto } = f;
-      await guardarAct({ ...resto, estado: resto.estado === "por_iniciar" && Number(resto.avance) > 0 ? "en_proceso" : resto.estado, historial: [...(resto.historial || []), evento("editada")] });
+      await guardarAct({ ...resto, avance: actEntregada(resto) ? 100 : resto.avance, estado: resto.estado === "por_iniciar" && Number(resto.avance) > 0 ? "en_proceso" : resto.estado, historial: [...(resto.historial || []), evento("editada")] });
       mostrarToast("Tarea actualizada");
     } else {
       const fechas = fechasPrevia(f); const serieId = fechas.length > 1 ? nextId() : null;
@@ -9122,7 +9132,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
               <div><label className="text-xs font-medium text-slate-500">Director (aprueba o rechaza la tarea)</label><div className={`${clsC} bg-slate-50 text-slate-700`}>{f.directorId ? nombreUsuario(f.directorId) : "Sin director asignado"}</div><div className="text-[11px] text-slate-400 mt-1">{f.directorId ? "Es el director del proyecto y no se puede cambiar aquí." : "El proyecto no tiene director: la tarea se finaliza sola al completarla."}</div></div>
               <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha de inicio *" : "Fecha de inicio de la primera *"}</label><input type="date" disabled={soloAvance} min={f.id ? undefined : hoyLocalISO()} value={f.fechaInicio || ""} onChange={(e) => { const v = e.target.value; setEditandoAct({ ...f, fechaInicio: v, fechaEstimada: f.fechaEstimada && v && f.fechaEstimada < v ? v : f.fechaEstimada }); }} className={clsC} /></div>
               <div><label className="text-xs font-medium text-slate-500">{f.id || !f.repetir ? "Fecha estimada de entrega *" : "Primera fecha estimada *"}</label><input type="date" disabled={soloAvance} min={f.fechaInicio || (f.id ? undefined : hoyLocalISO())} value={f.fechaEstimada} onChange={(e) => set("fechaEstimada", e.target.value)} className={clsC} /></div>
-              {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={f.avance} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
+              {f.id && <div><label className="text-xs font-medium text-slate-500">% de avance</label><input type="number" min="0" max="100" value={actEntregada(f) ? 100 : f.avance} disabled={actEntregada(f)} title={actEntregada(f) ? "Una tarea entregada o finalizada está al 100 %" : undefined} onChange={(e) => set("avance", Math.max(0, Math.min(100, Number(e.target.value) || 0)))} className={clsC} /></div>}
             </div>
             {!f.id && (
               <div className="mt-4 border border-slate-200 bg-slate-50 rounded-lg p-4">
