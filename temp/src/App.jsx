@@ -836,7 +836,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v135";
+const VERSION_APP = "novedades v136";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -1162,7 +1162,30 @@ function EnlacePrivado({ path, children, className, title }) {
   return <button type="button" onClick={abrir} disabled={cargando} title={title} className={className}>{cargando ? "..." : children}</button>;
 }
 
-function AdjuntarArchivo({ nombre, onSeleccionar, label, small, carpeta, soloPdf }) {
+// descarga el archivo privado a la computadora (en vez de abrirlo en otra pestaña); si el navegador no deja, lo abre
+function DescargarPrivado({ path, className, children = "descargar" }) {
+  const [cargando, setCargando] = useState(false);
+  const bajar = async () => {
+    if (!path) return;
+    setCargando(true);
+    try {
+      const url = await obtenerUrlFirmada(path);
+      if (!url) { alert("No se pudo descargar el archivo."); return; }
+      const nombre = decodeURIComponent(String(path).split("/").pop().split("?")[0].replace(/^\d+_/, "")) || "archivo";
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("http " + resp.status);
+        const blob = await resp.blob();
+        const enlace = document.createElement("a");
+        enlace.href = URL.createObjectURL(blob); enlace.download = nombre; document.body.appendChild(enlace); enlace.click(); enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+      } catch { window.open(url, "_blank", "noopener,noreferrer"); }
+    } finally { setCargando(false); }
+  };
+  return <button type="button" onClick={bajar} disabled={cargando} className={className}>{cargando ? "..." : children}</button>;
+}
+
+function AdjuntarArchivo({ nombre, onSeleccionar, label, small, carpeta, soloPdf, descargable }) {
   const [subiendo, setSubiendo] = useState(false);
   const manejar = async (file) => {
     if (soloPdf && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) { alert("Este archivo debe ser un PDF."); return; }
@@ -1182,6 +1205,7 @@ function AdjuntarArchivo({ nombre, onSeleccionar, label, small, carpeta, soloPdf
         <input type="file" accept={soloPdf ? ".pdf" : ".pdf,image/*"} className="hidden" disabled={subiendo} onChange={(e) => e.target.files[0] && manejar(e.target.files[0])} />
       </label>
       {nombre && !subiendo && <EnlacePrivado path={nombre} className={`text-indigo-600 underline ${small ? "text-[11px]" : "text-xs"}`}>ver</EnlacePrivado>}
+      {nombre && !subiendo && descargable && <DescargarPrivado path={nombre} className={`text-indigo-600 underline ${small ? "text-[11px]" : "text-xs"}`} />}
     </span>
   );
 }
@@ -2238,7 +2262,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
                 <td className="px-4 py-2">{f.estadoOrden === "enviada" ? <Badge tone="green">Enviada</Badge> : <span title={f.notaEstadoOrden}><Badge tone={f.estadoOrden === "cancelada" ? "red" : "amber"}>{ESTADO_ETIQUETA[f.estadoOrden]}</Badge></span>}</td>
                 <td className="px-4 py-2 text-center">{f.tieneFactura ? <div className="flex flex-col items-center gap-0.5">{f.facturasInfo.map((x, k) => <div key={k} className="leading-tight"><EnlacePrivado path={x.url} className="text-indigo-600 underline text-xs">{f.etiquetaFactura}{f.facturasInfo.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado>{x.vencimiento && <div className="text-[10px] text-slate-500" title="Fecha de vencimiento de la factura">vence {x.vencimiento}</div>}</div>)}</div> : <Badge tone="red">Falta</Badge>}</td>
                 <td className="px-4 py-2 text-slate-600 min-w-[200px] max-w-[300px]">{f.listaComentarios.length ? <div className="space-y-1">{f.listaComentarios.map((c, k) => <div key={k} className="text-xs whitespace-normal break-words">{c}</div>)}</div> : <span className="text-slate-300 text-xs">—</span>}</td>
-                <td className="px-4 py-2 text-center">{f.tieneComprobanteRecepcion ? (f.actas.length ? <div className="flex flex-col items-center gap-0.5">{f.actas.map((u, k) => <EnlacePrivado key={k} path={u} className="text-indigo-600 underline text-xs">Acta de recibo{f.actas.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado>)}</div> : <Badge tone="green">Sí</Badge>) : <Badge tone="red">Falta</Badge>}</td>
+                <td className="px-4 py-2 text-center">{f.tieneComprobanteRecepcion ? (f.actas.length ? <div className="flex flex-col items-center gap-0.5">{f.actas.map((u, k) => <span key={k} className="inline-flex items-center gap-1.5"><EnlacePrivado path={u} className="text-indigo-600 underline text-xs">Acta de recibo{f.actas.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado><DescargarPrivado path={u} className="text-indigo-600 underline text-xs" /></span>)}</div> : <Badge tone="green">Sí</Badge>) : <Badge tone="red">Falta</Badge>}</td>
                 <td className="px-4 py-2 text-center"><EnlacePrivado path={f.archivo} className="text-indigo-600 underline text-xs">Descargar</EnlacePrivado></td>
                 <td className="px-4 py-2 text-center">{f.archivoAceptado ? <div className="flex flex-col items-center gap-0.5"><EnlacePrivado path={f.archivoAceptado} className="text-emerald-700 underline text-xs">Ver aceptada</EnlacePrivado>{f.aceptadaFecha && <div className="text-[10px] text-slate-500">{f.aceptadaFecha}</div>}</div> : puedeSubirAceptada(f) ? <AdjuntarArchivo small nombre={null} label="Subir" carpeta="ordenes-aceptadas" onSeleccionar={(url) => guardarAceptada(f, url)} /> : <Badge tone="amber">Pendiente</Badge>}</td>
               </tr>
@@ -6065,7 +6089,7 @@ function RecepcionPanel({ solicitud, currentUser, usuarios, proveedores = [], on
                     <div className="pl-6 space-y-1.5">
                       {!facturaUnica && r.facturas.filter((f) => f.itemId === it.id).map(filaFactura)}
                       {!actaUnica && r.actas.filter((a) => itemIdActa(a) === it.id).map((a) => (
-                        <div key={a.id} className="flex items-center gap-2"><span className="text-[11px] text-slate-500 w-24">Acta de recibo</span><AdjuntarArchivo nombre={urlActa(a)} onSeleccionar={() => {}} /><button onClick={() => quitarActa(a)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button></div>
+                        <div key={a.id} className="flex items-center gap-2"><span className="text-[11px] text-slate-500 w-24">Acta de recibo</span><AdjuntarArchivo nombre={urlActa(a)} onSeleccionar={() => {}} descargable /><button onClick={() => quitarActa(a)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button></div>
                       ))}
                     </div>
                   )}
@@ -6096,7 +6120,7 @@ function RecepcionPanel({ solicitud, currentUser, usuarios, proveedores = [], on
           <div className="space-y-1.5">
             {actasGenerales.map((a, i) => (
               <div key={a.id || i} className="flex items-center gap-2">
-                <AdjuntarArchivo nombre={urlActa(a)} onSeleccionar={() => {}} />
+                <AdjuntarArchivo nombre={urlActa(a)} onSeleccionar={() => {}} descargable />
                 <button onClick={() => quitarActa(a)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button>
               </div>
             ))}
