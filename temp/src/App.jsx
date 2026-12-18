@@ -836,7 +836,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v134";
+const VERSION_APP = "novedades v135";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3546,6 +3546,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     else alert("No se pudo obtener la tasa de cambio automática. Ingrésala manualmente.");
   };
   const cambiarMonedaItem = (id, moneda) => { updateItem(id, "moneda", moneda); if (moneda !== "COP") actualizarTasaItem(id, moneda); };
+  const cotIncompletas = useRef({}); // ítem → filas de cotización a medias (no se guardarían)
   const setCotizacionesItem = (itemId, cots) => setItems(items.map((i) => (i.id === itemId ? { ...i, cotizaciones: cots } : i)));
 
   const [mostrarCotGeneral, setMostrarCotGeneral] = useState(false);
@@ -3579,6 +3580,8 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
     if (!items.length || !objetivo.trim() || !justificacion.trim()) return;
     if (!conceptoGastoId) { alert("Falta elegir el concepto de gasto."); return; }
     // las cotizaciones se guardan solas apenas tienen proveedor y precio; aquí se revisa que todas lleven su archivo
+    const idxIncompleta = items.findIndex((i) => (cotIncompletas.current[i.id] || 0) > 0);
+    if (idxIncompleta >= 0) { abItems.abrir(items[idxIncompleta].id); alert(`Ítem ${idxIncompleta + 1}: hay una cotización incompleta (le falta el proveedor o el precio, aunque tenga archivo). Así no se guardaría. Complétala o elimínala antes de enviar.`); return; }
     const idxSinArchivo = items.findIndex((i) => (i.cotizaciones || []).some((c) => !c.archivoNombre));
     if (idxSinArchivo >= 0) {
       const cSin = items[idxSinArchivo].cotizaciones.find((c) => !c.archivoNombre);
@@ -3799,7 +3802,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
               );
             })()}
             {/* el solicitante puede adjuntar hasta 3 cotizaciones desde ya, opcional */}
-            <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={(_, cots) => setCotizacionesItem(it.id, cots)} compacto opcionalTitulo="Adjuntar cotizaciones (opcional, máx. 3)" sinIva={tipo === "servicio"} />
+            <CotizacionForm item={it} proveedores={proveedores} guardarProveedor={guardarProveedor} onGuardar={(_, cots, inc) => { cotIncompletas.current[it.id] = inc || 0; setCotizacionesItem(it.id, cots); }} compacto opcionalTitulo="Adjuntar cotizaciones (opcional, máx. 3)" sinIva={tipo === "servicio"} />
             <div className="border-t border-slate-200/70 pt-1.5">
               {(it.cotizaciones || []).some((c) => c.precioUnitario)
                 ? <div className="text-[11px] text-slate-400">El plan de pagos se define dentro de cada cotización (por ítem y por proveedor).</div>
@@ -4150,7 +4153,9 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     cots.forEach((c) => { if (c.id) conocidas.current.add(c.id); });
     if (omitirAuto.current) { omitirAuto.current = false; return; }
     const validas = conExternas(cots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario));
-    onGuardar(item.id, validas);
+    // filas a medias (con archivo, proveedor o precio pero sin las dos cosas) que NO se guardarían: se avisa al formulario padre
+    const incompletas = cots.filter((c) => !((c.proveedorId || c.proveedorNombre) && c.precioUnitario) && (c.archivoNombre || c.proveedorId || (c.proveedorNombre || "").trim() || c.precioUnitario)).length;
+    onGuardar(item.id, validas, incompletas);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cots]);
 
