@@ -836,7 +836,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v136";
+const VERSION_APP = "novedades v138";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2742,7 +2742,7 @@ function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualiz
                       {esHuerfana(p) && <div className="no-print text-[10px] text-rose-600 font-medium mb-1">Solicitud eliminada — usa «Actualizar cronograma» para quitar esta fila.</div>}
                       {p.solicitudId && !esHuerfana(p) && onAbrir && <button onClick={() => onAbrir(p.solicitudId)} className="no-print text-[10px] text-indigo-600 underline mb-1 block">Ver solicitud vinculada →</button>}
                       {p.solicitudId && !esHuerfana(p) && <div className="no-print text-[9px] text-slate-400 mb-1">Los valores por periodo se trajeron del plan de pagos de esa solicitud — puedes ajustarlos aquí y luego actualizarla.</div>}
-                      {p.solicitudId && puedeEditar && solicitudes.find((x) => x.id === p.solicitudId)?.items.length === 1 && (
+                      {p.solicitudId && puedeEditar && solicitudes.find((x) => x.id === p.solicitudId)?.items.length === 1 && !(solicitudes.find((x) => x.id === p.solicitudId)?.ocEnviada?.ordenesProveedor || []).some((o) => o.archivoFirmadoUrl) && (
                         <button onClick={() => actualizarPlanDePagos(p)} disabled={actualizando === p.id} className="no-print text-[10px] bg-amber-500 text-white px-2 py-1 rounded font-medium mb-1 flex items-center gap-1 disabled:opacity-50">
                           <CalendarClock size={11} /> {actualizando === p.id ? "Actualizando..." : "Actualizar plan de pagos"}
                         </button>
@@ -6914,7 +6914,12 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const empujarHistorial = (status) => [...solicitud.historialEstados, { status, fecha: ahoraISO() }];
   const notificar = (mensaje) => [...solicitud.notificaciones, { fecha: ahoraISO(), mensaje }];
   // aviso verde para quien ejecuta + campana para él y para el siguiente responsable
-  const anunciar = (texto, para = [], mensajePara, tipo = "ok", opciones) => anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto, tipo, opciones, para, mensajePara });
+  // los avisos y correos solo salen si el guardado que los acompaña quedó hecho (antes salían aunque la base no guardara el cambio)
+  const anunciar = (texto, para = [], mensajePara, tipo = "ok", opciones) => {
+    const enviar = () => anunciarCambio({ mostrar: mostrarToast, crearNotificacion, currentUser, solicitud, texto, tipo, opciones, para, mensajePara });
+    const guardando = guardadoPendiente.current;
+    if (guardando) guardando.then((err) => { if (!err) enviar(); }); else enviar();
+  };
   const usuariosDeRol = (...roles) => usuarios.filter((u) => roles.includes(u.rol));
 
   const registroCots = useRef({});

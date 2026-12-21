@@ -62,6 +62,10 @@ const haciaFila = (s) => ({
 export function useSolicitudes() {
   const [solicitudes, setSolicitudes] = useState([])
   const [cargando, setCargando] = useState(true)
+  // copia de lo que hay en pantalla (siempre al día) y cola para que los guardados de una misma persona se hagan de uno en uno
+  const solicitudesRef = useRef([])
+  solicitudesRef.current = solicitudes
+  const cola = useRef(Promise.resolve())
 
   // Si ya hay una carga en curso, quien pide otra recibe esa misma (en vez de descargar todo dos veces: al entrar, al volver a la
   // pestaña y al enfocar la ventana se pedían juntas). Con forzar=true se hace una carga nueva (después de crear o borrar).
@@ -107,21 +111,57 @@ export function useSolicitudes() {
     }
   }
 
-  const actualizar = async (sol) => {
+  const MENSAJE_DESACTUALIZADA = 'esta solicitud cambió mientras la tenías abierta (otra persona la actualizó). Ya cargué la versión más reciente: revísala y repite tu cambio.'
+
+  const guardar = async (sol) => {
+    // COMPROBACIÓN CONTRA COPIAS VIEJAS: la app guarda la solicitud completa desde la copia que tiene esta pantalla. Si la pantalla
+    // llevaba un rato abierta y otra persona ya había cambiado el estado (aprobó, rechazó, reenvió), guardar encima deshacía ese avance
+    // (por ejemplo, una solicitud corregida volvía a «rechazada»). Antes de escribir se compara el estado y el historial de la base
+    // con los de la copia local; si no coinciden, no se guarda y se recarga.
+    const base = solicitudesRef.current.find((x) => x.id === sol.id)
+    let estadoBase = null
+    if (base) {
+      const { data: actual, error: errLeer } = await supabase.from('solicitudes').select('status, detalle').eq('id', sol.id).maybeSingle()
+      if (!errLeer && actual) {
+        const historialBase = (base.historialEstados || []).length
+        const historialBd = (actual.detalle?.historialEstados || []).length
+        if (actual.status !== base.status || historialBd > historialBase) {
+          console.warn('Guardado bloqueado: la solicitud', sol.id, 'cambió en la base (estado', actual.status, 'vs', base.status, ')')
+          await recargarUna(sol.id)
+          return new Error(MENSAJE_DESACTUALIZADA)
+        }
+        estadoBase = actual.status
+      }
+    }
     // ".select('id')" devuelve las filas que REALMENTE se modificaron. Cuando las reglas de seguridad de la base rechazan una
     // actualización no hay ningún error: la fila simplemente no se toca. Sin esta comprobación la app mostraba "aprobado" y al
     // recargar volvía el estado anterior, sin que nadie supiera por qué.
-    const { data, error } = await supabase.from('solicitudes').update(haciaFila(sol)).eq('id', sol.id).select('id')
+    // Si ya se conoce el estado de la base, el guardado solo se aplica si sigue igual (cierra el hueco entre leer y escribir).
+    let consulta = supabase.from('solicitudes').update(haciaFila(sol)).eq('id', sol.id)
+    if (estadoBase) consulta = consulta.eq('status', estadoBase)
+    const { data, error } = await consulta.select('id')
     if (error) { console.error('Error actualizando solicitud:', error.message); return error }
     if (!data || data.length === 0) {
-      const sinPermiso = new Error('la base de datos no guardó el cambio: tu usuario no tiene permiso para modificar esta solicitud (regla de seguridad). Avísale al administrador.')
       console.error('Actualización rechazada (0 filas modificadas) en la solicitud', sol.id)
+      if (estadoBase) {
+        // ¿fue porque el estado cambió justo en ese instante, o por permisos?
+        const { data: ahora } = await supabase.from('solicitudes').select('status').eq('id', sol.id).maybeSingle()
+        if (ahora && ahora.status !== estadoBase) { await recargarUna(sol.id); return new Error(MENSAJE_DESACTUALIZADA) }
+      }
+      const sinPermiso = new Error('la base de datos no guardó el cambio: tu usuario no tiene permiso para modificar esta solicitud (regla de seguridad). Avísale al administrador.')
       await recargar(true) // la pantalla vuelve a lo que de verdad hay guardado
       return sinPermiso
     }
     // se actualiza solo esa solicitud en pantalla (con lo que de verdad se guardó); antes se descargaban TODAS las solicitudes de nuevo
     const guardada = desdeFila({ id: sol.id, ...haciaFila(sol) })
+    solicitudesRef.current = solicitudesRef.current.map((x) => (x.id === sol.id ? guardada : x)) // para que el siguiente guardado compare con lo recién guardado
     setSolicitudes((prev) => prev.map((x) => (x.id === sol.id ? guardada : x)))
+  }
+
+  const actualizar = (sol) => {
+    const p = cola.current.then(() => guardar(sol))
+    cola.current = p.catch(() => {})
+    return p
   }
 
   const eliminar = async (id) => {
