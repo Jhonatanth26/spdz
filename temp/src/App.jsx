@@ -37,6 +37,7 @@ const TONOS_MENU = {
   compras: { activo: "bg-[#F1EEC4] text-[#5A5300] shadow-[inset_3px_0_0_#6F6700]", chip: "bg-[#F1EEC4] text-[#5A5300]", barra: "bg-[#6F6700]", punto: "#6F6700" },
   autoridades: { activo: "bg-[#D9F0E3] text-[#1F6B43] shadow-[inset_3px_0_0_#2E8B57]", chip: "bg-[#D9F0E3] text-[#1F6B43]", barra: "bg-[#2E8B57]", punto: "#2E8B57" },
   ayuda: { activo: "bg-[#E3ECF7] text-[#1F4E86] shadow-[inset_3px_0_0_#2F6FDE]", chip: "bg-[#E3ECF7] text-[#1F4E86]", barra: "bg-[#2F6FDE]", punto: "#2F6FDE" },
+  contratos: { activo: "bg-[#EDE4F7] text-[#5B2A8C] shadow-[inset_3px_0_0_#7B3FBF]", chip: "bg-[#EDE4F7] text-[#5B2A8C]", barra: "bg-[#7B3FBF]", punto: "#7B3FBF" },
   proyectos: { activo: "bg-[#FBEEC3] text-[#7A5600] shadow-[inset_3px_0_0_#E0A100]", chip: "bg-[#FBEEC3] text-[#7A5600]", barra: "bg-[#E0A100]", punto: "#E0A100" },
 };
 
@@ -836,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v139";
+const VERSION_APP = "novedades v140";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -888,6 +889,7 @@ const puedeEditarPagos = (u) => tienePermiso(u.rol, "editar_pagos");
 const puedeVerMisPendientes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_mis_pendientes");
 const puedeVerCalendarioPagos = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_calendario_pagos");
 const ROL_SOLO_ORDENES = "Consulta de órdenes"; // rol de solo lectura: únicamente ve «Gestión integral de OC/OS/OT»
+const puedeVerContratos = (u) => u?.rol === "Administrador" || u?.verContratos === "si"; // Administradores y quienes tengan la casilla «Puede ver contratos» (Catálogo → Usuarios)
 const puedeVerOrdenesEnviadas = (u) => u.rol === "Administrador" || u.rol === ROL_SOLO_ORDENES || tienePermiso(u.rol, "ver_ordenes_enviadas");
 const puedeVerPlanInversion = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_plan_inversion");
 const puedeVerTodosReportes = (u) => u.rol === "Administrador" || tienePermiso(u.rol, "ver_reportabilidad") || tienePermiso(u.rol, "gestionar_reportabilidad") || tienePermiso(u.rol, "asignar_reportabilidad");
@@ -1185,7 +1187,7 @@ function DescargarPrivado({ path, className, children = "descargar" }) {
   return <button type="button" onClick={bajar} disabled={cargando} className={className}>{cargando ? "..." : children}</button>;
 }
 
-function AdjuntarArchivo({ nombre, onSeleccionar, label, small, carpeta, soloPdf, descargable }) {
+function AdjuntarArchivo({ nombre, onSeleccionar, label, small, carpeta, soloPdf, descargable, acepta }) {
   const [subiendo, setSubiendo] = useState(false);
   const manejar = async (file) => {
     if (soloPdf && file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) { alert("Este archivo debe ser un PDF."); return; }
@@ -1202,7 +1204,7 @@ function AdjuntarArchivo({ nombre, onSeleccionar, label, small, carpeta, soloPdf
       <label className={`inline-flex items-center gap-1.5 border border-dashed border-slate-300 rounded-md px-2 py-1 cursor-pointer text-slate-500 hover:border-indigo-400 hover:text-indigo-600 ${small ? "text-[11px]" : "text-xs"}`}>
         <Paperclip size={small ? 11 : 13} />
         {subiendo ? <span>Subiendo...</span> : mostrar ? <span className="truncate max-w-[120px]">{mostrar}</span> : <span>{label || "Adjuntar archivo"}</span>}
-        <input type="file" accept={soloPdf ? ".pdf" : ".pdf,image/*"} className="hidden" disabled={subiendo} onChange={(e) => e.target.files[0] && manejar(e.target.files[0])} />
+        <input type="file" accept={acepta || (soloPdf ? ".pdf" : ".pdf,image/*")} className="hidden" disabled={subiendo} onChange={(e) => e.target.files[0] && manejar(e.target.files[0])} />
       </label>
       {nombre && !subiendo && <EnlacePrivado path={nombre} className={`text-indigo-600 underline ${small ? "text-[11px]" : "text-xs"}`}>ver</EnlacePrivado>}
       {nombre && !subiendo && descargable && <DescargarPrivado path={nombre} className={`text-indigo-600 underline ${small ? "text-[11px]" : "text-xs"}`} />}
@@ -1603,7 +1605,7 @@ function SelectorPaleta({ tema, onElegir, compacto }) {
 // ---- DIRECCIÓN (URL) SEGÚN LA PANTALLA ----
 // La app es de una sola página: para que la dirección del navegador cambie según la vista (y funcionen F5, el botón «atrás» y los
 // enlaces directos) se usa la parte final de la dirección (#/...). Ej.: #/cronograma-de-pagos, #/solicitud/SOL-1005, #/nueva.
-const RUTAS_PANTALLA = { inicio: "inicio", solicitudes: "solicitudes", misPendientes: "pendientes", porFirmar: "ordenes-por-firmar", dashboard: "presupuesto", estadisticas: "estadisticas", evalProveedores: "evaluacion-proveedores", ordenesEnviadas: "gestion-integral", planInversion: "cronograma-de-pagos", reportabilidad: "reportabilidad-autoridades", proyectos: "proyectos", catalogos: "catalogo" };
+const RUTAS_PANTALLA = { inicio: "inicio", solicitudes: "solicitudes", misPendientes: "pendientes", porFirmar: "ordenes-por-firmar", dashboard: "presupuesto", estadisticas: "estadisticas", evalProveedores: "evaluacion-proveedores", ordenesEnviadas: "gestion-integral", planInversion: "cronograma-de-pagos", contratos: "contratos", reportabilidad: "reportabilidad-autoridades", proyectos: "proyectos", catalogos: "catalogo" };
 function hashDesdeEstado({ tab, folio, creando, perfil }) {
   if (creando) return "#/nueva";
   if (perfil) return "#/perfil";
@@ -1628,6 +1630,7 @@ function pantallaPermitida(tab, u) {
     case "ordenesEnviadas": return puedeVerOrdenesEnviadas(u);
     case "planInversion": return puedeVerPlanInversion(u);
     case "catalogos": return puedeVerCatalogos(u);
+    case "contratos": return puedeVerContratos(u);
     default: return true;
   }
 }
@@ -7621,6 +7624,261 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   );
 }
 
+// ───────────────────────── CONTRATOS ─────────────────────────
+// Solo lo ven y gestionan los Administradores y quienes tengan la casilla «Puede ver contratos» (Catálogo → Usuarios).
+// La restricción también está en la base de datos (ver contratos.sql).
+const DIAS_AVISO_CONTRATO = 5;
+const fechaHoyBogota = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
+const diasHasta = (fecha) => {
+  if (!fecha) return null;
+  const [y, m, d] = String(fecha).slice(0, 10).split("-").map(Number);
+  const [hy, hm, hd] = fechaHoyBogota().split("-").map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(hy, hm - 1, hd)) / 86400000);
+};
+const fmtFechaContrato = (f) => (f ? `${String(f).slice(8, 10)}/${String(f).slice(5, 7)}/${String(f).slice(0, 4)}` : "—");
+const estadoContrato = (c) => {
+  if (c.estado === "terminado") return { clave: "terminado", orden: 3, texto: "Terminado", tono: "slate" };
+  const d = diasHasta(c.fecha_fin);
+  if (d === null) return { clave: "vigente", orden: 2, texto: "Vigente (sin fecha de fin)", tono: "green" };
+  if (d < 0) return { clave: "vencido", orden: 0, texto: `Vencido hace ${-d} día(s)`, tono: "red" };
+  if (d <= DIAS_AVISO_CONTRATO) return { clave: "porVencer", orden: 1, texto: d === 0 ? "Vence hoy" : `Vence en ${d} día(s)`, tono: "amber" };
+  return { clave: "vigente", orden: 2, texto: `Vigente · faltan ${d} día(s)`, tono: "green" };
+};
+
+// Revisa los contratos activos próximos a vencer (5 días) o ya vencidos y avisa UNA vez por cada situación (notificación en la app + correo)
+// a los administradores y a quienes tengan permiso. Se ejecuta cuando una de esas personas abre la aplicación.
+async function revisarAvisosContratos({ usuarios, empresas, crearNotificacion }) {
+  const limite = new Date(Date.now() + (DIAS_AVISO_CONTRATO + 2) * 86400000).toISOString().slice(0, 10);
+  const { data, error } = await supabase.from("contratos").select("id, nombre, contraparte, fecha_fin, aviso_previo, aviso_vencido").eq("estado", "activo").not("fecha_fin", "is", null).lte("fecha_fin", limite);
+  if (error || !data) return { enAlerta: 0 };
+  const hoyB = fechaHoyBogota();
+  const destinatarios = (usuarios || []).filter((u) => u.rol === "Administrador" || u.verContratos === "si");
+  const correos = [...new Set(destinatarios.map((u) => u.email).filter(Boolean))];
+  let enAlerta = 0;
+  for (const c of data) {
+    const d = diasHasta(c.fecha_fin);
+    if (d === null) continue;
+    let tipo = null;
+    if (d < 0) { enAlerta++; if (!c.aviso_vencido) tipo = "vencido"; }
+    else if (d <= DIAS_AVISO_CONTRATO) { enAlerta++; if (!c.aviso_previo) tipo = "previo"; }
+    if (!tipo) continue;
+    const campo = tipo === "vencido" ? "aviso_vencido" : "aviso_previo";
+    // se «reclama» el aviso marcándolo: solo quien lo logre marcar lo envía (así no se repite si dos personas abren la app a la vez)
+    const { data: marcado } = await supabase.from("contratos").update({ [campo]: hoyB }).eq("id", c.id).is(campo, null).select("id");
+    if (!marcado?.length) continue;
+    const quien = c.contraparte ? `${c.nombre} (${c.contraparte})` : c.nombre;
+    const texto = tipo === "vencido" ? `El contrato ${quien} está vencido desde el ${fmtFechaContrato(c.fecha_fin)}.` : d === 0 ? `El contrato ${quien} vence hoy.` : `El contrato ${quien} vence en ${d} día(s), el ${fmtFechaContrato(c.fecha_fin)}.`;
+    destinatarios.forEach((u) => crearNotificacion?.(u.id, `📄 ${texto}`, null));
+    if (correos.length) {
+      enviarCorreo(correos, tipo === "vencido" ? `Contrato vencido: ${c.nombre}` : `Contrato próximo a vencer: ${c.nombre}`, plantillaCorreo({
+        empresas,
+        titulo: tipo === "vencido" ? "Contrato vencido" : "Contrato próximo a vencer",
+        saludo: "Hola,",
+        parrafos: [escaparHtml(texto), tipo === "vencido" ? "Revísalo: puedes renovarlo cambiando la fecha de fin, o marcarlo como terminado." : "Revisa si debe renovarse o darse por terminado."],
+        datos: [["Contrato", c.nombre], ["Contraparte", c.contraparte], ["Fecha de fin", fmtFechaContrato(c.fecha_fin)]],
+        boton: { texto: "Abrir contratos", url: `${URL_APP}#/contratos` },
+      }));
+    }
+  }
+  return { enAlerta };
+}
+
+const CONTRATO_VACIO = { nombre: "", contraparte: "", proveedor_id: "", empresa_id: "", objeto: "", valor: "", fecha_inicio: "", fecha_fin: "", renovable: false, renovacion_nota: "", estado: "activo", solicitud_id: "", solicitud_folio: "", documentos: [] };
+
+function ModuloContratos({ currentUser, proveedores, empresas, solicitudes, onAbrir, onCambio }) {
+  const toast = useToast();
+  const [lista, setLista] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState("");
+  const [filtro, setFiltro] = useState("todos");
+  const [buscar, setBuscar] = useState("");
+  const [edit, setEdit] = useState(null);
+  const [guardando, setGuardando] = useState(false);
+
+  const cargar = async () => {
+    const { data, error } = await supabase.from("contratos").select("*").order("fecha_fin", { ascending: true, nullsFirst: false });
+    if (error) setErrorCarga(/relation|does not exist|schema cache/i.test(error.message) ? "Todavía no está creada la tabla de contratos: falta correr el SQL «contratos.sql» en Supabase." : error.message);
+    else { setErrorCarga(""); setLista(data || []); }
+    setCargando(false);
+  };
+  useEffect(() => { cargar(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const conEstado = useMemo(() => lista.map((c) => ({ ...c, _e: estadoContrato(c) })), [lista]);
+  const cuenta = (k) => conEstado.filter((c) => c._e.clave === k).length;
+  const visibles = useMemo(() => {
+    const q = buscar.trim().toLowerCase();
+    return conEstado
+      .filter((c) => filtro === "todos" || c._e.clave === filtro)
+      .filter((c) => !q || [c.nombre, c.contraparte, c.objeto, c.solicitud_folio].some((t) => String(t || "").toLowerCase().includes(q)))
+      .sort((a, b) => a._e.orden - b._e.orden || String(a.fecha_fin || "9999").localeCompare(String(b.fecha_fin || "9999")));
+  }, [conEstado, filtro, buscar]);
+
+  const nuevoContrato = () => setEdit({ ...CONTRATO_VACIO });
+  const editar = (c) => setEdit({ ...CONTRATO_VACIO, ...c, valor: c.valor ?? "", documentos: c.documentos || [] });
+  const set = (k, v) => setEdit((e) => ({ ...e, [k]: v }));
+
+  const guardar = async () => {
+    if (!edit.nombre.trim()) { alert("Escribe el nombre del contrato."); return; }
+    if (edit.fecha_inicio && edit.fecha_fin && edit.fecha_fin < edit.fecha_inicio) { alert("La fecha de fin no puede ser anterior a la de inicio."); return; }
+    setGuardando(true);
+    const previo = edit.id ? lista.find((c) => c.id === edit.id) : null;
+    const prov = proveedores.find((p) => p.id === edit.proveedor_id);
+    const valorNum = edit.valor === "" || edit.valor == null ? null : Number(String(edit.valor).replace(/[^\d.-]/g, ""));
+    const fila = {
+      nombre: edit.nombre.trim(), contraparte: (prov?.nombre || edit.contraparte || "").trim() || null, proveedor_id: edit.proveedor_id || null, empresa_id: edit.empresa_id || null,
+      objeto: edit.objeto || null, valor: Number.isFinite(valorNum) ? valorNum : null, fecha_inicio: edit.fecha_inicio || null, fecha_fin: edit.fecha_fin || null,
+      renovable: !!edit.renovable, renovacion_nota: edit.renovacion_nota || null, estado: edit.estado || "activo",
+      solicitud_id: edit.solicitud_id || null, solicitud_folio: edit.solicitud_folio || null, documentos: edit.documentos || [], updated_at: new Date().toISOString(),
+    };
+    // si cambia la fecha de fin o el estado (renovación), los avisos vuelven a quedar disponibles
+    if (!previo || previo.fecha_fin !== fila.fecha_fin || previo.estado !== fila.estado) { fila.aviso_previo = null; fila.aviso_vencido = null; }
+    const { error } = edit.id ? await supabase.from("contratos").update(fila).eq("id", edit.id) : await supabase.from("contratos").insert({ ...fila, creado_por: currentUser.nombre });
+    setGuardando(false);
+    if (error) { alert(`No se pudo guardar el contrato: ${error.message}`); return; }
+    toast?.mostrar?.(edit.id ? "Contrato actualizado." : "Contrato creado.");
+    setEdit(null);
+    await cargar();
+    onCambio?.();
+  };
+
+  const eliminar = async () => {
+    if (!edit?.id) return;
+    if (!confirm(`¿Eliminar el contrato «${edit.nombre}»? Esta acción no se puede deshacer.`)) return;
+    const { error } = await supabase.from("contratos").delete().eq("id", edit.id);
+    if (error) { alert(`No se pudo eliminar: ${error.message}`); return; }
+    toast?.mostrar?.("Contrato eliminado.");
+    setEdit(null);
+    await cargar();
+    onCambio?.();
+  };
+
+  const agregarDocumento = (ruta) => {
+    const nombre = decodeURIComponent(String(ruta).split("/").pop().replace(/^\d+_/, ""));
+    setEdit((e) => ({ ...e, documentos: [...(e.documentos || []), { path: ruta, nombre, fecha: fechaHoyBogota(), por: currentUser.nombre }] }));
+  };
+  const quitarDocumento = (i) => setEdit((e) => ({ ...e, documentos: e.documentos.filter((_, k) => k !== i) }));
+
+  const campo = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white";
+  const etiqueta = "text-xs font-medium text-slate-500 mb-1 block";
+  const solicitudesOrdenadas = useMemo(() => [...(solicitudes || [])].sort((a, b) => String(b.folio).localeCompare(String(a.folio))), [solicitudes]);
+
+  if (edit) {
+    return (
+      <div className="space-y-4 max-w-4xl">
+        <button onClick={() => setEdit(null)} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a contratos</button>
+        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <h2 className="text-lg font-semibold text-slate-800">{edit.id ? "Editar contrato" : "Nuevo contrato"}</h2>
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="md:col-span-2"><label className={etiqueta}>Nombre del contrato *</label><input value={edit.nombre} onChange={(e) => set("nombre", e.target.value)} className={campo} placeholder="Ej.: Contrato de arrendamiento oficina" /></div>
+            <div><label className={etiqueta}>Proveedor del catálogo (opcional)</label>
+              <select value={edit.proveedor_id || ""} onChange={(e) => set("proveedor_id", e.target.value)} className={campo}>
+                <option value="">— Ninguno —</option>
+                {[...proveedores].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              </select></div>
+            <div><label className={etiqueta}>Contraparte (si no está en el catálogo)</label><input value={edit.proveedor_id ? (proveedores.find((p) => p.id === edit.proveedor_id)?.nombre || "") : edit.contraparte || ""} onChange={(e) => set("contraparte", e.target.value)} disabled={!!edit.proveedor_id} className={`${campo} disabled:bg-slate-50`} /></div>
+            <div><label className={etiqueta}>Empresa</label>
+              <select value={edit.empresa_id || ""} onChange={(e) => set("empresa_id", e.target.value)} className={campo}>
+                <option value="">— Sin definir —</option>
+                {empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+              </select></div>
+            <div><label className={etiqueta}>Valor del contrato (opcional)</label><input value={edit.valor} onChange={(e) => set("valor", e.target.value)} inputMode="decimal" className={campo} placeholder="Ej.: 12000000" /></div>
+            <div className="md:col-span-2"><label className={etiqueta}>Objeto / descripción</label><textarea value={edit.objeto || ""} onChange={(e) => set("objeto", e.target.value)} rows={2} className={campo} /></div>
+            <div><label className={etiqueta}>Fecha de inicio</label><input type="date" value={edit.fecha_inicio || ""} onChange={(e) => set("fecha_inicio", e.target.value)} className={campo} /></div>
+            <div><label className={etiqueta}>Fecha de fin (de ella dependen los avisos)</label><input type="date" value={edit.fecha_fin || ""} onChange={(e) => set("fecha_fin", e.target.value)} className={campo} /></div>
+            <div><label className="flex items-center gap-2 text-sm text-slate-700 mt-1"><input type="checkbox" checked={!!edit.renovable} onChange={(e) => set("renovable", e.target.checked)} /> Se puede renovar</label></div>
+            <div><label className={etiqueta}>Estado</label>
+              <select value={edit.estado} onChange={(e) => set("estado", e.target.value)} className={campo}>
+                <option value="activo">Activo (con avisos de vencimiento)</option>
+                <option value="terminado">Terminado (sin avisos)</option>
+              </select></div>
+            {edit.renovable && <div className="md:col-span-2"><label className={etiqueta}>Condiciones de renovación</label><textarea value={edit.renovacion_nota || ""} onChange={(e) => set("renovacion_nota", e.target.value)} rows={2} className={campo} placeholder="Ej.: se renueva por 12 meses si no se avisa con 30 días de anticipación" /></div>}
+            <div className="md:col-span-2"><label className={etiqueta}>Vincular con una solicitud / orden (opcional)</label>
+              <select value={edit.solicitud_id || ""} onChange={(e) => { const s = solicitudes.find((x) => x.id === e.target.value); setEdit((v) => ({ ...v, solicitud_id: s?.id || "", solicitud_folio: s?.folio || "" })); }} className={campo}>
+                <option value="">— Sin vínculo —</option>
+                {solicitudesOrdenadas.map((s) => <option key={s.id} value={s.id}>{s.folio} — {String(s.objetivo || "").slice(0, 70)}</option>)}
+              </select></div>
+          </div>
+          <div>
+            <label className={etiqueta}>Documentos de la contratación (lista libre)</label>
+            <div className="space-y-1.5">
+              {(edit.documentos || []).length === 0 && <div className="text-xs text-slate-400">Aún no hay documentos adjuntos.</div>}
+              {(edit.documentos || []).map((d, i) => (
+                <div key={i} className="flex items-center gap-3 text-sm border border-slate-100 rounded-lg px-3 py-1.5">
+                  <Paperclip size={13} className="text-slate-400 shrink-0" />
+                  <span className="flex-1 truncate" title={d.nombre}>{d.nombre}</span>
+                  <span className="text-[11px] text-slate-400">{fmtFechaContrato(d.fecha)}</span>
+                  <EnlacePrivado path={d.path} className="text-indigo-600 underline text-xs">ver</EnlacePrivado>
+                  <DescargarPrivado path={d.path} className="text-indigo-600 underline text-xs" />
+                  <button onClick={() => quitarDocumento(i)} className="text-slate-400 hover:text-rose-500" title="Quitar"><Trash2 size={13} /></button>
+                </div>
+              ))}
+              <AdjuntarArchivo nombre={null} label="+ Adjuntar documento (contrato firmado, otrosí, soportes…)" carpeta="contratos" acepta=".pdf,.doc,.docx,.xls,.xlsx,image/*" onSeleccionar={agregarDocumento} />
+              <div className="text-[11px] text-slate-400">Los documentos adjuntos quedan guardados al pulsar «Guardar».</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 pt-2">
+            {edit.id && <button onClick={eliminar} className="text-xs text-rose-600 border border-rose-200 px-3 py-2 rounded-lg">Eliminar contrato</button>}
+            <div className="flex-1" />
+            <button onClick={() => setEdit(null)} className="px-4 py-2 rounded-lg text-sm text-slate-600 border border-slate-200">Cancelar</button>
+            <button onClick={guardar} disabled={guardando} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-50">{guardando ? "Guardando..." : "Guardar"}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const chip = (k, texto, n, tono) => (
+    <button key={k} onClick={() => setFiltro(k)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${filtro === k ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-600 border-slate-200"}`}>
+      {texto}{n !== null ? <span className={`ml-1.5 ${filtro === k ? "" : tono}`}>{n}</span> : null}
+    </button>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-800">Contratos</h1>
+          <div className="text-xs text-slate-500">Vencimientos, renovaciones y documentos. Avisos por correo y en la app {DIAS_AVISO_CONTRATO} días antes de vencer y cuando ya estén vencidos.</div>
+        </div>
+        <button onClick={nuevoContrato} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium flex items-center gap-1"><Plus size={15} /> Nuevo contrato</button>
+      </div>
+      {errorCarga && <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{errorCarga}</div>}
+      <div className="flex flex-wrap gap-2 items-center">
+        {chip("todos", "Todos", conEstado.length, "text-slate-400")}
+        {chip("vencido", "Vencidos", cuenta("vencido"), "text-rose-600")}
+        {chip("porVencer", `Por vencer (≤ ${DIAS_AVISO_CONTRATO} días)`, cuenta("porVencer"), "text-amber-600")}
+        {chip("vigente", "Vigentes", cuenta("vigente"), "text-emerald-600")}
+        {chip("terminado", "Terminados", cuenta("terminado"), "text-slate-400")}
+        <input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar contrato, contraparte, solicitud…" className="ml-auto border border-slate-200 rounded-lg px-3 py-1.5 text-sm bg-white w-72" />
+      </div>
+      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-100">
+            <th className="px-4 py-2 font-medium">Contrato</th><th className="px-4 py-2 font-medium">Contraparte</th><th className="px-4 py-2 font-medium">Vigencia</th>
+            <th className="px-4 py-2 font-medium">Estado</th><th className="px-4 py-2 font-medium">Vínculo</th><th className="px-4 py-2 font-medium text-center">Docs</th><th className="px-4 py-2" />
+          </tr></thead>
+          <tbody>
+            {cargando && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">Cargando contratos...</td></tr>}
+            {!cargando && !visibles.length && !errorCarga && <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">{lista.length ? "Ningún contrato coincide con el filtro." : "Aún no hay contratos. Crea el primero con «Nuevo contrato»."}</td></tr>}
+            {visibles.map((c) => (
+              <tr key={c.id} onClick={() => editar(c)} className="border-b border-slate-50 hover:bg-slate-50 cursor-pointer">
+                <td className="px-4 py-2"><div className="font-medium text-slate-800">{c.nombre}</div>{c.renovable && <div className="text-[11px] text-slate-400">Renovable</div>}</td>
+                <td className="px-4 py-2 text-slate-600">{c.contraparte || "—"}</td>
+                <td className="px-4 py-2 text-slate-600 whitespace-nowrap">{fmtFechaContrato(c.fecha_inicio)} → {fmtFechaContrato(c.fecha_fin)}</td>
+                <td className="px-4 py-2"><Badge tone={c._e.tono}>{c._e.texto}</Badge></td>
+                <td className="px-4 py-2">{c.solicitud_id && onAbrir ? <button onClick={(e) => { e.stopPropagation(); onAbrir(c.solicitud_id); }} className="text-indigo-600 underline text-xs">{c.solicitud_folio || "Ver solicitud"} →</button> : <span className="text-slate-300">—</span>}</td>
+                <td className="px-4 py-2 text-center text-slate-500">{(c.documentos || []).length || "—"}</td>
+                <td className="px-4 py-2 text-right text-slate-300"><Pencil size={13} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+
 // nombre(s) del/los proveedor(es) adjudicado(s) en una solicitud (según la cotización seleccionada por ítem)
 function proveedoresAdjudicados(s, proveedores) {
   const nombres = [...new Set(s.items.map((it) => {
@@ -8557,6 +8815,7 @@ function Catalogos({
               { key: "sinAutoridades", label: "Ocultar Gestión de autoridades", type: "select", options: [{ value: "no", label: "No (lo ve)" }, { value: "si", label: "Sí (se le oculta)" }], soloAdmin: true },
               { key: "borrarProyectos", label: "Puede borrar proyectos y tareas", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
               { key: "borrarSolicitudes", label: "Puede borrar solicitudes", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
+              { key: "verContratos", label: "Puede ver contratos", type: "select", options: [{ value: "no", label: "No" }, { value: "si", label: "Sí" }], soloAdmin: true },
             ]}
             datos={usuarios} onGuardar={guardarUsuario} onEliminar={eliminarUsuario} plantilla={{ nombre: "", email: "", cargo: "", areaId: "", areasAdicionales: [], rol: "Solicitante" }} />
         </>
@@ -9981,8 +10240,8 @@ export default function App() {
     orderBy: 'fecha_estimada',
   });
   const { datos: usuarios, cargando: cargandoUsuarios, guardar: guardarUsuario, eliminar: eliminarUsuario, guardarVarios: importarUsuarios, recargar: recargarUsuarios } = useSupabaseTable('usuarios', {
-    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, sinAutoridades: r.sin_autoridades ? "si" : "no", _hayColSinAut: r.sin_autoridades !== undefined, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined, borrarSolicitudes: r.puede_borrar_solicitudes ? "si" : "no", _hayColBorrarSol: r.puede_borrar_solicitudes !== undefined }),
-    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.sinAutoridades === "si" || r._hayColSinAut) ? { sin_autoridades: r.sinAutoridades === "si" } : {}), ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}), ...((r.borrarSolicitudes === "si" || r._hayColBorrarSol) ? { puede_borrar_solicitudes: r.borrarSolicitudes === "si" } : {}) }),
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, areaId: r.area_id, areasAdicionales: r.areas_adicionales || [], rol: r.rol, firmaFotoUrl: r.firma_foto_url, sinAutoridades: r.sin_autoridades ? "si" : "no", _hayColSinAut: r.sin_autoridades !== undefined, borrarProyectos: r.puede_borrar_proyectos ? "si" : "no", _hayColBorrar: r.puede_borrar_proyectos !== undefined, borrarSolicitudes: r.puede_borrar_solicitudes ? "si" : "no", _hayColBorrarSol: r.puede_borrar_solicitudes !== undefined, verContratos: r.puede_ver_contratos ? "si" : "no", _hayColContr: r.puede_ver_contratos !== undefined }),
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, email: r.email, cargo: r.cargo, area_id: r.areaId, areas_adicionales: r.areasAdicionales || [], rol: r.rol, ...((r.sinAutoridades === "si" || r._hayColSinAut) ? { sin_autoridades: r.sinAutoridades === "si" } : {}), ...((r.borrarProyectos === "si" || r._hayColBorrar) ? { puede_borrar_proyectos: r.borrarProyectos === "si" } : {}), ...((r.borrarSolicitudes === "si" || r._hayColBorrarSol) ? { puede_borrar_solicitudes: r.borrarSolicitudes === "si" } : {}), ...((r.verContratos === "si" || r._hayColContr) ? { puede_ver_contratos: r.verContratos === "si" } : {}) }),
     orderBy: 'nombre',
   });
   const { datos: parametros, guardar: guardarParametro } = useSupabaseTable('parametros', {
@@ -10178,6 +10437,16 @@ export default function App() {
     primeraEscrituraRuta.current = false;
   }, [rutaLista, tab, abierta, creando, perfil]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Contratos: ¿esta persona puede verlos? (administradores o con la casilla) y aviso de contratos por vencer / vencidos al abrir la app
+  const verContratosPerfil = !!perfilAuth && (perfilAuth.rol === "Administrador" || usuarios.some((u) => (u.id === perfilAuth.id || (u.email && perfilAuth.email && String(u.email).toLowerCase() === String(perfilAuth.email).toLowerCase())) && u.verContratos === "si"));
+  const [contratosEnAlerta, setContratosEnAlerta] = useState(0);
+  const usuariosCargados = usuarios.length > 0;
+  const revisarContratos = () => revisarAvisosContratos({ usuarios, empresas, crearNotificacion: crearNotiUsuario }).then((r) => setContratosEnAlerta(r.enAlerta || 0)).catch(() => {});
+  useEffect(() => {
+    if (!verContratosPerfil || !usuariosCargados) return;
+    revisarContratos();
+  }, [verContratosPerfil, usuariosCargados]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (cargandoSesion) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Cargando...</div>;
   }
@@ -10197,6 +10466,7 @@ export default function App() {
     areaId: perfilAuth.area_id,
     areasAdicionales: perfilAuth.areas_adicionales || [],
     puedeBorrarSolicitudes: usuarios.find((u) => u.id === perfilAuth.id)?.borrarSolicitudes === "si", // casilla «Puede borrar solicitudes» (Catálogo → Usuarios)
+    verContratos: verContratosPerfil ? "si" : "no", // casilla «Puede ver contratos» (Catálogo → Usuarios); los administradores siempre
   };
 
   const crearSolicitud = async (nueva) => {
@@ -10315,6 +10585,9 @@ export default function App() {
     { key: "proyectos", titulo: "Gestión de proyectos", tono: "proyectos", items: [
       accesoProyectos && !soloOrdenes && { id: "proyectos", icon: IconoSeguimiento, label: "Seguimiento", desc: "Proyectos, tareas y efectividad de ejecución", badge: proyectosRojos, resumen: `${misActividadesPend} tarea(s) mía(s) pendiente(s)` },
       accesoProyectos && !soloOrdenes && { id: "estadisticasSeg", icon: BarChart3, label: "Estadísticas", desc: "Estadísticas de seguimiento: avance, ranking y cumplimiento de tareas" },
+    ] },
+    { key: "contratos", titulo: "Gestión de contratos", tono: "contratos", items: [
+      puedeVerContratos(currentUser) && { id: "contratos", icon: ClipboardList, label: "Contratos", desc: "Contratos, vencimientos y documentos", badge: contratosEnAlerta, resumen: contratosEnAlerta ? `${contratosEnAlerta} por vencer o vencido(s)` : "Al día" },
     ] },
     { key: "ayuda", titulo: "Ayuda", tono: "ayuda", items: [
       { id: "ayuda", icon: BookOpen, label: "Manuales y ayuda", desc: "Consulta cómo funciona cada módulo" },
@@ -10501,6 +10774,8 @@ export default function App() {
           <ReporteEvaluacionesProveedores solicitudes={solicitudes} proveedores={proveedores} onAbrir={setAbierta} />
         ) : tab === "ordenesEnviadas" && puedeVerOrdenesEnviadas(currentUser) ? (
           <ReporteOrdenesEnviadas solicitudes={solicitudes} proveedores={proveedores} empresas={empresas} onAbrir={setAbierta} currentUser={currentUser} onActualizar={actualizarSolicitud} />
+        ) : tab === "contratos" && puedeVerContratos(currentUser) ? (
+          <ModuloContratos currentUser={currentUser} proveedores={proveedores} empresas={empresas} solicitudes={solicitudes} onAbrir={setAbierta} onCambio={revisarContratos} />
         ) : tab === "ayuda" ? (
           <AyudaManuales rol={currentUser.rol} inicial={ayudaInicial} />
         ) : tab === "reportabilidad" && accesoReportes ? (
