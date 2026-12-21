@@ -836,7 +836,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v138";
+const VERSION_APP = "novedades v139";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7165,6 +7165,88 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   };
   const pasoLeConcierne = (ROLES_RELEVANTES_POR_PASO[solicitud.status] || []).includes(currentUser.rol) || (solicitud.status === "aprobacion_director" && directorDelArea(solicitud.areaId, usuarios)?.id === currentUser.id);
 
+  // en los pasos de aprobación el bloque de prioridad / observación / aprobar-rechazar va ARRIBA; en los demás pasos se queda al final
+  const accionArriba = ["aprobacion_director", "aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status);
+  const bloqueAccion = (
+    <>
+      {solicitud.status === "aprobacion_director" && solicitud.esperandoReenvio && currentUser.id !== solicitud.solicitanteId && (
+        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} /> Esta solicitud se está corrigiendo. Podrá aprobarse cuando {usuarios.find((u) => u.id === solicitud.solicitanteId)?.nombre || "el solicitante"} pulse «Reenviar solicitud».</div>
+      )}
+      {!autorizado && pasoLeConcierne && !(solicitud.status === "aprobacion_director" && solicitud.esperandoReenvio) && solicitud.status !== "completada" && solicitud.status !== "rechazada" && (
+        <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} />
+          {solicitud.status === "aprobacion_director" && directorDelArea(solicitud.areaId, usuarios)
+            ? (directorDelArea(solicitud.areaId, usuarios).id === currentUser.id
+              ? <>Eres el director asignado del área {area?.nombre}, pero tu rol ({currentUser.rol}) no tiene el permiso «Aprobar como director de área». Pídele al Administrador que lo active en Catálogo → Permisos.</>
+              : <>Esta solicitud la aprueba <b>{directorDelArea(solicitud.areaId, usuarios).nombre}</b>, director asignado del área {area?.nombre}.</>)
+            : <>Tu rol ({currentUser.rol}) no tiene permiso para actuar sobre este paso del flujo.</>}
+        </div>
+      )}
+
+      {solicitud.status !== "completada" && solicitud.status !== "rechazada" && autorizado && (
+        <div id="zona-accion-principal" className={`space-y-2 rounded-xl p-2 -m-2 transition-shadow ${resaltarAccion ? "ring-4 ring-indigo-300 bg-indigo-50/60" : ""}`}>
+          {solicitud.status === "comparativo" && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">Último paso: revisa el cuadro comparativo y pulsa <b>«{accionLabel(solicitud, total)}»</b> para enviarla a quien debe aprobarla. Mientras no lo hagas, la solicitud sigue aquí y a nadie más le aparece para aprobar.</div>}
+          {solicitud.status === "aprobacion_financiera" && planesTodosConfirmados(solicitud) && <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center gap-1.5"><CheckCircle2 size={14} /> Los planes de pago de todos los ítems están confirmados: ya puedes continuar.</div>}
+          {solicitud.status === "aprobacion_director" && (
+            <div>
+              <label className="text-xs font-medium text-slate-500">Prioridad <span className="text-rose-500">(obligatoria para aprobar)</span></label>
+              <div className="flex gap-2 mt-1">
+                {["Alto", "Medio", "Bajo"].map((p) => (
+                  <button key={p} type="button" onClick={() => setPrioridadSel(p)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${prioridadSel === p ? (p === "Alto" ? "bg-rose-600 text-white border-rose-600" : p === "Medio" ? "bg-amber-500 text-white border-amber-500" : "bg-slate-500 text-white border-slate-500") : "bg-white text-slate-600 border-slate-200"}`}>{p}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {mostrarObservacion && (<div><label className="text-xs font-medium text-slate-500">Observación de aprobación (opcional)</label><textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none" placeholder="Comentarios sobre esta aprobación..." /></div>)}
+          {(() => {
+            const motivos = [];
+            if (solicitud.status === "cotizando" && !solicitud.items.every((i) => i.cotizaciones.length > 0)) motivos.push("Falta cargar al menos una cotización para cada ítem.");
+            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { if (i.cotizaciones.length > 0 && cotizacionUnicaSinJustificar(i)) motivos.push(`Ítem ${idx + 1}: falta el comentario de por qué solo se cotizó con un proveedor.`); });
+            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { (i.cotizaciones || []).forEach((c) => erroresPrecioCotizacion(i, c).forEach((e) => motivos.push(`Ítem ${idx + 1}: ${e.texto}`))); });
+            if (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) motivos.push("Falta confirmar el plan de pagos de cada ítem.");
+            if (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) motivos.push("Falta que Dirección Financiera firme la orden de uno o más proveedores.");
+            if (solicitud.status === "recepcion") {
+              if (!solicitud.recepcion.recibidoSatisfaccion) motivos.push("Falta marcar cómo se recibió (a satisfacción o con observaciones) en el panel de Recepción.");
+              if (!evaluacionCompleta(solicitud)) motivos.push("Falta completar la evaluación del proveedor (todos los criterios).");
+            }
+            return motivos.length > 0 && (
+              <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 space-y-0.5">
+                <div className="font-medium">Falta esto para poder continuar:</div>
+                {motivos.map((m, i) => <div key={i}>• {m}</div>)}
+              </div>
+            );
+          })()}
+          {rechazando && (
+            <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 space-y-2">
+              <label className="text-xs font-medium text-rose-700">Motivo del rechazo (obligatorio)</label>
+              <div className="text-[11px] text-rose-600">La solicitud se devuelve como <b>rechazada</b>. {["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) ? "Compras verá este motivo para poder corregirla y volver a enviarla." : "El solicitante verá este motivo para poder corregirla y volver a enviarla."}</div>
+              <select value={motivoSel} onChange={(e) => setMotivoSel(e.target.value)} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="">Selecciona un motivo...</option>
+                {(motivosRechazo || []).map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                <option value="__nuevo__">➕ Agregar otro motivo...</option>
+              </select>
+              {motivoSel === "__nuevo__" && (
+                <div className="flex gap-2">
+                  <input value={motivoNuevo} onChange={(e) => setMotivoNuevo(e.target.value)} className="flex-1 border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Escribe el nuevo motivo (quedará en el catálogo)" />
+                  <button type="button" onClick={guardarMotivoNuevo} disabled={!motivoNuevo.trim()} className="text-xs bg-white border border-rose-300 text-rose-700 px-3 rounded-lg font-medium disabled:opacity-40 shrink-0">Guardar en la lista</button>
+                </div>
+              )}
+              <textarea value={motivoRechazo} onChange={(e) => setMotivoRechazo(e.target.value)} rows={2} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm resize-none bg-white" placeholder="Detalle de lo que debe corregir (opcional)..." />
+              <div className="flex gap-2 justify-end">
+                <button onClick={() => { setRechazando(false); setMotivoRechazo(""); setMotivoSel(""); setMotivoNuevo(""); }} className="text-xs text-slate-500 px-3 py-1.5">Cancelar</button>
+                <button onClick={rechazar} disabled={!motivoCompleto} className="text-xs bg-rose-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-40">Confirmar rechazo</button>
+              </div>
+            </div>
+          )}
+          <div className="flex gap-2 justify-end">
+            <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>
+            {solicitud.status === "cotizando" && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
+            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "aprobacion_director" && !prioridadSel) || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -7282,6 +7364,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         );
       })()}
       <HistorialCambiosOrden solicitud={solicitud} />
+
+      {accionArriba && bloqueAccion}
 
       <SeccionColapsable titulo="Ítems solicitados" resumen={<span>{solicitud.items.length} ítem(s) · {fmt(total)}</span>} abierto={fases.abierto("items")} onToggle={() => fases.alternar("items")}>
         {(currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && solicitud.items.every((it) => !(it.cotizaciones?.length > 0)) && (
@@ -7532,81 +7616,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       <TiempoProceso historial={solicitud.historialEstados} />
       <NotificacionesPanel notificaciones={solicitud.notificaciones} />
 
-      {solicitud.status === "aprobacion_director" && solicitud.esperandoReenvio && currentUser.id !== solicitud.solicitanteId && (
-        <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} /> Esta solicitud se está corrigiendo. Podrá aprobarse cuando {usuarios.find((u) => u.id === solicitud.solicitanteId)?.nombre || "el solicitante"} pulse «Reenviar solicitud».</div>
-      )}
-      {!autorizado && pasoLeConcierne && !(solicitud.status === "aprobacion_director" && solicitud.esperandoReenvio) && solicitud.status !== "completada" && solicitud.status !== "rechazada" && (
-        <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2"><ShieldCheck size={14} />
-          {solicitud.status === "aprobacion_director" && directorDelArea(solicitud.areaId, usuarios)
-            ? (directorDelArea(solicitud.areaId, usuarios).id === currentUser.id
-              ? <>Eres el director asignado del área {area?.nombre}, pero tu rol ({currentUser.rol}) no tiene el permiso «Aprobar como director de área». Pídele al Administrador que lo active en Catálogo → Permisos.</>
-              : <>Esta solicitud la aprueba <b>{directorDelArea(solicitud.areaId, usuarios).nombre}</b>, director asignado del área {area?.nombre}.</>)
-            : <>Tu rol ({currentUser.rol}) no tiene permiso para actuar sobre este paso del flujo.</>}
-        </div>
-      )}
-
-      {solicitud.status !== "completada" && solicitud.status !== "rechazada" && autorizado && (
-        <div id="zona-accion-principal" className={`space-y-2 rounded-xl p-2 -m-2 transition-shadow ${resaltarAccion ? "ring-4 ring-indigo-300 bg-indigo-50/60" : ""}`}>
-          {solicitud.status === "comparativo" && <div className="text-xs text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">Último paso: revisa el cuadro comparativo y pulsa <b>«{accionLabel(solicitud, total)}»</b> para enviarla a quien debe aprobarla. Mientras no lo hagas, la solicitud sigue aquí y a nadie más le aparece para aprobar.</div>}
-          {solicitud.status === "aprobacion_financiera" && planesTodosConfirmados(solicitud) && <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 flex items-center gap-1.5"><CheckCircle2 size={14} /> Los planes de pago de todos los ítems están confirmados: ya puedes continuar.</div>}
-          {solicitud.status === "aprobacion_director" && (
-            <div>
-              <label className="text-xs font-medium text-slate-500">Prioridad <span className="text-rose-500">(obligatoria para aprobar)</span></label>
-              <div className="flex gap-2 mt-1">
-                {["Alto", "Medio", "Bajo"].map((p) => (
-                  <button key={p} type="button" onClick={() => setPrioridadSel(p)} className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${prioridadSel === p ? (p === "Alto" ? "bg-rose-600 text-white border-rose-600" : p === "Medio" ? "bg-amber-500 text-white border-amber-500" : "bg-slate-500 text-white border-slate-500") : "bg-white text-slate-600 border-slate-200"}`}>{p}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {mostrarObservacion && (<div><label className="text-xs font-medium text-slate-500">Observación de aprobación (opcional)</label><textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none" placeholder="Comentarios sobre esta aprobación..." /></div>)}
-          {(() => {
-            const motivos = [];
-            if (solicitud.status === "cotizando" && !solicitud.items.every((i) => i.cotizaciones.length > 0)) motivos.push("Falta cargar al menos una cotización para cada ítem.");
-            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { if (i.cotizaciones.length > 0 && cotizacionUnicaSinJustificar(i)) motivos.push(`Ítem ${idx + 1}: falta el comentario de por qué solo se cotizó con un proveedor.`); });
-            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { (i.cotizaciones || []).forEach((c) => erroresPrecioCotizacion(i, c).forEach((e) => motivos.push(`Ítem ${idx + 1}: ${e.texto}`))); });
-            if (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) motivos.push("Falta confirmar el plan de pagos de cada ítem.");
-            if (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) motivos.push("Falta que Dirección Financiera firme la orden de uno o más proveedores.");
-            if (solicitud.status === "recepcion") {
-              if (!solicitud.recepcion.recibidoSatisfaccion) motivos.push("Falta marcar cómo se recibió (a satisfacción o con observaciones) en el panel de Recepción.");
-              if (!evaluacionCompleta(solicitud)) motivos.push("Falta completar la evaluación del proveedor (todos los criterios).");
-            }
-            return motivos.length > 0 && (
-              <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 space-y-0.5">
-                <div className="font-medium">Falta esto para poder continuar:</div>
-                {motivos.map((m, i) => <div key={i}>• {m}</div>)}
-              </div>
-            );
-          })()}
-          {rechazando && (
-            <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 space-y-2">
-              <label className="text-xs font-medium text-rose-700">Motivo del rechazo (obligatorio)</label>
-              <div className="text-[11px] text-rose-600">La solicitud se devuelve como <b>rechazada</b>. {["aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) ? "Compras verá este motivo para poder corregirla y volver a enviarla." : "El solicitante verá este motivo para poder corregirla y volver a enviarla."}</div>
-              <select value={motivoSel} onChange={(e) => setMotivoSel(e.target.value)} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white">
-                <option value="">Selecciona un motivo...</option>
-                {(motivosRechazo || []).map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
-                <option value="__nuevo__">➕ Agregar otro motivo...</option>
-              </select>
-              {motivoSel === "__nuevo__" && (
-                <div className="flex gap-2">
-                  <input value={motivoNuevo} onChange={(e) => setMotivoNuevo(e.target.value)} className="flex-1 border border-rose-200 rounded-lg px-3 py-2 text-sm bg-white" placeholder="Escribe el nuevo motivo (quedará en el catálogo)" />
-                  <button type="button" onClick={guardarMotivoNuevo} disabled={!motivoNuevo.trim()} className="text-xs bg-white border border-rose-300 text-rose-700 px-3 rounded-lg font-medium disabled:opacity-40 shrink-0">Guardar en la lista</button>
-                </div>
-              )}
-              <textarea value={motivoRechazo} onChange={(e) => setMotivoRechazo(e.target.value)} rows={2} className="w-full border border-rose-200 rounded-lg px-3 py-2 text-sm resize-none bg-white" placeholder="Detalle de lo que debe corregir (opcional)..." />
-              <div className="flex gap-2 justify-end">
-                <button onClick={() => { setRechazando(false); setMotivoRechazo(""); setMotivoSel(""); setMotivoNuevo(""); }} className="text-xs text-slate-500 px-3 py-1.5">Cancelar</button>
-                <button onClick={rechazar} disabled={!motivoCompleto} className="text-xs bg-rose-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-40">Confirmar rechazo</button>
-              </div>
-            </div>
-          )}
-          <div className="flex gap-2 justify-end">
-            <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>
-            {solicitud.status === "cotizando" && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
-            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "aprobacion_director" && !prioridadSel) || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
-          </div>
-        </div>
-      )}
+      {!accionArriba && bloqueAccion}
     </div>
   );
 }
