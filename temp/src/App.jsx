@@ -837,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v144";
+const VERSION_APP = "novedades v145";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2223,7 +2223,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
         <button onClick={descargar} disabled={!filas.length} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium disabled:opacity-40 flex items-center gap-1"><FileText size={13} /> Descargar Excel</button>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap gap-3 items-end no-print">
+      <FiltrosPlegables activos={hayFiltro} className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap gap-3 items-end no-print">
         <div><label className="text-[11px] font-medium text-slate-500">Empresa</label>
           <select value={fEmpresa} onChange={(e) => setFEmpresa(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white"><option value="">Todas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
         <div><label className="text-[11px] font-medium text-slate-500">Tipo</label>
@@ -2233,7 +2233,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
         <div><label className="text-[11px] font-medium text-slate-500">Consecutivo o proveedor</label><input value={fTexto} onChange={(e) => setFTexto(e.target.value)} placeholder="Buscar..." className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white w-44" /></div>
         {hayFiltro && <button onClick={() => { setFEmpresa(""); setFTipo(""); setFDesde(""); setFHasta(""); setFTexto(""); }} className="text-xs text-slate-500 underline pb-2">Quitar filtros</button>}
         <div className="text-[11px] text-slate-400 pb-2 ml-auto">{filas.length} de {filasTodas.length} órdenes</div>
-      </div>
+      </FiltrosPlegables>
 
       {filas.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-400">{filasTodas.length ? "Ninguna orden coincide con los filtros." : "Todavía no hay órdenes enviadas al proveedor."}</div>
@@ -2837,7 +2837,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-end gap-3">
+        <FiltrosPlegables activos={!!(fDesde || fHasta || filtroEmpresa !== "todas")} className="flex items-end gap-3 flex-wrap">
           <div>
             <div className="text-[11px] font-medium text-slate-500 mb-1">Filtrar por empresa</div>
             <select value={filtroEmpresa} onChange={(e) => setFiltroEmpresa(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm">
@@ -2853,7 +2853,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
             <input type="date" value={fHasta} onChange={(e) => setFHasta(e.target.value)} className="border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
           </div>
           {(fDesde || fHasta) && <button onClick={() => { setFDesde(""); setFHasta(""); }} className="text-xs text-slate-500 underline mb-1.5">Limpiar fechas</button>}
-        </div>
+        </FiltrosPlegables>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -8023,6 +8023,19 @@ function requiereMiAccion(currentUser, s, proveedores) {
   }
 }
 
+// Filtros plegables: en el celular se ve solo un botón «Filtros» que despliega los campos; en computador se ven siempre, igual que antes.
+function FiltrosPlegables({ activos, className = "", children }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setAbierto((v) => !v)} className="md:hidden w-full flex items-center justify-between text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2 no-print">
+        <span>Filtros{activos ? " (activos)" : ""}</span><ChevronDown size={14} className={abierto ? "rotate-180" : ""} />
+      </button>
+      <div className={`${className} ${abierto ? "" : "max-md:hidden"}`}>{children}</div>
+    </>
+  );
+}
+
 // muestra primero «Cargando…» y, un instante después, la pantalla pesada: el aviso alcanza a verse mientras el navegador arma la lista
 function CargaDiferida({ texto, children }) {
   const [listo, setListo] = useState(false);
@@ -9274,7 +9287,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
     const hay = Object.values(v).some(Boolean);
     const cls = "w-full border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white";
     return (
-      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
+      <FiltrosPlegables activos={hay} className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-end gap-3">
         {conProyecto && <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Proyecto</label><input value={v.proyecto} onChange={(e) => set("proyecto", e.target.value)} placeholder="Buscar proyecto…" className={cls} /></div>}
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Tarea</label><input value={v.tarea} onChange={(e) => set("tarea", e.target.value)} placeholder="Buscar tarea…" className={cls} /></div>
         <div className="flex-1 min-w-[150px]"><label className="text-[11px] text-slate-500">Responsable</label><select value={v.responsable} onChange={(e) => set("responsable", e.target.value)} className={cls}><option value="">Todos</option>{responsables.map((id) => <option key={id} value={id}>{nombreUsuario(id)}</option>)}</select></div>
@@ -9285,7 +9298,7 @@ function ProyectosActividades({ proyectos, actividades, empresas, usuarios, area
         <div className="min-w-[270px]"><label className="text-[11px] text-slate-500">{fechas}</label>
           <div className="flex items-center gap-1.5"><input type="date" title="Desde" value={v.desde} onChange={(e) => set("desde", e.target.value)} className={`${cls} flex-1 min-w-0`} /><span className="text-xs text-slate-400">a</span><input type="date" title="Hasta" min={v.desde || undefined} value={v.hasta} onChange={(e) => set("hasta", e.target.value)} className={`${cls} flex-1 min-w-0`} /></div></div>
         {hay && <button onClick={() => setV(FILTROS_VACIOS)} className="text-xs text-indigo-600 underline pb-2">Limpiar filtros</button>}
-      </div>
+      </FiltrosPlegables>
     );
   };
 
@@ -10014,14 +10027,14 @@ function ReportabilidadAutoridades({ reportes, empresas, usuarios, currentUser, 
         </div>
       )}
 
-      <div className="flex items-center gap-2 flex-wrap">
+      <FiltrosPlegables activos={!!(fEmpresa || fResp || fSem || busqueda)} className="flex items-center gap-2 flex-wrap">
         <select value={fEmpresa} onChange={(e) => setFEmpresa(e.target.value)} className="border border-slate-200 rounded-md px-2 py-1.5 text-xs bg-white">
           <option value="">Todas las empresas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
         </select>
         <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar autoridad o reporte…" className="border border-slate-200 rounded-md px-2 py-1.5 text-xs bg-white min-w-[220px]" />
         {(fEmpresa || fResp || fSem || busqueda) && <button onClick={() => { setFEmpresa(""); setFResp(""); setFSem(""); setBusqueda(""); }} className="text-xs text-indigo-600 font-medium">Quitar filtros</button>}
         <span className="text-[11px] text-slate-400 ml-auto">{filas.length} reporte(s)</span>
-      </div>
+      </FiltrosPlegables>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {filas.length === 0 ? (
