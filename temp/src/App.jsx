@@ -67,7 +67,7 @@ const LogoCAP = ({ className }) => (
 import { supabase } from "./lib/supabaseClient";
 import {
   ShoppingCart, Wrench, Building2, CheckCircle2, XCircle, Clock,
-  FileText, TrendingUp, ChevronRight, Search, Home, Plus, Trash2, Pencil,
+  FileText, TrendingUp, ChevronRight, ChevronDown, Search, Home, Plus, Trash2, Pencil,
   Calendar, Award, ArrowLeft, LayoutDashboard, ListChecks, BarChart3,
   DollarSign, PackageCheck, CalendarClock, Boxes, Users, Truck,
   Settings, Target, ClipboardList, Lock, LogOut, History, PenTool, ShieldCheck,
@@ -837,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v143";
+const VERSION_APP = "novedades v144";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8047,6 +8047,7 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
   const [fHasta, setFHasta] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [fOrden, setFOrden] = useState("normal");
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false); // celular: los filtros se muestran u ocultan con un botón
 
   const creadores = usuarios.filter((u) => solicitudes.some((s) => s.solicitanteId === u.id));
   const texto = busqueda.trim().toLowerCase();
@@ -8113,6 +8114,10 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
             {busqueda && <button onClick={() => setBusqueda("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs">✕</button>}
           </div>
         </div>
+        <button type="button" onClick={() => setFiltrosAbiertos((v) => !v)} className="md:hidden w-full flex items-center justify-between text-xs font-medium text-slate-600 border border-slate-200 rounded-lg px-3 py-2">
+          <span>Filtros{hayFiltros ? " (activos)" : ""}</span><ChevronDown size={14} className={filtrosAbiertos ? "rotate-180" : ""} />
+        </button>
+        <div className={filtrosAbiertos ? "contents" : "max-md:hidden md:contents"}>
         <div>
           <label className="text-[11px] font-medium text-slate-500">Creado por</label>
           <select value={fCreadoPor} onChange={(e) => setFCreadoPor(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="todos">Todos</option>{creadores.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select>
@@ -8153,6 +8158,7 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
           <select value={fOrden} onChange={(e) => setFOrden(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm"><option value="normal">Más recientes primero</option><option value="demoradas">Más demoradas primero</option></select>
         </div>
         {hayFiltros && <button onClick={limpiarFiltros} className="text-xs text-slate-500 underline mb-1.5">Limpiar filtros</button>}
+        </div>
         <div className="text-xs text-slate-400 ml-auto mb-1.5">{filtradas.length} de {solicitudes.length} solicitudes</div>
         </div>
       </div>
