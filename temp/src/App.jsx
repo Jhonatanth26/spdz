@@ -837,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v140";
+const VERSION_APP = "novedades v142";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2186,7 +2186,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
         notaEstadoOrden: o.notaEstadoOrden || "",
         tieneFactura: facturas.length > 0,
         urlsFactura: facturas.map((f) => f.url).filter(Boolean),
-        facturasInfo: facturas.filter((f) => f.url).map((f) => ({ url: f.url, vencimiento: f.vencimiento || "" })),
+        facturasInfo: facturas.filter((f) => f.url).map((f) => ({ url: f.url, vencimiento: f.vencimiento || "", fecha: f.fecha || "" })),
         listaComentarios,
         provKey: o.proveedorId || o.proveedorNombre,
         solicitanteId: s.solicitanteId,
@@ -2207,11 +2207,11 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
   const hayFiltro = fEmpresa || fTipo || fDesde || fHasta || fTexto.trim();
 
   const descargar = () => {
-    const encabezado = ["Fecha envío", "Consecutivo", "Tipo", "Empresa", "Proveedor", "Total solicitud", "Estado de la orden", "Factura / cuenta de cobro", "Vencimiento factura", "Acta de Recibo", "Pago anticipado obligatorio", "Comentarios", "OC/OS/OT Aceptada Proveedor"];
+    const encabezado = ["Fecha envío", "Consecutivo", "Tipo", "Empresa", "Proveedor", "Total solicitud", "Estado de la orden", "Factura / cuenta de cobro", "Fecha de factura", "Vencimiento factura", "Acta de Recibo", "Pago anticipado obligatorio", "Comentarios", "OC/OS/OT Aceptada Proveedor"];
     const siNo = (b) => (b ? "Sí" : "Falta");
-    const cuerpo = filas.map((f) => [f.fecha, f.folio, f.tipo, f.empresa, f.proveedor, f.total, ESTADO_ETIQUETA[f.estadoOrden] || "Enviada", siNo(f.tieneFactura), f.facturasInfo.map((x, k) => (x.vencimiento ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.vencimiento}` : "")).filter(Boolean).join(" · "), siNo(f.tieneComprobanteRecepcion), f.anticipoObligatorio ? "Sí" : "", f.comentarios, f.archivoAceptado ? "Sí" : "Pendiente"]);
+    const cuerpo = filas.map((f) => [f.fecha, f.folio, f.tipo, f.empresa, f.proveedor, f.total, ESTADO_ETIQUETA[f.estadoOrden] || "Enviada", siNo(f.tieneFactura), f.facturasInfo.map((x, k) => (x.fecha ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.fecha}` : "")).filter(Boolean).join(" · "), f.facturasInfo.map((x, k) => (x.vencimiento ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.vencimiento}` : "")).filter(Boolean).join(" · "), siNo(f.tieneComprobanteRecepcion), f.anticipoObligatorio ? "Sí" : "", f.comentarios, f.archivoAceptado ? "Sí" : "Pendiente"]);
     const hoja = XLSX.utils.aoa_to_sheet([encabezado, ...cuerpo]);
-    hoja["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 60 }, { wch: 24 }];
+    hoja["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 60 }, { wch: 24 }];
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, "Órdenes enviadas");
     XLSX.writeFile(libro, `Ordenes_enviadas_${hoy()}.xlsx`);
@@ -2249,6 +2249,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
               <th className="text-right px-4 py-2 font-medium">Total solicitud</th>
               <th className="text-left px-4 py-2 font-medium">Estado de la orden</th>
               <th className="text-center px-4 py-2 font-medium">Factura</th>
+              <th className="text-center px-4 py-2 font-medium">Fecha de factura</th>
               <th className="text-left px-4 py-2 font-medium">Comentarios</th>
               <th className="text-center px-4 py-2 font-medium">Acta de Recibo</th>
               <th className="text-center px-4 py-2 font-medium">OC/OS/OT</th>
@@ -2263,7 +2264,8 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
                 <td className="px-4 py-2 text-slate-600">{f.proveedor} {f.anticipoObligatorio && <span title="Pago anticipado obligatorio: se paga el valor final negociado antes de despachar" className="text-amber-600 inline-block align-middle"><Timer size={12} /></span>}</td>
                 <td className="px-4 py-2 text-right font-medium">{fmt(f.total)}</td>
                 <td className="px-4 py-2">{f.estadoOrden === "enviada" ? <Badge tone="green">Enviada</Badge> : <span title={f.notaEstadoOrden}><Badge tone={f.estadoOrden === "cancelada" ? "red" : "amber"}>{ESTADO_ETIQUETA[f.estadoOrden]}</Badge></span>}</td>
-                <td className="px-4 py-2 text-center">{f.tieneFactura ? <div className="flex flex-col items-center gap-0.5">{f.facturasInfo.map((x, k) => <div key={k} className="leading-tight"><EnlacePrivado path={x.url} className="text-indigo-600 underline text-xs">{f.etiquetaFactura}{f.facturasInfo.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado>{x.vencimiento && <div className="text-[10px] text-slate-500" title="Fecha de vencimiento de la factura">vence {x.vencimiento}</div>}</div>)}</div> : <Badge tone="red">Falta</Badge>}</td>
+                <td className="px-4 py-2 text-center">{f.tieneFactura ? <div className="flex flex-col items-center gap-0.5">{f.facturasInfo.map((x, k) => <div key={k} className="leading-tight"><span className="inline-flex items-center gap-1.5"><EnlacePrivado path={x.url} className="text-indigo-600 underline text-xs">{f.etiquetaFactura}{f.facturasInfo.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado><DescargarPrivado path={x.url} className="text-indigo-600 underline text-xs" /></span>{x.vencimiento && <div className="text-[10px] text-slate-500" title="Fecha de vencimiento de la factura">vence {x.vencimiento}</div>}</div>)}</div> : <Badge tone="red">Falta</Badge>}</td>
+                <td className="px-4 py-2 text-center text-xs text-slate-600">{f.facturasInfo.some((x) => x.fecha) ? <div className="flex flex-col items-center gap-0.5">{f.facturasInfo.map((x, k) => <div key={k}>{x.fecha ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.fecha}` : <span className="text-slate-300">—</span>}</div>)}</div> : <span className="text-slate-300">—</span>}</td>
                 <td className="px-4 py-2 text-slate-600 min-w-[200px] max-w-[300px]">{f.listaComentarios.length ? <div className="space-y-1">{f.listaComentarios.map((c, k) => <div key={k} className="text-xs whitespace-normal break-words">{c}</div>)}</div> : <span className="text-slate-300 text-xs">—</span>}</td>
                 <td className="px-4 py-2 text-center">{f.tieneComprobanteRecepcion ? (f.actas.length ? <div className="flex flex-col items-center gap-0.5">{f.actas.map((u, k) => <span key={k} className="inline-flex items-center gap-1.5"><EnlacePrivado path={u} className="text-indigo-600 underline text-xs">Acta de recibo{f.actas.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado><DescargarPrivado path={u} className="text-indigo-600 underline text-xs" /></span>)}</div> : <Badge tone="green">Sí</Badge>) : <Badge tone="red">Falta</Badge>}</td>
                 <td className="px-4 py-2 text-center"><EnlacePrivado path={f.archivo} className="text-indigo-600 underline text-xs">Descargar</EnlacePrivado></td>
@@ -6011,10 +6013,13 @@ function RecepcionPanel({ solicitud, currentUser, usuarios, proveedores = [], on
   const editarComentarioFactura = (id, comentario) => set({ facturas: r.facturas.map((f) => (f.id === id ? { ...f, comentario } : f)) });
   // fecha de vencimiento de la factura: Contabilidad la usa para programar el pago
   const editarVencimientoFactura = (id, vencimiento) => set({ facturas: r.facturas.map((f) => (f.id === id ? { ...f, vencimiento } : f)) });
+  // fecha de la factura (la que trae impresa el documento)
+  const editarFechaFactura = (id, fecha) => set({ facturas: r.facturas.map((f) => (f.id === id ? { ...f, fecha } : f)) });
   const filaFactura = (f) => (
     <div key={f.id} className="flex items-center gap-1.5">
       <input value={f.numero} onChange={(e) => editarNumeroFactura(f.id, e.target.value)} placeholder="N.° (opcional)" className="w-24 border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
       <AdjuntarArchivo nombre={f.url} onSeleccionar={() => {}} />
+      <span className="flex items-center gap-1 text-[11px] text-slate-500 shrink-0" title="Fecha de emisión de la factura">Fecha <InputFecha value={f.fecha || ""} onChange={(v) => editarFechaFactura(f.id, v)} className="w-32 border border-slate-200 rounded-md px-2 py-1.5 text-xs" /></span>
       <span className="flex items-center gap-1 text-[11px] text-slate-500 shrink-0" title="Fecha de vencimiento: Contabilidad la tiene en cuenta para programar el pago">Vence <InputFecha value={f.vencimiento || ""} onChange={(v) => editarVencimientoFactura(f.id, v)} className="w-32 border border-slate-200 rounded-md px-2 py-1.5 text-xs" /></span>
       <input defaultValue={f.comentario || ""} onBlur={(e) => { if (e.target.value !== (f.comentario || "")) editarComentarioFactura(f.id, e.target.value); }} placeholder="Comentario de la factura" className="flex-1 min-w-[120px] border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
       <button onClick={() => quitarFactura(f.id)} className="text-slate-400 hover:text-rose-500"><Trash2 size={13} /></button>
@@ -10325,7 +10330,7 @@ export default function App() {
   const [borrador, setBorrador] = useState(null); // datos de la copia que se está armando en «Nueva solicitud»
   const [perfil, setPerfil] = useState(false);
   const [ayudaInicial, setAyudaInicial] = useState(null);
-  const [menuExpandido, setMenuExpandido] = useState(true);
+  const [menuExpandido, setMenuExpandido] = useState(() => typeof window === "undefined" || window.innerWidth >= 768); // en el celular el menú arranca recogido (solo íconos)
   const [gruposAbiertos, setGruposAbiertos] = useState({}); // vacío = todos plegados; se abre solo el grupo de la pantalla actual
   const [busquedaMenu, setBusquedaMenu] = useState("");
   const toggleGrupo = (g) => setGruposAbiertos((prev) => ({ ...prev, [g]: !prev[g] }));
@@ -10594,8 +10599,9 @@ export default function App() {
     ] },
   ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
 
+  const cerrarMenuMovil = () => { if (typeof window !== "undefined" && window.innerWidth < 768) setMenuExpandido(false); };
   const NavBtn = ({ id, icon: Icon, label, badge, tono }) => (
-    <button title={label} onClick={() => { setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? (TONOS_MENU[tono]?.activo || "bg-indigo-600 text-white") : "text-slate-600 hover:bg-slate-100"}`}>
+    <button title={label} onClick={() => { cerrarMenuMovil(); setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? (TONOS_MENU[tono]?.activo || "bg-indigo-600 text-white") : "text-slate-600 hover:bg-slate-100"}`}>
       <Icon size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">{label}</span>}
       {!!badge && <span className={`text-[10px] font-bold rounded-full px-1.5 py-0.5 ${tab === id ? "bg-white text-indigo-600" : "bg-rose-500 text-white"}`}>{badge}</span>}
     </button>
@@ -10605,11 +10611,16 @@ export default function App() {
     <ToastContext.Provider value={{ mostrar: mostrarToast }}>
     <UnidadesContext.Provider value={valorUnidades}>
     <div className="min-h-screen bg-slate-50 flex text-slate-800" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
-      <aside className={`${menuExpandido ? "w-60" : "w-16"} bg-white border-r border-slate-200 p-3 flex flex-col gap-1 shrink-0 transition-all duration-200`}>
+      {/* celular: letra y espacios más compactos (todo el diseño usa rem, así que baja de tamaño completo) */}
+      <style>{"@media (max-width: 767px) { html { font-size: 13px; } }"}</style>
+      {/* celular: el menú abierto se superpone al contenido (no lo aplasta) y se cierra al tocar fuera o al elegir una opción */}
+      {menuExpandido && <div className="md:hidden w-16 shrink-0" />}
+      {menuExpandido && <div className="md:hidden fixed inset-0 z-30 bg-black/30" onClick={() => setMenuExpandido(false)} />}
+      <aside className={`${menuExpandido ? "w-60 max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:shadow-2xl max-md:overflow-y-auto" : "w-16"} bg-white border-r border-slate-200 p-3 flex flex-col gap-1 shrink-0 transition-all duration-200`}>
         <div className={`flex items-center gap-2 mb-4 ${menuExpandido ? "px-1 justify-between" : "justify-center"}`}>
           {menuExpandido && (
             <div className="flex items-center gap-2 min-w-0">
-              <button title="Ir al inicio" onClick={() => { setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); setGruposAbiertos({}); setBusquedaMenu(""); }} className="shrink-0"><LogoCAP className="h-11 w-auto" /></button>
+              <button title="Ir al inicio" onClick={() => { cerrarMenuMovil(); setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); setGruposAbiertos({}); setBusquedaMenu(""); }} className="shrink-0"><LogoCAP className="h-11 w-auto" /></button>
             </div>
           )}
           <button title={menuExpandido ? "Contraer menú" : "Expandir menú"} onClick={() => setMenuExpandido(!menuExpandido)} className="text-slate-400 hover:text-indigo-600 hover:bg-slate-100 rounded-lg p-1.5 shrink-0">
@@ -10624,13 +10635,13 @@ export default function App() {
             {busquedaMenu && <button title="Limpiar" onClick={() => setBusquedaMenu("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-sm leading-none">×</button>}
           </div>
         )}
-        <button title="Inicio" onClick={() => { setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); setGruposAbiertos({}); setBusquedaMenu(""); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${tab === "inicio" && !abierta && !creando && !perfil ? "bg-slate-200 text-slate-800" : "text-slate-600 hover:bg-slate-100"}`}>
+        <button title="Inicio" onClick={() => { cerrarMenuMovil(); setTab("inicio"); setAbierta(null); setCreando(false); setPerfil(false); setGruposAbiertos({}); setBusquedaMenu(""); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${tab === "inicio" && !abierta && !creando && !perfil ? "bg-slate-200 text-slate-800" : "text-slate-600 hover:bg-slate-100"}`}>
           <Home size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">Inicio</span>}
         </button>
         {(() => {
           const q = textoSinTildes(busquedaMenu);
           const pintar = (it) => it.accion ? (
-            <button key={it.key} title={it.label} onClick={it.accion} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${TONOS_MENU[it.tono]?.chip || "bg-indigo-50 text-indigo-700"} hover:brightness-95`}>
+            <button key={it.key} title={it.label} onClick={() => { cerrarMenuMovil(); it.accion(); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${TONOS_MENU[it.tono]?.chip || "bg-indigo-50 text-indigo-700"} hover:brightness-95`}>
               <it.icon size={16} className="shrink-0" /> {menuExpandido && it.label}
             </button>
           ) : <NavBtn key={it.id} id={it.id} icon={it.icon} label={it.label} badge={it.badge} tono={it.tono} />;
@@ -10675,7 +10686,7 @@ export default function App() {
           <NotificacionesBell notificaciones={[...alertasProyectosUsuario, ...alertasReportesUsuario, ...notisUsuario]} onAbrirProyecto={(id) => { setProyectoInicial(id); setTab("proyectos"); setAbierta(null); setCreando(false); setPerfil(false); }} onAbrirReporte={() => { setTab("reportabilidad"); setAbierta(null); setCreando(false); setPerfil(false); }} onMarcarLeida={marcarNotiLeida} onMarcarTodasLeidas={marcarTodasNotisLeidas} onBorrar={eliminarNoti} onBorrarTodas={borrarTodasNotis} onAbrir={(id) => { setAbierta(id); setCreando(false); setPerfil(false); }} />
         </div>
 
-      <main className="flex-1 min-w-0 p-6 pt-2 overflow-auto">
+      <main className="flex-1 min-w-0 p-3 pt-2 md:p-6 md:pt-2 overflow-auto">
         {MODO_DEMO && (
           <div className="no-print flex items-center gap-3 flex-wrap bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg px-3 py-2 mb-3">
             <b>Versión de prueba</b>
