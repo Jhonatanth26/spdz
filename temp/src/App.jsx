@@ -837,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v142";
+const VERSION_APP = "novedades v143";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8023,6 +8023,19 @@ function requiereMiAccion(currentUser, s, proveedores) {
   }
 }
 
+// muestra primero «Cargando…» y, un instante después, la pantalla pesada: el aviso alcanza a verse mientras el navegador arma la lista
+function CargaDiferida({ texto, children }) {
+  const [listo, setListo] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setListo(true), 50); return () => clearTimeout(t); }, []);
+  if (listo) return children;
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 py-24 text-slate-500">
+      <div className="h-7 w-7 rounded-full border-2 border-slate-300 border-t-indigo-500 animate-spin" />
+      <div className="text-sm">{texto}</div>
+    </div>
+  );
+}
+
 function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores, currentUser, onAbrir, onExportar, onEliminarSeleccionadas, onDuplicar, titulo }) {
   const [fArea, setFArea] = useState("todas");
   const [fEmpresa, setFEmpresa] = useState("todas");
@@ -10612,7 +10625,7 @@ export default function App() {
     <UnidadesContext.Provider value={valorUnidades}>
     <div className="min-h-screen bg-slate-50 flex text-slate-800" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>
       {/* celular: letra y espacios más compactos (todo el diseño usa rem, así que baja de tamaño completo) */}
-      <style>{"@media (max-width: 767px) { html { font-size: 13px; } }"}</style>
+      <style>{"@media (max-width: 767px) { html { font-size: 12px; } }"}</style>
       {/* celular: el menú abierto se superpone al contenido (no lo aplasta) y se cierra al tocar fuera o al elegir una opción */}
       {menuExpandido && <div className="md:hidden w-16 shrink-0" />}
       {menuExpandido && <div className="md:hidden fixed inset-0 z-30 bg-black/30" onClick={() => setMenuExpandido(false)} />}
@@ -10812,7 +10825,9 @@ export default function App() {
             permisos={permisos} togglePermiso={togglePermiso} parametros={parametros} guardarParametro={guardarParametro}
           />
         ) : (
-          <VistaSolicitudes solicitudes={solicitudesVisibles} areas={areas} empresas={empresas} usuarios={usuarios} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} titulo={puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes"} />
+          <CargaDiferida texto="Cargando solicitudes…">
+            <VistaSolicitudes solicitudes={solicitudesVisibles} areas={areas} empresas={empresas} usuarios={usuarios} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} titulo={puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes"} />
+          </CargaDiferida>
         )}
       </main>
       </div>
