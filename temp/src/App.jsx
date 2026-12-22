@@ -837,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v147";
+const VERSION_APP = "novedades v148";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7011,7 +7011,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       case "aprobacion_financiera": return puedeAprobarFinanciera(currentUser);
       case "aprobacion_gerencia": return puedeAprobarGerencia(currentUser);
       case "orden": return puedeGestionarCotizaciones(currentUser); // enviar la orden al proveedor lo hace solo Compras
-      case "oc_enviada": return puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Solicitante";
+      case "oc_enviada": return puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Solicitante" || currentUser.rol === "Consulta de órdenes"; // Recepción confirma que llegó lo pedido
       case "recepcion": return puedeGestionarCotizaciones(currentUser); // el cierre final (marcar completada) lo hace Compras
       default: return true;
     }
@@ -7228,7 +7228,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
             </div>
           )}
           <div className="flex gap-2 justify-end">
-            <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>
+            {currentUser.rol !== "Consulta de órdenes" && <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>}
             {solicitud.status === "cotizando" && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
             <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "aprobacion_director" && !prioridadSel) || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
           </div>
