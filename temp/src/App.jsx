@@ -837,7 +837,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v146";
+const VERSION_APP = "novedades v147";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2130,15 +2130,6 @@ function puedeBorrarSolicitud(s, user) {
 }
 function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, currentUser, onActualizar }) {
   const { mostrar: mostrarToast } = useToast();
-  // la OC/OS/OT firmada por el proveedor (aceptada) la suben Compras y el solicitante de esa solicitud
-  const puedeSubirAceptada = (f) => !!currentUser && (puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Administrador" || currentUser.id === f.solicitanteId);
-  const guardarAceptada = async (f, url) => {
-    const sol = solicitudes.find((x) => x.id === f.solicitudId);
-    if (!sol || !onActualizar) return;
-    const nuevas = (sol.ocEnviada?.ordenesProveedor || []).map((o) => ((o.proveedorId || o.proveedorNombre) === f.provKey ? { ...o, archivoAceptadoUrl: url, aceptadaPor: currentUser.nombre, aceptadaFecha: hoy() } : o));
-    const error = await onActualizar({ ...sol, ocEnviada: { ...sol.ocEnviada, ordenesProveedor: nuevas } });
-    if (!error) mostrarToast(`Documento firmado por el proveedor guardado en ${f.folio}`);
-  };
   const ESTADO_ETIQUETA = { cancelada: "Cancelada", cambiada: "Cambiada" };
   const [fEmpresa, setFEmpresa] = useState("");
   const [fTipo, setFTipo] = useState("");
@@ -2207,11 +2198,11 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
   const hayFiltro = fEmpresa || fTipo || fDesde || fHasta || fTexto.trim();
 
   const descargar = () => {
-    const encabezado = ["Fecha envío", "Consecutivo", "Tipo", "Empresa", "Proveedor", "Total solicitud", "Estado de la orden", "Factura / cuenta de cobro", "Fecha de factura", "Vencimiento factura", "Acta de Recibo", "Pago anticipado obligatorio", "Comentarios", "OC/OS/OT Aceptada Proveedor"];
+    const encabezado = ["Fecha envío", "Consecutivo", "Tipo", "Empresa", "Proveedor", "Total solicitud", "Estado de la orden", "Factura / cuenta de cobro", "Fecha de factura", "Vencimiento factura", "Acta de Recibo", "Pago anticipado obligatorio", "Comentarios"];
     const siNo = (b) => (b ? "Sí" : "Falta");
-    const cuerpo = filas.map((f) => [f.fecha, f.folio, f.tipo, f.empresa, f.proveedor, f.total, ESTADO_ETIQUETA[f.estadoOrden] || "Enviada", siNo(f.tieneFactura), f.facturasInfo.map((x, k) => (x.fecha ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.fecha}` : "")).filter(Boolean).join(" · "), f.facturasInfo.map((x, k) => (x.vencimiento ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.vencimiento}` : "")).filter(Boolean).join(" · "), siNo(f.tieneComprobanteRecepcion), f.anticipoObligatorio ? "Sí" : "", f.comentarios, f.archivoAceptado ? "Sí" : "Pendiente"]);
+    const cuerpo = filas.map((f) => [f.fecha, f.folio, f.tipo, f.empresa, f.proveedor, f.total, ESTADO_ETIQUETA[f.estadoOrden] || "Enviada", siNo(f.tieneFactura), f.facturasInfo.map((x, k) => (x.fecha ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.fecha}` : "")).filter(Boolean).join(" · "), f.facturasInfo.map((x, k) => (x.vencimiento ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.vencimiento}` : "")).filter(Boolean).join(" · "), siNo(f.tieneComprobanteRecepcion), f.anticipoObligatorio ? "Sí" : "", f.comentarios]);
     const hoja = XLSX.utils.aoa_to_sheet([encabezado, ...cuerpo]);
-    hoja["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 60 }, { wch: 24 }];
+    hoja["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 60 }];
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, "Órdenes enviadas");
     XLSX.writeFile(libro, `Ordenes_enviadas_${hoy()}.xlsx`);
@@ -2253,7 +2244,6 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
               <th className="text-left px-4 py-2 font-medium">Comentarios</th>
               <th className="text-center px-4 py-2 font-medium">Acta de Recibo</th>
               <th className="text-center px-4 py-2 font-medium">OC/OS/OT</th>
-              <th className="text-center px-4 py-2 font-medium leading-tight">OC/OS/OT<br />Aceptada<br />Proveedor</th>
             </tr></thead>
             <tbody>{filas.map((f) => (
               <tr key={f.id} className="border-t border-slate-100">
@@ -2269,7 +2259,6 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
                 <td className="px-4 py-2 text-slate-600 min-w-[200px] max-w-[300px]">{f.listaComentarios.length ? <div className="space-y-1">{f.listaComentarios.map((c, k) => <div key={k} className="text-xs whitespace-normal break-words">{c}</div>)}</div> : <span className="text-slate-300 text-xs">—</span>}</td>
                 <td className="px-4 py-2 text-center">{f.tieneComprobanteRecepcion ? (f.actas.length ? <div className="flex flex-col items-center gap-0.5">{f.actas.map((u, k) => <EnlacePrivado key={k} path={u} className="text-indigo-600 underline text-xs whitespace-nowrap">Acta de recibo{f.actas.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado>)}</div> : <Badge tone="green">Sí</Badge>) : <Badge tone="red">Falta</Badge>}</td>
                 <td className="px-4 py-2 text-center"><EnlacePrivado path={f.archivo} className="text-indigo-600 underline text-xs">Descargar</EnlacePrivado></td>
-                <td className="px-4 py-2 text-center">{f.archivoAceptado ? <div className="flex flex-col items-center gap-0.5"><EnlacePrivado path={f.archivoAceptado} className="text-emerald-700 underline text-xs">Ver aceptada</EnlacePrivado>{f.aceptadaFecha && <div className="text-[10px] text-slate-500">{f.aceptadaFecha}</div>}</div> : puedeSubirAceptada(f) ? <AdjuntarArchivo small nombre={null} label="Subir" carpeta="ordenes-aceptadas" onSeleccionar={(url) => guardarAceptada(f, url)} /> : <Badge tone="amber">Pendiente</Badge>}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -6617,13 +6606,6 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   // el solicitante (o quien puede reabrir) puede agregar o quitar ítems mientras la solicitud está en aprobación / corrección
   // solo el solicitante de ESA solicitud agrega o quita ítems (Compras, Finanzas, Administrador no): si falta alguno, se rechaza y el solicitante lo agrega
   const puedeAgregarItems = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
-  // OC/OS/OT firmada por el proveedor (aceptada): la suben Compras y el solicitante; queda como resguardo de la aceptación
-  const puedeSubirAceptada = puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Administrador" || currentUser.id === solicitud.solicitanteId;
-  const guardarAceptada = (orden, url) => {
-    const nuevas = (solicitud.ocEnviada.ordenesProveedor || []).map((o) => (o === orden ? { ...o, archivoAceptadoUrl: url, aceptadaPor: url ? currentUser.nombre : "", aceptadaFecha: url ? hoy() : "" } : o));
-    patch({ ocEnviada: { ...solicitud.ocEnviada, ordenesProveedor: nuevas } });
-    if (url) anunciar(`Documento firmado por el proveedor guardado — ${orden.proveedorNombre}`, [solicitante, ...usuariosDeRol("Compras")].filter(Boolean), `${currentUser.nombre} subió la orden firmada por el proveedor (${orden.proveedorNombre}) en ${solicitud.folio}.`);
-  };
   const agregarItemSol = (nuevo) => { patch({ items: [...solicitud.items, nuevo] }); mostrarToast(`Ítem agregado: ${nuevo.nombre}`); };
   const quitarItemSol = (it) => {
     if (solicitud.items.length <= 1) { alert("La solicitud necesita al menos un ítem."); return; }
@@ -7571,21 +7553,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
               <div className="flex items-center gap-2 flex-wrap">
                 <Truck size={13} className="text-slate-400" /> {o.proveedorNombre} — <EnlacePrivado path={o.archivoFirmadoUrl} className="text-indigo-600 underline">Ver / descargar PDF firmado</EnlacePrivado>
               </div>
-              <div className="pl-5 flex items-center gap-2 flex-wrap text-xs">
-                <span className="text-slate-500">Aceptada por el Proveedor o Contratista:</span>
-                {o.archivoAceptadoUrl ? (
-                  <>
-                    <EnlacePrivado path={o.archivoAceptadoUrl} className="text-emerald-700 underline">Ver documento firmado por el proveedor</EnlacePrivado>
-                    <span className="text-slate-400">{o.aceptadaPor ? `subido por ${o.aceptadaPor}` : ""}{o.aceptadaFecha ? ` el ${o.aceptadaFecha}` : ""}</span>
-                    {puedeSubirAceptada && <button onClick={() => guardarAceptada(o, "")} className="text-slate-400 hover:text-rose-500 underline">Quitar</button>}
-                  </>
-                ) : puedeSubirAceptada ? (
-                  <AdjuntarArchivo small nombre={null} label="Subir la orden firmada por el proveedor" carpeta="ordenes-aceptadas" onSeleccionar={(url) => guardarAceptada(o, url)} />
-                ) : <span className="text-amber-600">Pendiente: la sube Compras o el solicitante.</span>}
-              </div>
             </div>
           ))}
-          <div className="text-[11px] text-slate-400">El proveedor firma en el recuadro «Aceptada por el Proveedor o Contratista» y el documento firmado queda guardado aquí como resguardo de su aceptación; también se consulta en la Gestión integral de OC/OS/OT.</div>
         </SeccionColapsable>
       )}
 
