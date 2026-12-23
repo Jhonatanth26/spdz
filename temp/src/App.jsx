@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v154";
+const VERSION_APP = "novedades v155";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -5646,6 +5646,36 @@ function ReenviarOrdenesPanel({ solicitud, proveedores, guardarProveedor, empres
 
 // permite registrar que una orden ya enviada se CANCELÓ o se CAMBIÓ (precio, cantidades, alcance...) — para que quede
 // visible tanto en la solicitud como en el reporte de "Órdenes enviadas" y no se pierda de vista en la contabilidad
+// solo en "Orden generada" (aún sin enviar al proveedor): permite a Compras / Administrador devolverla a cotización para corregir un valor
+function DevolverOrdenPanel({ solicitud, currentUser, onDevolver }) {
+  const [abierto, setAbierto] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  if (solicitud.status !== "orden") return null;
+  if (!(puedeGestionarCotizaciones(currentUser) || currentUser.rol === "Administrador")) return null;
+  const confirmar = () => {
+    if (!motivo.trim()) { alert("Escribe brevemente qué hay que corregir (motivo)."); return; }
+    if (!confirm(`Esto devuelve ${solicitud.folio} a "Revisión y cotizaciones": la orden generada se archiva, Compras corrige la cotización y Dirección Financiera / Gerencia deberán aprobar de nuevo antes de generar la orden. ¿Continuar?`)) return;
+    onDevolver(motivo.trim()); setAbierto(false); setMotivo("");
+  };
+  return (
+    <div className="border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-sm space-y-2">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <span className="text-amber-900">¿Hay que corregir un valor de la cotización? Mientras la orden no se envíe al proveedor puedes devolverla.</span>
+        {!abierto && <button onClick={() => setAbierto(true)} className="text-xs bg-amber-600 text-white px-3 py-1 rounded-md font-medium">Devolver a cotización</button>}
+      </div>
+      {abierto && (
+        <div className="space-y-1.5">
+          <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={2} placeholder="¿Qué hay que corregir? (ej. valor de Prosegur mal digitado)" className="w-full border border-amber-200 rounded-md px-2 py-1.5 text-xs bg-white" />
+          <div className="flex gap-2">
+            <button onClick={confirmar} className="text-xs bg-amber-600 text-white px-2.5 py-1 rounded-md font-medium">Devolver y reabrir cotización</button>
+            <button onClick={() => { setAbierto(false); setMotivo(""); }} className="text-xs text-slate-500 px-2.5 py-1">Cancelar</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EstadoOrdenPanel({ solicitud, proveedores, currentUser, onGuardar, onReabrirPorCambio, abierto, onToggle }) {
   const [editando, setEditando] = useState(null); // idx de la orden que se está editando, o null
   const [motivo, setMotivo] = useState("");
@@ -6930,6 +6960,27 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     anunciar(`Solicitud ${solicitud.folio} reabierta a Revisión y cotizaciones por cambio en la orden de ${ordenCambiada.proveedorNombre}`, [solicitante, ...usuariosDeRol("Compras")], `La orden de ${solicitud.folio} para ${ordenCambiada.proveedorNombre} cambió ("${motivo}"). La solicitud volvió a Revisión y cotizaciones; la recepción se hará de nuevo.`, "alerta", { duracion: 7000 });
   };
 
+  // Corrección de una orden YA generada pero aún NO enviada al proveedor (estado "Orden generada"): vuelve a "Revisión y cotizaciones"
+  // para corregir la cotización. Las órdenes generadas se archivan en el historial (no se pierden) y Financiera/Gerencia aprueban de nuevo.
+  const devolverOrdenACotizacion = (motivo) => {
+    const ordenes = solicitud.ocEnviada?.ordenesProveedor || [];
+    const archivadas = ordenes.map((o) => ({ ...o, estadoOrden: "cambiada", notaEstadoOrden: motivo, estadoOrdenPor: currentUser.nombre, estadoOrdenFecha: hoy() }));
+    const cambiosLog = [...(solicitud.ocEnviada?.cambiosLog || []), { id: nextId(), tipo: "orden", fecha: ahoraISO(), usuario: currentUser.nombre, proveedor: "", texto: `Orden generada devuelta a Revisión y cotizaciones: ${motivo}` }];
+    patch({
+      status: "cotizando",
+      historialEstados: empujarHistorial("cotizando"),
+      revisionCompras: { estado: "pendiente", observacion: "", usuario: "", fecha: "" },
+      firmas: {
+        ...solicitud.firmas,
+        financiera: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null },
+        gerencia: { aprobado: null, nombre: null, fecha: null, observacion: "", fotoUrl: null },
+      },
+      ocEnviada: { ...solicitud.ocEnviada, ordenesProveedor: [], historialOrdenes: [...(solicitud.ocEnviada?.historialOrdenes || []), ...archivadas], cambiosLog },
+      notificaciones: notificar(`La orden de ${solicitud.folio} se devolvió a Revisión y cotizaciones: "${motivo}". Deberá aprobarse de nuevo.`),
+    });
+    anunciar(`Solicitud ${solicitud.folio} devuelta a Revisión y cotizaciones`, [solicitante, ...usuariosDeRol("Compras")], `La orden de ${solicitud.folio} se devolvió a Revisión y cotizaciones ("${motivo}"). Compras corrige la cotización y se aprueba de nuevo.`, "alerta", { duracion: 7000 });
+  };
+
   // El botón de la acción principal ("Aprobar como...", "Enviar a...") está al FINAL de la solicitud, debajo de las firmas y del historial.
   // Esto lleva hasta ahí con un desplazamiento suave y lo resalta unos segundos, para que "el siguiente paso" no haya que buscarlo.
   const [resaltarAccion, setResaltarAccion] = useState(false);
@@ -7646,6 +7697,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       )}
 
       <ReenviarOrdenesPanel abierto={fases.abierto("reenviar")} onToggle={() => fases.alternar("reenviar")} solicitud={solicitud} proveedores={proveedores} guardarProveedor={guardarProveedor} empresa={empresa} currentUser={currentUser} />
+      <DevolverOrdenPanel solicitud={solicitud} currentUser={currentUser} onDevolver={devolverOrdenACotizacion} />
       <EstadoOrdenPanel abierto={fases.abierto("estadoOrden")} onToggle={() => fases.alternar("estadoOrden")} solicitud={solicitud} proveedores={proveedores} currentUser={currentUser} onGuardar={(oc) => patch({ ocEnviada: { ...solicitud.ocEnviada, ...oc } })} onReabrirPorCambio={reabrirPorCambioDeOrden} />
 
       {["recepcion", "completada"].includes(solicitud.status) && <RecepcionPanel abierto={fases.abierto("recepcion")} onToggle={() => fases.alternar("recepcion")} solicitud={solicitud} currentUser={currentUser} usuarios={usuarios} proveedores={proveedores} onGuardar={(r) => patch({ recepcion: r })} crearNotificacion={crearNotificacion} />}
