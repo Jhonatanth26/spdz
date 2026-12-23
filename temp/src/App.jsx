@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v153";
+const VERSION_APP = "novedades v154";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8111,7 +8111,45 @@ function CargaDiferida({ texto, children }) {
   );
 }
 
-function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores, currentUser, onAbrir, onExportar, onEliminarSeleccionadas, onDuplicar, titulo }) {
+// Muestra en la lista de Solicitudes el borrador guardado del usuario (hay uno por usuario; se arma en «Nueva solicitud»)
+function BorradorEnLista({ currentUser, onContinuar }) {
+  const [b, setB] = useState(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const clave = `cap_borrador_solicitud_${currentUser.id}`;
+  useEffect(() => {
+    let vivo = true;
+    let local = null; try { local = JSON.parse(localStorage.getItem(clave) || "null"); } catch {}
+    if (local) setB(local);
+    supabase.from("borradores_solicitud").select("datos, actualizado").eq("usuario_id", currentUser.id).maybeSingle().then(({ data, error }) => {
+      if (!vivo || error || !data?.datos) return;
+      setB({ ...data.datos, fecha: data.actualizado || data.datos.fecha });
+    }, () => {});
+    return () => { vivo = false; };
+  }, []); // eslint-disable-line
+  if (!b) return null;
+  const items = Array.isArray(b.items) ? b.items.filter((i) => i.nombre || i.cantidad) : [];
+  const descartar = () => {
+    try { localStorage.removeItem(clave); } catch {}
+    supabase.from("borradores_solicitud").delete().eq("usuario_id", currentUser.id).then(() => {}, () => {});
+    setB(null);
+  };
+  return (
+    <div className="border border-amber-300 bg-amber-50 rounded-lg px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
+      <span className="text-amber-900">
+        <b>Borrador sin enviar</b> · {b.tipo === "servicio" ? "Orden de servicio/trabajo" : "Solicitud de compra"} · {items.length} ítem(s)
+        {b.objetivo ? <> · <i>{String(b.objetivo).slice(0, 60)}</i></> : null} · guardado el {fechaCortaRep(String(b.fecha || "").slice(0, 10))}
+      </span>
+      <span className="flex gap-2">
+        <button onClick={onContinuar} className="bg-indigo-600 text-white px-3 py-1 rounded-md font-medium text-xs">Continuar borrador</button>
+        {confirmando
+          ? <button onClick={descartar} className="bg-rose-600 text-white px-3 py-1 rounded-md font-medium text-xs">Confirmar: descartar</button>
+          : <button onClick={() => setConfirmando(true)} className="border border-amber-400 text-amber-900 px-3 py-1 rounded-md text-xs">Descartar</button>}
+      </span>
+    </div>
+  );
+}
+
+function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores, currentUser, onAbrir, onExportar, onEliminarSeleccionadas, onDuplicar, onNuevaSolicitud, titulo }) {
   const [fArea, setFArea] = useState("todas");
   const [fEmpresa, setFEmpresa] = useState("todas");
   const [fEstado, setFEstado] = useState("todos");
@@ -8180,6 +8218,7 @@ function VistaSolicitudes({ solicitudes, areas, empresas, usuarios, proveedores,
         <h2 className="text-lg font-semibold text-slate-800">{titulo}</h2>
         <button onClick={exportarExcel} className="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-md font-medium flex items-center gap-1"><FileText size={13} /> Descargar Excel</button>
       </div>
+      {onNuevaSolicitud && <BorradorEnLista currentUser={currentUser} onContinuar={onNuevaSolicitud} />}
       <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex flex-col gap-2">
         <div className="flex flex-wrap gap-3 items-end">
         <div className="flex-1 min-w-[220px]">
@@ -10907,7 +10946,7 @@ export default function App() {
           />
         ) : (
           <CargaDiferida texto="Cargando solicitudes…">
-            <VistaSolicitudes solicitudes={solicitudesVisibles} areas={areas} empresas={empresas} usuarios={usuarios} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} titulo={puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes"} />
+            <VistaSolicitudes solicitudes={solicitudesVisibles} areas={areas} empresas={empresas} usuarios={usuarios} proveedores={proveedores} currentUser={currentUser} onAbrir={setAbierta} onExportar={setExportando} onEliminarSeleccionadas={eliminarSolicitudesSeleccionadas} onDuplicar={setDuplicando} onNuevaSolicitud={abrirNuevaSolicitud} titulo={puedeVerTodasSolicitudes(currentUser) ? "Solicitudes" : "Mis solicitudes"} />
           </CargaDiferida>
         )}
       </main>
