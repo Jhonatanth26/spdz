@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v149";
+const VERSION_APP = "novedades v150";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2828,7 +2828,9 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
   // monto adjudicado por proveedor: cuenta UNA orden por solicitud y proveedor, y reparte el monto por mes de creación de la solicitud
   const proveedorDatos = {};
   const mesesSet = new Set();
+  const ESTADOS_ADJUDICADA = ["orden", "oc_enviada", "recepcion", "completada"]; // solo lo ya aprobado (Dirección Financiera / Gerencia) con orden generada en adelante
   base.forEach((s) => {
+    if (!ESTADOS_ADJUDICADA.includes(s.status)) return;
     const mes = (s.fechaCreacion || "").slice(0, 7);
     s.items.forEach((it) => {
       if (!it.cotizaciones.length) return;
@@ -2934,7 +2936,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-3 border-b border-slate-100">
           <div className="font-medium text-slate-700 text-sm">Monto adjudicado por proveedor</div>
-          <div className="text-[11px] text-slate-400">Una orden por solicitud y proveedor. Los meses corresponden a la fecha de creación de la solicitud.</div>
+          <div className="text-[11px] text-slate-400">Solo solicitudes aprobadas, de «Orden generada» en adelante. Una orden por solicitud y proveedor. Los meses corresponden a la fecha de creación de la solicitud.</div>
         </div>
         <div className="overflow-x-auto">
         <table className="w-full text-sm"><thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="text-left px-5 py-2">Proveedor</th><th className="text-right px-3 py-2">Órdenes</th><th className="text-right px-3 py-2">Promedio por orden</th>{mesesProv.map((m) => <th key={m} className="text-right px-3 py-2 whitespace-nowrap">{etiquetaMesProv(m)}</th>)}<th className="text-right px-5 py-2">Monto adjudicado</th></tr></thead>
