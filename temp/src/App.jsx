@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v150";
+const VERSION_APP = "novedades v151";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2828,6 +2828,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
   // monto adjudicado por proveedor: cuenta UNA orden por solicitud y proveedor, y reparte el monto por mes de creación de la solicitud
   const proveedorDatos = {};
   const mesesSet = new Set();
+  const porMesResumen = {}; // mes -> { monto, ordenes (solicitud+proveedor), solicitudes }
   const ESTADOS_ADJUDICADA = ["orden", "oc_enviada", "recepcion", "completada"]; // solo lo ya aprobado (Dirección Financiera / Gerencia) con orden generada en adelante
   base.forEach((s) => {
     if (!ESTADOS_ADJUDICADA.includes(s.status)) return;
@@ -2841,6 +2842,7 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
       const total = desgloseCotizacion(cot, it.cantidad).total;
       d.monto += total;
       d.ordenes.add(s.id);
+      if (mes) { const r = (porMesResumen[mes] = porMesResumen[mes] || { monto: 0, ordenes: new Set(), solicitudes: new Set() }); r.monto += total; r.ordenes.add(`${s.id}|${prov}`); r.solicitudes.add(s.id); }
       if (mes) { d.porMes[mes] = (d.porMes[mes] || 0) + total; mesesSet.add(mes); }
     });
   });
@@ -2932,6 +2934,19 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
           </tbody>
         </table>
         <div className="px-5 py-1.5 text-[10px] text-slate-400 border-t border-slate-100">Entre paréntesis, cuántas órdenes (solicitudes) entran en cada promedio. El filtro de empresa y fechas de arriba también aplica aquí.</div>
+      </div>
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-100">
+          <div className="font-medium text-slate-700 text-sm">Órdenes y valor por mes</div>
+          <div className="text-[11px] text-slate-400">Solo solicitudes aprobadas, de «Orden generada» en adelante. El mes es el de creación de la solicitud. Una orden por solicitud y proveedor.</div>
+        </div>
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm"><thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="text-left px-5 py-2">Mes</th><th className="text-right px-3 py-2">Órdenes</th><th className="text-right px-3 py-2">Solicitudes</th><th className="text-right px-3 py-2">Promedio por orden</th><th className="text-right px-5 py-2">Valor</th></tr></thead>
+          <tbody>{mesesProv.length ? mesesProv.map((m) => { const r = porMesResumen[m]; return (<tr key={m} className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700">{etiquetaMesProv(m)}</td><td className="px-3 py-2 text-right text-slate-600">{r.ordenes.size}</td><td className="px-3 py-2 text-right text-slate-600">{r.solicitudes.size}</td><td className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{fmt(r.monto / (r.ordenes.size || 1))}</td><td className="px-5 py-2 text-right text-slate-700 font-medium whitespace-nowrap">{fmt(r.monto)}</td></tr>); }) : <tr><td colSpan={5} className="px-5 py-4 text-slate-400 text-center text-xs">Aún no hay órdenes aprobadas</td></tr>}
+            {mesesProv.length > 0 && <tr className="border-t-2 border-slate-200 bg-slate-50 font-medium text-slate-700"><td className="px-5 py-2">Total</td><td className="px-3 py-2 text-right">{mesesProv.reduce((a, m) => a + porMesResumen[m].ordenes.size, 0)}</td><td className="px-3 py-2 text-right">{mesesProv.reduce((a, m) => a + porMesResumen[m].solicitudes.size, 0)}</td><td className="px-3 py-2"></td><td className="px-5 py-2 text-right whitespace-nowrap">{fmt(mesesProv.reduce((a, m) => a + porMesResumen[m].monto, 0))}</td></tr>}
+          </tbody>
+        </table>
+        </div>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-3 border-b border-slate-100">
