@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v152";
+const VERSION_APP = "novedades v153";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7961,8 +7961,9 @@ function proveedoresAdjudicadosDetalle(s, proveedores) {
     const idx = idxCotizacionActiva(it, s.tipo === "servicio");
     const cot = it.cotizaciones[idx];
     if (!cot) return;
-    const prov = proveedores.find((p) => p.id === cot.proveedorId);
-    const clave = prov?.id || cot.proveedorNombre || "sin-proveedor";
+    // si el enlace de la cotización no aparece en el catálogo (dato viejo o solo nombre escrito), se busca por nombre: un mismo proveedor = una sola orden
+    const prov = proveedores.find((p) => p.id === cot.proveedorId) || proveedores.find((p) => normNombreProv(p.nombre) === normNombreProv(cot.proveedorNombre));
+    const clave = prov?.id || normNombreProv(cot.proveedorNombre) || "sin-proveedor";
     if (vistos.has(clave)) return;
     vistos.add(clave);
     lista.push({ proveedorId: prov?.id || null, proveedorNombre: prov?.nombre || cot.proveedorNombre || "Proveedor sin definir" });
@@ -8016,7 +8017,12 @@ function PlanPagoAnexoProveedor({ solicitud, orden }) {
     </div>
   );
 }
+function normNombreProv(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase(); }
 function mismoProveedor(a, b) {
+  if (a.proveedorId && b.proveedorId && a.proveedorId === b.proveedorId) return true;
+  // mismo nombre = mismo proveedor, aunque el enlace al catálogo difiera o falte en una de las dos referencias
+  const na = normNombreProv(a.proveedorNombre), nb = normNombreProv(b.proveedorNombre);
+  if (na && nb) return na === nb;
   if (a.proveedorId || b.proveedorId) return a.proveedorId === b.proveedorId;
   return a.proveedorNombre === b.proveedorNombre;
 }
