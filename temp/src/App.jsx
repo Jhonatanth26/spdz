@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v151";
+const VERSION_APP = "novedades v152";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2843,12 +2843,12 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
       d.monto += total;
       d.ordenes.add(s.id);
       if (mes) { const r = (porMesResumen[mes] = porMesResumen[mes] || { monto: 0, ordenes: new Set(), solicitudes: new Set() }); r.monto += total; r.ordenes.add(`${s.id}|${prov}`); r.solicitudes.add(s.id); }
-      if (mes) { d.porMes[mes] = (d.porMes[mes] || 0) + total; mesesSet.add(mes); }
+      if (mes) { const pm = (d.porMes[mes] = d.porMes[mes] || { monto: 0, ordenes: new Set() }); pm.monto += total; pm.ordenes.add(s.id); mesesSet.add(mes); }
     });
   });
   const mesesProv = [...mesesSet].sort();
   const etiquetaMesProv = (m) => { const [a, mm] = m.split("-"); return `${NOMBRES_MESES[parseInt(mm) - 1]?.slice(0, 3) || mm}/${a.slice(2)}`; };
-  const porProveedor = Object.entries(proveedorDatos).map(([nombre, d]) => ({ nombre, monto: d.monto, nOrdenes: d.ordenes.size, porMes: d.porMes })).sort((a, b) => b.monto - a.monto);
+  const porProveedor = Object.entries(proveedorDatos).map(([nombre, d]) => ({ nombre, monto: d.monto, nOrdenes: d.ordenes.size, porMes: Object.fromEntries(Object.entries(d.porMes).map(([m, v]) => [m, { monto: v.monto, n: v.ordenes.size }])) })).sort((a, b) => b.monto - a.monto);
   // LEAD TIME (días): desde que se crea la solicitud hasta que se envía la orden al proveedor y hasta que se completa; separado por compras y servicios
   const dif = (a, b) => Math.max(0, (new Date(b) - new Date(a)) / 86400000);
   const entradaEstado = (s, key) => (s.historialEstados || []).find((h) => h.status === key)?.fecha;
@@ -2954,9 +2954,21 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
           <div className="text-[11px] text-slate-400">Solo solicitudes aprobadas, de «Orden generada» en adelante. Una orden por solicitud y proveedor. Los meses corresponden a la fecha de creación de la solicitud.</div>
         </div>
         <div className="overflow-x-auto">
-        <table className="w-full text-sm"><thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="text-left px-5 py-2">Proveedor</th><th className="text-right px-3 py-2">Órdenes</th><th className="text-right px-3 py-2">Promedio por orden</th>{mesesProv.map((m) => <th key={m} className="text-right px-3 py-2 whitespace-nowrap">{etiquetaMesProv(m)}</th>)}<th className="text-right px-5 py-2">Monto adjudicado</th></tr></thead>
-          <tbody>{porProveedor.length ? porProveedor.map((p) => (<tr key={p.nombre} className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700">{p.nombre}</td><td className="px-3 py-2 text-right text-slate-600">{p.nOrdenes}</td><td className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{fmt(p.monto / (p.nOrdenes || 1))}</td>{mesesProv.map((m) => <td key={m} className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{p.porMes[m] ? fmt(p.porMes[m]) : <span className="text-slate-300">—</span>}</td>)}<td className="px-5 py-2 text-right text-slate-700 font-medium whitespace-nowrap">{fmt(p.monto)}</td></tr>)) : <tr><td colSpan={4 + mesesProv.length} className="px-5 py-4 text-slate-400 text-center text-xs">Aún no hay cotizaciones seleccionadas</td></tr>}
-            {porProveedor.length > 0 && <tr className="border-t-2 border-slate-200 bg-slate-50 font-medium text-slate-700"><td className="px-5 py-2">Total</td><td className="px-3 py-2 text-right">{porProveedor.reduce((a, p) => a + p.nOrdenes, 0)}</td><td className="px-3 py-2"></td>{mesesProv.map((m) => <td key={m} className="px-3 py-2 text-right whitespace-nowrap">{fmt(porProveedor.reduce((a, p) => a + (p.porMes[m] || 0), 0))}</td>)}<td className="px-5 py-2 text-right whitespace-nowrap">{fmt(porProveedor.reduce((a, p) => a + p.monto, 0))}</td></tr>}
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-slate-500 text-xs">
+            <tr><th rowSpan={2} className="text-left px-5 py-2 align-bottom">Proveedor</th>{mesesProv.map((m) => <th key={m} colSpan={3} className="text-center px-3 py-1.5 border-l border-slate-200 whitespace-nowrap">{etiquetaMesProv(m)}</th>)}<th colSpan={3} className="text-center px-3 py-1.5 border-l border-slate-300 whitespace-nowrap">Total</th></tr>
+            <tr>{[...mesesProv, "total"].map((m, i) => (<React.Fragment key={m}><th className={`text-right px-3 py-1 font-normal ${i === 0 ? "" : ""} border-l border-slate-200`}>Cant</th><th className="text-right px-3 py-1 font-normal">$ Total</th><th className="text-right px-3 py-1 font-normal">Promedio $</th></React.Fragment>))}</tr>
+          </thead>
+          <tbody>{porProveedor.length ? porProveedor.map((p) => (<tr key={p.nombre} className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700">{p.nombre}</td>
+            {mesesProv.map((m) => { const v = p.porMes[m]; return (<React.Fragment key={m}><td className="px-3 py-2 text-right text-slate-600 border-l border-slate-100">{v ? v.n : <span className="text-slate-300">—</span>}</td><td className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{v ? fmt(v.monto) : <span className="text-slate-300">—</span>}</td><td className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{v ? fmt(v.monto / (v.n || 1)) : <span className="text-slate-300">—</span>}</td></React.Fragment>); })}
+            <td className="px-3 py-2 text-right text-slate-700 font-medium border-l border-slate-200">{p.nOrdenes}</td><td className="px-3 py-2 text-right text-slate-700 font-medium whitespace-nowrap">{fmt(p.monto)}</td><td className="px-3 py-2 text-right text-slate-700 font-medium whitespace-nowrap">{fmt(p.monto / (p.nOrdenes || 1))}</td></tr>)) : <tr><td colSpan={4 + mesesProv.length * 3} className="px-5 py-4 text-slate-400 text-center text-xs">Aún no hay cotizaciones seleccionadas</td></tr>}
+            {porProveedor.length > 0 && (() => {
+              const totM = (m) => { const n = porProveedor.reduce((a, p) => a + (p.porMes[m]?.n || 0), 0); const t = porProveedor.reduce((a, p) => a + (p.porMes[m]?.monto || 0), 0); return { n, t }; };
+              const nAll = porProveedor.reduce((a, p) => a + p.nOrdenes, 0), tAll = porProveedor.reduce((a, p) => a + p.monto, 0);
+              return (<tr className="border-t-2 border-slate-200 bg-slate-50 font-medium text-slate-700"><td className="px-5 py-2">Total</td>
+                {mesesProv.map((m) => { const x = totM(m); return (<React.Fragment key={m}><td className="px-3 py-2 text-right border-l border-slate-200">{x.n}</td><td className="px-3 py-2 text-right whitespace-nowrap">{fmt(x.t)}</td><td className="px-3 py-2 text-right whitespace-nowrap">{fmt(x.t / (x.n || 1))}</td></React.Fragment>); })}
+                <td className="px-3 py-2 text-right border-l border-slate-200">{nAll}</td><td className="px-3 py-2 text-right whitespace-nowrap">{fmt(tAll)}</td><td className="px-3 py-2 text-right whitespace-nowrap">{fmt(tAll / (nAll || 1))}</td></tr>);
+            })()}
           </tbody>
         </table>
         </div>
