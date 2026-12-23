@@ -194,7 +194,9 @@ const ESTADOS_SIN_COMPROMISO = ["solicitud", "aprobacion_jefe", "aprobacion_dire
 
 // valores en pesos: con centavos solo cuando los tienen ($ 1.267.290,50); sin centavos se ven enteros ($ 1.267.290)
 const r2 = (x) => Math.round((Number(x) || 0) * 100) / 100;
-const fmt = (n) => { const v = r2(n); const dec = Math.abs(v - Math.round(v)) > 0.001 ? 2 : 0; return v.toLocaleString("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: dec, maximumFractionDigits: dec }); };
+// FORMATO ÚNICO de valores en todo el software: miles con punto y SIEMPRE 2 decimales con coma ($ 1.120.000,87)
+const fmt = (n) => r2(n).toLocaleString("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtNum = (n) => r2(n).toLocaleString("es-CO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // etiqueta de un concepto de gasto: Grupo – Código – Cuenta – Centro de costo (el centro de costo va anexado al concepto)
 // colores para distinguir cada ítem (mismos en la tabla de ítems, cotizaciones, comparativo, AIU y plan de pagos)
 const TINTES_ITEM = [
@@ -837,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v148";
+const VERSION_APP = "novedades v149";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2223,7 +2225,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
         <div><label className="text-[11px] font-medium text-slate-500">Hasta</label><input type="date" value={fHasta} onChange={(e) => setFHasta(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white" /></div>
         <div><label className="text-[11px] font-medium text-slate-500">Consecutivo o proveedor</label><input value={fTexto} onChange={(e) => setFTexto(e.target.value)} placeholder="Buscar..." className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white w-44" /></div>
         {hayFiltro && <button onClick={() => { setFEmpresa(""); setFTipo(""); setFDesde(""); setFHasta(""); setFTexto(""); }} className="text-xs text-slate-500 underline pb-2">Quitar filtros</button>}
-        <div className="text-[11px] text-slate-400 pb-2 ml-auto">{filas.length} de {filasTodas.length} órdenes</div>
+        <div className="text-[11px] text-slate-400 pb-2 ml-auto">{filas.length} de {filasTodas.length} órdenes · {new Set(filas.map((f) => f.solicitudId)).size} solicitudes</div>
       </FiltrosPlegables>
 
       {filas.length === 0 ? (
@@ -2337,7 +2339,7 @@ function distribuirPagosEnPeriodos(solicitud, periodosExistentes, anioPlan) {
       periodo = { id: nextId(), mes: abrevMes(nombreMes) + (anioPlan && anio !== parseInt(anioPlan) ? ` ${anio}` : ""), etiqueta: "Semana", rango: `${dia}` };
       periodos.push(periodo);
     }
-    valores[periodo.id] = (parseFloat(valores[periodo.id]) || 0) + parseFloat(t.valor);
+    valores[periodo.id] = r2((parseFloat(valores[periodo.id]) || 0) + parseFloat(t.valor));
   });
   return { periodos, valores };
 }
@@ -2549,6 +2551,22 @@ function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualiz
     actualizarPlan({ periodos: nuevo.periodos, proyectos: nuevo.proyectos });
   };
 
+  // CHEQUEO CRUZADO con el reporte «Gestión integral de OC/OS/OT»: compara las órdenes enviadas de la empresa del cronograma
+  // contra las filas del cronograma, para detectar a tiempo faltantes, sobrantes y diferencias de valor
+  const chequeoCruzado = () => {
+    if (!plan) return null;
+    const conOrden = solicitudes.filter((s) => (!plan.empresaId || s.empresaId === plan.empresaId) && ESTADOS_OC.includes(s.status) && (s.ocEnviada?.ordenesProveedor || []).some((o) => o.archivoFirmadoUrl));
+    const nOrdenes = conOrden.reduce((a, s) => a + (s.ocEnviada.ordenesProveedor || []).filter((o) => o.archivoFirmadoUrl).length, 0);
+    const vinculadas = plan.proyectos.filter((p) => p.solicitudId && !esHuerfana(p));
+    const idsPlan = new Set(vinculadas.map((p) => p.solicitudId));
+    const idsReporte = new Set(conOrden.map((s) => s.id));
+    const idsCandidatas = new Set(candidatasDe(plan, true).map((s) => s.id));
+    const faltan = conOrden.filter((s) => !idsPlan.has(s.id)).map((s) => ({ folio: s.folio, motivo: idsCandidatas.has(s.id) ? "falta agregarla (pulsa «Actualizar cronograma»)" : `sus pagos no caen en ${plan.anio}` }));
+    const sobran = vinculadas.filter((p) => !idsReporte.has(p.solicitudId)).map((p) => { const sol = solicitudes.find((x) => x.id === p.solicitudId); return { folio: sol?.folio || "?", motivo: `en el reporte no aparece (estado: ${PASOS.find((x) => x.key === sol?.status)?.label || sol?.status})` }; });
+    const valores = vinculadas.filter((p) => idsReporte.has(p.solicitudId)).map((p) => { const sol = solicitudes.find((x) => x.id === p.solicitudId); return { folio: sol.folio, cron: inversionProyecto(p), real: totalSolicitud(sol) }; }).filter((d) => Math.abs(d.cron - d.real) > 1);
+    return { nOrdenes, nSol: conOrden.length, nFilas: vinculadas.length, manuales: plan.proyectos.filter((p) => !p.solicitudId).length, faltan, sobran, valores };
+  };
+
   const esHuerfana = (pr) => !!pr.solicitudId && solicitudes.length > 0 && !solicitudes.some((x) => x.id === pr.solicitudId);
   const actualizarCronograma = () => {
     if (!plan) return;
@@ -2679,6 +2697,21 @@ function PlanInversion({ empresas, currentUser, solicitudes, onAbrir, onActualiz
             </div>
           )}
 
+          {(() => {
+            const c = chequeoCruzado();
+            if (!c) return null;
+            const ok = !c.faltan.length && !c.sobran.length && !c.valores.length;
+            return (
+              <div className={`rounded-xl border p-3 text-xs no-print ${ok ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-amber-50 border-amber-300 text-amber-900"}`}>
+                <div className="font-medium">Chequeo cruzado con «Gestión integral de OC/OS/OT» {ok ? "— todo coincide ✓" : "— hay diferencias"}</div>
+                <div className="mt-0.5">Reporte: <b>{c.nOrdenes}</b> órdenes de proveedor en <b>{c.nSol}</b> solicitudes · Cronograma: <b>{c.nFilas}</b> filas de solicitudes{c.manuales ? ` (más ${c.manuales} fila(s) manual(es))` : ""}.{c.nOrdenes > c.nSol ? " Una solicitud con varios proveedores cuenta como varias órdenes en el reporte y como una sola fila aquí." : ""}</div>
+                {c.faltan.length > 0 && <div className="mt-1"><b>En el reporte y no en el cronograma:</b> {c.faltan.map((x) => `${x.folio} (${x.motivo})`).join("; ")}.</div>}
+                {c.sobran.length > 0 && <div className="mt-1"><b>En el cronograma y no en el reporte:</b> {c.sobran.map((x) => `${x.folio} (${x.motivo})`).join("; ")}.</div>}
+                {c.valores.length > 0 && <div className="mt-1"><b>Valor distinto al de la solicitud:</b> {c.valores.slice(0, 10).map((x) => `${x.folio} (cronograma ${fmt(x.cron)} · solicitud ${fmt(x.real)})`).join("; ")}{c.valores.length > 10 ? ` y ${c.valores.length - 10} más` : ""}.</div>}
+              </div>
+            );
+          })()}
+
           <style>{`
             @media print {
               .print-wrapper-oculto { display: block !important; }
@@ -2783,7 +2816,8 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
     (!fHasta || s.fechaCreacion <= fHasta)
   );
 
-  const porArea = areas.map((a) => ({ nombre: a.nombre, monto: base.filter((s) => s.areaId === a.id && !ESTADOS_SIN_COMPROMISO.includes(s.status)).reduce((acc, s) => acc + totalSolicitud(s), 0) }));
+  const porArea = areas.map((a) => { const sols = base.filter((s) => s.areaId === a.id && !ESTADOS_SIN_COMPROMISO.includes(s.status)); return { nombre: a.nombre, monto: sols.reduce((acc, s) => acc + totalSolicitud(s), 0), n: sols.length }; });
+  const porAreaVisible = porArea.filter((a) => a.monto > 0).sort((a, b) => b.monto - a.monto); // solo áreas con monto, con TODAS sus etiquetas visibles
   const porTipo = [{ nombre: "Compra", value: base.filter((s) => s.tipo === "compra").length }, { nombre: "Servicio", value: base.filter((s) => s.tipo === "servicio").length }];
   const porEstado = [
     ...PASOS_ACTIVOS.filter((p) => p.key !== "recepcion").map((p) => ({ nombre: p.label, value: base.filter((s) => s.status === p.key).length })),
@@ -2791,15 +2825,26 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
     { nombre: "Recibida (falta evaluación)", value: base.filter((s) => s.status === "recepcion" && s.recepcion?.recibidoSatisfaccion).length },
   ].filter((e) => e.value > 0);
   const porEmpresaComparativo = empresas.map((e) => ({ nombre: e.nombre, monto: solicitudes.filter((s) => s.empresaId === e.id && s.status !== "rechazada" && s.firmas?.financiera?.aprobado === true).reduce((acc, s) => acc + totalSolicitud(s), 0) })).filter((e) => e.monto > 0); // solo órdenes ya aprobadas por Dirección Financiera
-  const proveedorMonto = {};
-  base.forEach((s) => s.items.forEach((it) => {
-    if (!it.cotizaciones.length) return;
-    const idx = idxCotizacionActiva(it, s.tipo === "servicio");
-    const cot = it.cotizaciones[idx]; if (!cot) return;
-    const prov = proveedores.find((p) => p.id === cot.proveedorId)?.nombre || cot.proveedorNombre || "—";
-    proveedorMonto[prov] = (proveedorMonto[prov] || 0) + desgloseCotizacion(cot, it.cantidad).total;
-  }));
-  const porProveedor = Object.entries(proveedorMonto).map(([nombre, monto]) => ({ nombre, monto })).sort((a, b) => b.monto - a.monto);
+  // monto adjudicado por proveedor: cuenta UNA orden por solicitud y proveedor, y reparte el monto por mes de creación de la solicitud
+  const proveedorDatos = {};
+  const mesesSet = new Set();
+  base.forEach((s) => {
+    const mes = (s.fechaCreacion || "").slice(0, 7);
+    s.items.forEach((it) => {
+      if (!it.cotizaciones.length) return;
+      const idx = idxCotizacionActiva(it, s.tipo === "servicio");
+      const cot = it.cotizaciones[idx]; if (!cot) return;
+      const prov = proveedores.find((p) => p.id === cot.proveedorId)?.nombre || cot.proveedorNombre || "—";
+      const d = (proveedorDatos[prov] = proveedorDatos[prov] || { monto: 0, ordenes: new Set(), porMes: {} });
+      const total = desgloseCotizacion(cot, it.cantidad).total;
+      d.monto += total;
+      d.ordenes.add(s.id);
+      if (mes) { d.porMes[mes] = (d.porMes[mes] || 0) + total; mesesSet.add(mes); }
+    });
+  });
+  const mesesProv = [...mesesSet].sort();
+  const etiquetaMesProv = (m) => { const [a, mm] = m.split("-"); return `${NOMBRES_MESES[parseInt(mm) - 1]?.slice(0, 3) || mm}/${a.slice(2)}`; };
+  const porProveedor = Object.entries(proveedorDatos).map(([nombre, d]) => ({ nombre, monto: d.monto, nOrdenes: d.ordenes.size, porMes: d.porMes })).sort((a, b) => b.monto - a.monto);
   // LEAD TIME (días): desde que se crea la solicitud hasta que se envía la orden al proveedor y hasta que se completa; separado por compras y servicios
   const dif = (a, b) => Math.max(0, (new Date(b) - new Date(a)) / 86400000);
   const entradaEstado = (s, key) => (s.historialEstados || []).find((h) => h.status === key)?.fecha;
@@ -2816,7 +2861,8 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
       h.forEach((e, i) => { if (!h[i + 1] || !ETAPAS_LEAD.includes(e.status)) return; (porEtapa[e.status] = porEtapa[e.status] || {}); porEtapa[e.status][s.id] = (porEtapa[e.status][s.id] || 0) + dif(e.fecha, h[i + 1].fecha); });
     });
     const etapas = Object.fromEntries(ETAPAS_LEAD.map((k) => [k, prom(Object.values(porEtapa[k] || {}))]));
-    return { total: prom(totales), nTotal: totales.length, envio: prom(aEnvio), nEnvio: aEnvio.length, etapas };
+    const nEtapas = Object.fromEntries(ETAPAS_LEAD.map((k) => [k, Object.keys(porEtapa[k] || {}).length]));
+    return { total: prom(totales), nTotal: totales.length, envio: prom(aEnvio), nEnvio: aEnvio.length, etapas, nEtapas };
   };
   const leadCompra = leadTime("compra"), leadServicio = leadTime("servicio");
   const fd = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 1440).toLocaleString("es-CO")} min`);
@@ -2853,7 +2899,9 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-5"><div className="font-medium text-slate-700 mb-3 text-sm">Monto comprometido por área</div>
-          <ResponsiveContainer width="100%" height={240}><BarChart data={porArea}><CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" /><XAxis dataKey="nombre" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v / 1e6).toFixed(0)}M`} /><Tooltip formatter={(v) => fmt(v)} /><Bar dataKey="monto" fill="#4f46e5" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>
+          {porAreaVisible.length ? (
+            <ResponsiveContainer width="100%" height={Math.max(240, porAreaVisible.length * 34 + 50)}><BarChart data={porAreaVisible} layout="vertical" margin={{ left: 10, right: 20 }}><CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" /><XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v) => `${(v / 1e6).toFixed(0)}M`} /><YAxis dataKey="nombre" type="category" tick={{ fontSize: 11 }} width={150} interval={0} /><Tooltip formatter={(v, _n, p) => [`${fmt(v)} · ${p?.payload?.n || 0} solicitud(es)`, "Comprometido"]} /><Bar dataKey="monto" fill="#4f46e5" radius={[0, 4, 4, 0]} /></BarChart></ResponsiveContainer>
+          ) : <div className="text-xs text-slate-400 text-center py-10">Todavía no hay montos comprometidos.</div>}
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-5"><div className="font-medium text-slate-700 mb-3 text-sm">Solicitudes por tipo</div>
           <ResponsiveContainer width="100%" height={240}><PieChart><Pie data={porTipo} dataKey="value" nameKey="nombre" cx="50%" cy="50%" outerRadius={80} label>{porTipo.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Pie><Tooltip /><Legend /></PieChart></ResponsiveContainer>
@@ -2877,17 +2925,24 @@ function Estadisticas({ solicitudes, areas, empresas, proveedores }) {
             <tr className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700 font-medium">Lead time total, hasta completar</td><td className="px-5 py-2 text-right">{fd(leadCompra.total)} <span className="text-[10px] text-slate-400">({leadCompra.nTotal})</span></td><td className="px-5 py-2 text-right">{fd(leadServicio.total)} <span className="text-[10px] text-slate-400">({leadServicio.nTotal})</span></td></tr>
             <tr className="border-t border-slate-200 bg-slate-50"><td colSpan={3} className="px-5 py-1.5 text-[11px] text-slate-500 font-medium">Minutos promedio en cada etapa</td></tr>
             {ETAPAS_LEAD.map((k) => (
-              <tr key={k} className="border-t border-slate-100"><td className="px-5 py-1.5 text-slate-600">{PASOS.find((p) => p.key === k)?.label}</td><td className="px-5 py-1.5 text-right text-slate-600">{fd(leadCompra.etapas[k])}</td><td className="px-5 py-1.5 text-right text-slate-600">{fd(leadServicio.etapas[k])}</td></tr>
+              <tr key={k} className="border-t border-slate-100"><td className="px-5 py-1.5 text-slate-600">{PASOS.find((p) => p.key === k)?.label}</td><td className="px-5 py-1.5 text-right text-slate-600">{fd(leadCompra.etapas[k])} <span className="text-[10px] text-slate-400">({leadCompra.nEtapas[k]})</span></td><td className="px-5 py-1.5 text-right text-slate-600">{fd(leadServicio.etapas[k])} <span className="text-[10px] text-slate-400">({leadServicio.nEtapas[k]})</span></td></tr>
             ))}
           </tbody>
         </table>
-        <div className="px-5 py-1.5 text-[10px] text-slate-400 border-t border-slate-100">Entre paréntesis, cuántas solicitudes entran en el promedio. El filtro de empresa y fechas de arriba también aplica aquí.</div>
+        <div className="px-5 py-1.5 text-[10px] text-slate-400 border-t border-slate-100">Entre paréntesis, cuántas órdenes (solicitudes) entran en cada promedio. El filtro de empresa y fechas de arriba también aplica aquí.</div>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-3 border-b border-slate-100 font-medium text-slate-700 text-sm">Monto adjudicado por proveedor</div>
-        <table className="w-full text-sm"><thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="text-left px-5 py-2">Proveedor</th><th className="text-right px-5 py-2">Monto adjudicado</th></tr></thead>
-          <tbody>{porProveedor.length ? porProveedor.map((p) => (<tr key={p.nombre} className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700">{p.nombre}</td><td className="px-5 py-2 text-right text-slate-600">{fmt(p.monto)}</td></tr>)) : <tr><td colSpan={2} className="px-5 py-4 text-slate-400 text-center text-xs">Aún no hay cotizaciones seleccionadas</td></tr>}</tbody>
+        <div className="px-5 py-3 border-b border-slate-100">
+          <div className="font-medium text-slate-700 text-sm">Monto adjudicado por proveedor</div>
+          <div className="text-[11px] text-slate-400">Una orden por solicitud y proveedor. Los meses corresponden a la fecha de creación de la solicitud.</div>
+        </div>
+        <div className="overflow-x-auto">
+        <table className="w-full text-sm"><thead className="bg-slate-50 text-slate-500 text-xs"><tr><th className="text-left px-5 py-2">Proveedor</th><th className="text-right px-3 py-2">Órdenes</th><th className="text-right px-3 py-2">Promedio por orden</th>{mesesProv.map((m) => <th key={m} className="text-right px-3 py-2 whitespace-nowrap">{etiquetaMesProv(m)}</th>)}<th className="text-right px-5 py-2">Monto adjudicado</th></tr></thead>
+          <tbody>{porProveedor.length ? porProveedor.map((p) => (<tr key={p.nombre} className="border-t border-slate-100"><td className="px-5 py-2 text-slate-700">{p.nombre}</td><td className="px-3 py-2 text-right text-slate-600">{p.nOrdenes}</td><td className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{fmt(p.monto / (p.nOrdenes || 1))}</td>{mesesProv.map((m) => <td key={m} className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">{p.porMes[m] ? fmt(p.porMes[m]) : <span className="text-slate-300">—</span>}</td>)}<td className="px-5 py-2 text-right text-slate-700 font-medium whitespace-nowrap">{fmt(p.monto)}</td></tr>)) : <tr><td colSpan={4 + mesesProv.length} className="px-5 py-4 text-slate-400 text-center text-xs">Aún no hay cotizaciones seleccionadas</td></tr>}
+            {porProveedor.length > 0 && <tr className="border-t-2 border-slate-200 bg-slate-50 font-medium text-slate-700"><td className="px-5 py-2">Total</td><td className="px-3 py-2 text-right">{porProveedor.reduce((a, p) => a + p.nOrdenes, 0)}</td><td className="px-3 py-2"></td>{mesesProv.map((m) => <td key={m} className="px-3 py-2 text-right whitespace-nowrap">{fmt(porProveedor.reduce((a, p) => a + (p.porMes[m] || 0), 0))}</td>)}<td className="px-5 py-2 text-right whitespace-nowrap">{fmt(porProveedor.reduce((a, p) => a + p.monto, 0))}</td></tr>}
+          </tbody>
         </table>
+        </div>
       </div>
     </div>
   );
@@ -3014,9 +3069,11 @@ function InputFecha({ value, onChange, disabled, className }) {
 function InputMiles({ value, onChange, className, placeholder, disabled }) {
   const aTexto = (v) => {
     if (v === undefined || v === null || v === "") return "";
-    const [ent, dec] = String(v).split(".");
-    const miles = Number(ent || 0).toLocaleString("es-CO");
-    return dec !== undefined && dec !== "" ? `${miles},${dec}` : miles;
+    const n = Number(v);
+    if (!Number.isFinite(n)) return "";
+    const [ent, dec] = (Math.round(n * 100) / 100).toFixed(2).split(".");
+    const miles = Number(ent).toLocaleString("es-CO");
+    return dec !== "00" ? `${miles},${dec}` : miles; // máx. 2 decimales (737.990,47), sin ceros de relleno mientras se edita
   };
   const aValor = (t) => {
     const limpio = t.replace(/[^\d,]/g, "");
@@ -4239,7 +4296,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
         <div className="text-sm font-medium text-slate-700">
           {item.nombre} <span className="text-slate-400 font-normal">({item.cantidad} {item.unidad})</span>
           {parseFloat(item.precioEstimado) > 0 && (
-            <span className="text-[11px] text-slate-400 font-normal ml-2">— precio solicitado: {item.moneda && item.moneda !== "COP" ? `${item.moneda} ${Number(item.precioEstimado).toLocaleString("es-CO")}` : fmt(item.precioEstimado)}</span>
+            <span className="text-[11px] text-slate-400 font-normal ml-2">— precio solicitado: {item.moneda && item.moneda !== "COP" ? `${item.moneda} ${fmtNum(item.precioEstimado)}` : fmt(item.precioEstimado)}</span>
           )}
         </div>
         {cots.length < 3 && <button onClick={addCot} className="text-xs text-indigo-600 flex items-center gap-1"><Plus size={12} /> Cotización</button>}
@@ -4360,7 +4417,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
               </div>
               <div className="col-span-2 flex flex-col gap-0.5">
                 <label className="text-[10px] text-slate-400">Valor después de descuento</label>
-                <div data-testid={`valor-desc-${i}`} className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium">{(parseFloat(c.precioUnitario) || 0) > 0 ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : "$ "}${Math.round(precioFinalEfectivo(c) * 100) / 100 === Math.round(precioFinalEfectivo(c)) ? Math.round(precioFinalEfectivo(c)).toLocaleString("es-CO") : precioFinalEfectivo(c).toLocaleString("es-CO", { maximumFractionDigits: 2 })}` : "—"}</div>
+                <div data-testid={`valor-desc-${i}`} className="border border-slate-200 bg-slate-50 rounded-md px-2 py-1.5 text-xs text-slate-700 font-medium">{(parseFloat(c.precioUnitario) || 0) > 0 ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : "$ "}${fmtNum(precioFinalEfectivo(c))}` : "—"}</div>
               </div>
               <div className="col-span-2 flex flex-col gap-0.5">
                 <label className="text-[10px] text-slate-400">Total ítem ({item.cantidad} × valor)</label>
@@ -4536,7 +4593,7 @@ function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectur
       {lista.length > 0 && (() => {
         // valor unitario FINAL (con descuento) que cada proveedor ofreció por cada ítem; en verde el más bajo (solo entre cotizaciones en COP)
         const unitario = (g, it) => { const f = g.filas.find((x) => x.it.id === it.id); return f ? it.cotizaciones[f.ci] : null; };
-        const textoUnit = (c) => (c.moneda && c.moneda !== "COP" ? `${c.moneda} ${precioFinalEfectivo(c).toLocaleString("es-CO")}` : fmt(precioFinalEfectivo(c)));
+        const textoUnit = (c) => (c.moneda && c.moneda !== "COP" ? `${c.moneda} ${fmtNum(precioFinalEfectivo(c))}` : fmt(precioFinalEfectivo(c)));
         return (
           <div className="border-t border-slate-100">
             <div className="px-3 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-50">Valor unitario por ítem (precio final por unidad)</div>
@@ -4609,9 +4666,9 @@ function ComparativoTabla({ item, numero, proveedores, onSeleccionar, selecciona
         <tbody>{scored.map((c, i) => (
           <tr key={i} className={`border-t border-slate-100 ${i === bestIdx ? "bg-emerald-50/60" : ""}`}>
             <td className="px-3 py-2 font-medium text-slate-700 flex items-center gap-1">{i === bestIdx && <Award size={13} className="text-emerald-600" />} {nombreProv(c)} {c.anticipoObligatorio && <span title="Este proveedor exige el pago antes de despachar: se paga el valor final negociado completo" className="text-amber-600"><Timer size={13} /></span>} {c.archivoNombre && <EnlacePrivado path={c.archivoNombre} className="text-slate-400 hover:text-indigo-600" title="Ver cotización adjunta"><Paperclip size={11} /></EnlacePrivado>}</td>
-            <td className="px-3 py-2 text-right">{c.precioUnitario ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : ""}${Number(c.precioUnitario).toLocaleString("es-CO")}` : "—"}</td>
-            <td className="px-3 py-2 text-right">{c.descuentoValor ? (c.descuentoTipo === "valor" ? `-${Number(c.descuentoValor).toLocaleString("es-CO")}` : `-${c.descuentoValor}%`) : "—"}</td>
-            <td className="px-3 py-2 text-right">{c.moneda && c.moneda !== "COP" ? `${c.moneda} ${precioFinalEfectivo(c).toLocaleString("es-CO")}` : fmt(precioFinalEfectivo(c))}</td>
+            <td className="px-3 py-2 text-right">{c.precioUnitario ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : ""}${fmtNum(c.precioUnitario)}` : "—"}</td>
+            <td className="px-3 py-2 text-right">{c.descuentoValor ? (c.descuentoTipo === "valor" ? `-${fmtNum(c.descuentoValor)}` : `-${c.descuentoValor}%`) : "—"}</td>
+            <td className="px-3 py-2 text-right">{c.moneda && c.moneda !== "COP" ? `${c.moneda} ${fmtNum(precioFinalEfectivo(c))}` : fmt(precioFinalEfectivo(c))}</td>
             <td className="px-3 py-2 text-right text-slate-400">× {item.cantidad}</td>
             <td className="px-3 py-2 text-right font-medium">{fmt(sinIva ? c.subtotal : c.total)}</td>
             {sinIva && !ocultarAiu && (
