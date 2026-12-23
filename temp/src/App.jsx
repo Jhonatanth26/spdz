@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v155";
+const VERSION_APP = "novedades v156";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4254,10 +4254,14 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     const externas = (item.cotizaciones || []).filter((c) => c.id && !conocidas.current.has(c.id) && !lista.some((x) => x.id === c.id));
     return externas.length ? [...lista, ...externas].slice(0, 3) : lista;
   };
+  // una cotización ya guardada NO se pierde porque se le borre el precio (o el proveedor) mientras se reescribe: si la fila queda a medias,
+  // se conserva la última versión guardada completa. Para quitar una cotización se usa el botón de eliminar la fila.
+  const esCotValida = (c) => !!((c.proveedorId || c.proveedorNombre) && c.precioUnitario);
+  const conservarGuardadas = (lista) => lista.map((c) => (esCotValida(c) ? c : ((c.id && (item.cotizaciones || []).find((x) => x.id === c.id && esCotValida(x))) || null))).filter(Boolean);
   useEffect(() => {
     cots.forEach((c) => { if (c.id) conocidas.current.add(c.id); });
     if (omitirAuto.current) { omitirAuto.current = false; return; }
-    const validas = conExternas(cots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario));
+    const validas = conExternas(conservarGuardadas(cots));
     // filas a medias (con archivo, proveedor o precio pero sin las dos cosas) que NO se guardarían: se avisa al formulario padre
     const incompletas = cots.filter((c) => !((c.proveedorId || c.proveedorNombre) && c.precioUnitario) && (c.archivoNombre || c.proveedorId || (c.proveedorNombre || "").trim() || c.precioUnitario)).length;
     onGuardar(item.id, validas, incompletas);
@@ -4304,7 +4308,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     }
     if (retornar) omitirAuto.current = true;
     setCots(listaCots);
-    const validas = conExternas(listaCots.filter((c) => (c.proveedorId || c.proveedorNombre) && c.precioUnitario));
+    const validas = conExternas(conservarGuardadas(listaCots));
     if (retornar) return validas;
     onGuardar(item.id, validas);
     setGuardadoMsg(true); setTimeout(() => setGuardadoMsg(false), 2500);
