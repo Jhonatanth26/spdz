@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v159";
+const VERSION_APP = "novedades v160";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -8068,6 +8068,57 @@ async function llenarDocx(bytes, valores) {
 const textoEtiqueta = (t) => { const x = String(t).replace(/_/g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
 const limpiarNbsp = (t) => String(t == null ? "" : t).replace(/\u00a0/g, " ");
 
+// ───────── Plantilla base (Word) para descargar: con el logo de la empresa en el encabezado y las etiquetas más comunes ─────────
+const escXml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function tipoImagenLogo(b) { if (b && b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png"; if (b && b.length > 3 && b[0] === 0xff && b[1] === 0xd8) return "jpeg"; return null; }
+async function construirPlantillaBaseDocx({ logoBytes, logoAncho, logoAlto }) {
+  const { default: PizZip } = await import("pizzip");
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const run = (t, o = {}) => `<w:r><w:rPr>${o.b ? "<w:b/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}${o.sz ? `<w:sz w:val="${o.sz}"/>` : ""}</w:rPr><w:t xml:space="preserve">${escXml(t)}</w:t></w:r>`;
+  const par = (runs, o = {}) => `<w:p><w:pPr><w:jc w:val="${o.al || "both"}"/>${o.after !== undefined ? `<w:spacing w:after="${o.after}"/>` : ""}</w:pPr>${runs}</w:p>`;
+  const cl = (titulo, texto) => par(run(titulo + " ", { b: true }) + run(texto));
+  const tipo = tipoImagenLogo(logoBytes);
+  const conLogo = !!(tipo && logoAncho > 0 && logoAlto > 0);
+  let cx = 0, cy = 0;
+  if (conLogo) { cy = 576000; cx = Math.round(cy * logoAncho / logoAlto); if (cx > 2160000) { cx = 2160000; cy = Math.round(cx * logoAlto / logoAncho); } }
+  const dibujo = conLogo ? `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>` : "";
+  const cabecera = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${W}>${par(conLogo ? dibujo : run("{{empresa}}", { b: true, sz: 28 }), { al: "left", after: 0 })}</w:hdr>`;
+  const pie = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${W}>${par(run("{{empresa}} · NIT {{empresa_nit}}", { sz: 16, color: "808080" }), { al: "center", after: 0 })}</w:ftr>`;
+  const cuerpo = [
+    par(run("CONTRATO DE PRESTACIÓN DE SERVICIOS", { b: true, sz: 28 }), { al: "center", after: 240 }),
+    par(run("En {{ciudad}}, a {{fecha_firma}}, entre quienes suscriben este documento:")),
+    cl("CONTRATANTE:", "{{empresa}}, identificada con NIT {{empresa_nit}}, representada legalmente por {{empresa_representante}}."),
+    cl("CONTRATISTA:", "{{proveedor}}, identificado con NIT {{nit}}, representado legalmente por {{representante_legal}}, con cédula de ciudadanía {{cedula_representante}}, domicilio en {{direccion}}, teléfono {{telefono}} y correo electrónico {{correo}}."),
+    cl("PRIMERA. OBJETO.", "El CONTRATISTA se obliga a prestar al CONTRATANTE el siguiente servicio: {{objeto}}."),
+    cl("SEGUNDA. VALOR.", "El valor del contrato es de {{valor}} ({{valor_letras}}), más el IVA cuando haya lugar."),
+    cl("TERCERA. PLAZO.", "El contrato inicia el {{fecha_inicio}} y termina el {{fecha_fin}}."),
+    cl("CUARTA. FORMA DE PAGO.", "{{forma_pago}}"),
+    cl("QUINTA. REFERENCIA.", "Este contrato se origina en la solicitud {{solicitud_folio}}."),
+    par(run("Para constancia se firma en dos ejemplares del mismo tenor.")),
+    par("", { after: 600 }),
+    par(run("______________________________          ______________________________"), { al: "left", after: 0 }),
+    par(run("{{empresa_representante}}                                        {{representante_legal}}"), { al: "left", after: 0 }),
+    par(run("CONTRATANTE                                                                 CONTRATISTA", { b: true }), { al: "left", after: 0 }),
+  ].join("");
+  const documento = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${cuerpo}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1701" w:right="1418" w:bottom="1418" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const estilos = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:lang w:val="es-CO"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`;
+  const tipos = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${conLogo ? `<Default Extension="${tipo === "png" ? "png" : "jpeg"}" ContentType="image/${tipo}"/>` : ""}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`;
+  const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const zip = new PizZip();
+  zip.file("[Content_Types].xml", tipos);
+  zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`);
+  zip.file("word/document.xml", documento);
+  zip.file("word/styles.xml", estilos);
+  zip.file("word/header1.xml", cabecera);
+  zip.file("word/footer1.xml", pie);
+  zip.file("word/_rels/document.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${REL}/header" Target="header1.xml"/><Relationship Id="rId3" Type="${REL}/footer" Target="footer1.xml"/></Relationships>`);
+  if (conLogo) {
+    zip.file("word/_rels/header1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/image" Target="media/logo.${tipo === "png" ? "png" : "jpeg"}"/></Relationships>`);
+    zip.file(`word/media/logo.${tipo === "png" ? "png" : "jpeg"}`, logoBytes);
+  }
+  return zip.generate({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", compression: "DEFLATE" });
+}
+
 const mensajeErrorDocx = (e) => {
   const lista = e?.properties?.errors;
   const det = Array.isArray(lista) ? lista.map((x) => x?.properties?.explanation).filter(Boolean).slice(0, 3).join(" | ") : "";
@@ -8187,8 +8238,36 @@ function PlantillasContratos({ currentUser, proveedores, empresas, solicitudes, 
   const [archivo, setArchivo] = useState(null);
   const [claveInput, setClaveInput] = useState(0);
   const [usar, setUsar] = useState(null);
+  const [generandoBase, setGenerandoBase] = useState("");
   const campo = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white";
   const etiqueta = "text-xs font-medium text-slate-500 mb-1 block";
+
+  // Word de partida para una empresa: su logo en el encabezado y las etiquetas más comunes, para adaptarlo en Word y subirlo como plantilla
+  const descargarBase = async (emp) => {
+    setGenerandoBase(emp.id);
+    try {
+      let logoBytes = null, ancho = 0, alto = 0;
+      if (emp.logoUrl) {
+        try {
+          const r = await fetch(emp.logoUrl);
+          if (r.ok) {
+            logoBytes = new Uint8Array(await r.arrayBuffer());
+            const t = tipoImagenLogo(logoBytes);
+            if (t) {
+              const urlImg = URL.createObjectURL(new Blob([logoBytes], { type: `image/${t}` }));
+              const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => res(null); im.src = urlImg; });
+              URL.revokeObjectURL(urlImg);
+              if (dim) { ancho = dim.w; alto = dim.h; }
+            }
+          }
+        } catch { /* sin logo */ }
+      }
+      if (!(tipoImagenLogo(logoBytes) && ancho > 0)) alert(`No pude poner el logo de ${emp.nombre} (no está cargado en el Catálogo, o no es PNG/JPG). La plantilla sale sin logo: pégalo tú en el encabezado de Word.`);
+      const blob = await construirPlantillaBaseDocx({ logoBytes, logoAncho: ancho, logoAlto: alto });
+      const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `Plantilla base - ${emp.nombre}.docx`.replace(/[\\/:*?"<>|]/g, ""); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) { alert(`No se pudo generar la plantilla base: ${e?.message || e}`); }
+    setGenerandoBase("");
+  };
 
   const cargar = async () => {
     const { data, error } = await supabase.from("plantillas_contrato").select("id, nombre, empresa_id, archivo_nombre, etiquetas, created_at").order("created_at", { ascending: false });
@@ -8242,6 +8321,13 @@ function PlantillasContratos({ currentUser, proveedores, empresas, solicitudes, 
         <div className="text-xs text-slate-500">Sube tus contratos en Word con etiquetas como <code>{"{{proveedor}}"}</code>, <code>{"{{nit}}"}</code> o <code>{"{{objeto}}"}</code>. El logo va en el encabezado del Word. Una plantilla por empresa, o una para ambas.</div>
       </div>
       {errorCarga && <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{errorCarga}</div>}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+        <div className="text-sm font-medium text-slate-700">¿No tienes una plantilla? Descarga una base</div>
+        <div className="text-xs text-slate-500">Es un Word con el logo de la empresa en el encabezado y las etiquetas más comunes. Adáptalo (texto, cláusulas) en Word, guárdalo y súbelo aquí abajo.</div>
+        <div className="flex flex-wrap gap-2">
+          {empresas.map((e) => <button key={e.id} onClick={() => descargarBase(e)} disabled={!!generandoBase} className="text-xs border border-slate-200 text-slate-700 px-3 py-1.5 rounded-md font-medium bg-white disabled:opacity-60">{generandoBase === e.id ? "Generando…" : `Descargar base — ${e.nombre}`}</button>)}
+        </div>
+      </div>
       <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
         <div className="text-sm font-medium text-slate-700">Subir una plantilla</div>
         <div className="grid md:grid-cols-3 gap-3">
