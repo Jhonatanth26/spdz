@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v158";
+const VERSION_APP = "novedades v159";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -7818,6 +7818,7 @@ function ModuloContratos({ currentUser, proveedores, empresas, solicitudes, onAb
   const [buscar, setBuscar] = useState("");
   const [edit, setEdit] = useState(null);
   const [guardando, setGuardando] = useState(false);
+  const [vista, setVista] = useState("lista"); // "lista" | "plantillas"
 
   const cargar = async () => {
     const { data, error } = await supabase.from("contratos").select("*").order("fecha_fin", { ascending: true, nullsFirst: false });
@@ -7886,6 +7887,7 @@ function ModuloContratos({ currentUser, proveedores, empresas, solicitudes, onAb
   const etiqueta = "text-xs font-medium text-slate-500 mb-1 block";
   const solicitudesOrdenadas = useMemo(() => [...(solicitudes || [])].sort((a, b) => String(b.folio).localeCompare(String(a.folio))), [solicitudes]);
 
+  if (vista === "plantillas" && !edit) return <PlantillasContratos currentUser={currentUser} proveedores={proveedores} empresas={empresas} solicitudes={solicitudes} onVolver={() => setVista("lista")} />;
   if (edit) {
     return (
       <div className="space-y-4 max-w-4xl">
@@ -7964,7 +7966,10 @@ function ModuloContratos({ currentUser, proveedores, empresas, solicitudes, onAb
           <h1 className="text-xl font-semibold text-slate-800">Contratos</h1>
           <div className="text-xs text-slate-500">Vencimientos, renovaciones y documentos. Avisos por correo y en la app {DIAS_AVISO_CONTRATO} días antes de vencer y cuando ya estén vencidos.</div>
         </div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setVista("plantillas")} className="px-4 py-2 rounded-lg text-sm border border-slate-200 text-slate-700 font-medium flex items-center gap-1 bg-white"><FileText size={15} /> Plantillas</button>
         <button onClick={nuevoContrato} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium flex items-center gap-1"><Plus size={15} /> Nuevo contrato</button>
+        </div>
       </div>
       {errorCarga && <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{errorCarga}</div>}
       <div className="flex flex-wrap gap-2 items-center">
@@ -8002,6 +8007,275 @@ function ModuloContratos({ currentUser, proveedores, empresas, solicitudes, onAb
   );
 }
 
+
+// ───────────────────────── PLANTILLAS DE CONTRATO (Word) ─────────────────────────
+// Las plantillas son archivos Word (.docx) con etiquetas {{así}}. La app detecta las etiquetas, las llena con los datos del proveedor, de la empresa
+// y de la solicitud (lo que no conozca se pide en un formulario) y descarga el Word listo. Cada plantilla puede ser de una empresa o de ambas.
+const MESES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const fechaLargaContrato = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || "")); return m ? `${parseInt(m[3], 10)} de ${MESES_LARGO[parseInt(m[2], 10) - 1]} de ${m[1]}` : String(iso || ""); };
+const esEtiquetaFecha = (t) => /^fecha/i.test(t);
+function numeroALetrasPesos(valor) {
+  let n = Math.round(Math.abs(Number(valor) || 0));
+  if (n === 0) return "CERO PESOS M/CTE";
+  const U = ["", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"];
+  const D = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"];
+  const C = ["", "ciento", "doscientos", "trescientos", "cuatrocientos", "quinientos", "seiscientos", "setecientos", "ochocientos", "novecientos"];
+  const apocopa = (t) => t.replace(/veintiuno$/, "veintiún").replace(/uno$/, "un");
+  const centenas = (x) => {
+    if (x === 100) return "cien";
+    const c = Math.floor(x / 100), r = x % 100;
+    let t = c ? C[c] : "";
+    if (r) { t += (t ? " " : "") + (r < 30 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? " y " + U[r % 10] : "")); }
+    return t;
+  };
+  const hastaMillon = (x) => { // 1..999999
+    const miles = Math.floor(x / 1000), r = x % 1000;
+    let t = miles ? (miles === 1 ? "mil" : apocopa(centenas(miles)) + " mil") : "";
+    if (r) t += (t ? " " : "") + centenas(r);
+    return t;
+  };
+  const millones = Math.floor(n / 1e6), resto = n % 1e6;
+  let t = "";
+  if (millones) t = millones === 1 ? "un millón" : apocopa(hastaMillon(millones)) + " millones";
+  if (resto) t += (t ? " " : "") + hastaMillon(resto);
+  else if (millones) t += " de";
+  if (n === 1) return "UN PESO M/CTE";
+  t = apocopa(t); // «ciento un pesos», «veintiún pesos»
+  return `${t} pesos M/CTE`.toUpperCase();
+}
+const bytesABase64 = (bytes) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const base64ABytes = (b64) => { const s = atob(b64); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+async function abrirDocx(bytes) {
+  const [{ default: PizZip }, { default: Docxtemplater }] = await Promise.all([import("pizzip"), import("docxtemplater")]);
+  const zip = new PizZip(bytes);
+  const doc = new Docxtemplater(zip, { delimiters: { start: "{{", end: "}}" }, paragraphLoop: true, linebreaks: true, nullGetter: () => "" });
+  return { zip, doc };
+}
+// etiquetas {{así}} que contiene un Word (cuerpo, encabezados y pies de página)
+async function etiquetasDeDocx(bytes) {
+  const { zip, doc } = await abrirDocx(bytes);
+  const partes = Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n));
+  const set = new Set();
+  partes.forEach((n) => { for (const m of doc.getFullText(n).matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)) { const t = m[1].trim(); if (t) set.add(t); } });
+  return [...set];
+}
+// llena la plantilla con los valores y devuelve el Word (Blob)
+async function llenarDocx(bytes, valores) {
+  const { doc } = await abrirDocx(bytes);
+  doc.render(valores);
+  return doc.getZip().generate({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", compression: "DEFLATE" });
+}
+const textoEtiqueta = (t) => { const x = String(t).replace(/_/g, " "); return x.charAt(0).toUpperCase() + x.slice(1); };
+const limpiarNbsp = (t) => String(t == null ? "" : t).replace(/\u00a0/g, " ");
+
+const mensajeErrorDocx = (e) => {
+  const lista = e?.properties?.errors;
+  const det = Array.isArray(lista) ? lista.map((x) => x?.properties?.explanation).filter(Boolean).slice(0, 3).join(" | ") : "";
+  return det || e?.message || "error desconocido";
+};
+const CLAVE_RECORDADOS_CONTRATO = "cap_contrato_recordados";
+const leerRecordadosContrato = () => { try { return JSON.parse(localStorage.getItem(CLAVE_RECORDADOS_CONTRATO) || "{}") || {}; } catch { return {}; } };
+
+// Pantalla para generar un contrato a partir de una plantilla: empresa, proveedor y (opcional) solicitud llenan lo que se conoce; el resto se escribe aquí.
+function GenerarContratoPlantilla({ plantilla, proveedores, empresas, solicitudes, onCerrar }) {
+  const toast = useToast();
+  const [empresaId, setEmpresaId] = useState(plantilla.empresa_id || (empresas.length === 1 ? empresas[0].id : ""));
+  const [proveedorId, setProveedorId] = useState("");
+  const [solicitudId, setSolicitudId] = useState("");
+  const [editados, setEditados] = useState({});
+  const [generando, setGenerando] = useState(false);
+  const recordados = useMemo(() => leerRecordadosContrato(), []);
+  const campo = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white";
+  const etiqueta = "text-xs font-medium text-slate-500 mb-1 block";
+  const empresasPosibles = plantilla.empresa_id ? empresas.filter((e) => e.id === plantilla.empresa_id) : empresas;
+  const empresa = empresas.find((e) => e.id === empresaId);
+  const proveedor = proveedores.find((p) => p.id === proveedorId);
+  const solicitud = (solicitudes || []).find((s) => s.id === solicitudId);
+  const proveedoresOrdenados = useMemo(() => [...proveedores].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))), [proveedores]);
+  const solicitudesElegibles = useMemo(() => (solicitudes || []).filter((s) => ["orden", "oc_enviada", "recepcion", "completada"].includes(s.status)).sort((a, b) => String(b.folio).localeCompare(String(a.folio))), [solicitudes]);
+
+  const elegirSolicitud = (id) => {
+    setSolicitudId(id);
+    const s = (solicitudes || []).find((x) => x.id === id);
+    if (s && !proveedorId) { const det = proveedoresAdjudicadosDetalle(s, proveedores); if (det.length === 1 && det[0].proveedorId) setProveedorId(det[0].proveedorId); }
+  };
+  const auto = useMemo(() => {
+    const a = {};
+    if (empresa) { a.empresa = empresa.nombre; a.empresa_nit = empresa.nit; }
+    if (proveedor) { a.proveedor = proveedor.nombre; a.nit = proveedor.nit; a.representante_legal = proveedor.representanteLegal; a.direccion = proveedor.direccion; a.telefono = proveedor.telefono; a.correo = proveedor.email; a.contacto = proveedor.contacto; a.actividad_economica = proveedor.actividadEconomica; a.ciudad_proveedor = proveedor.ciudad; }
+    if (solicitud) { const t = totalSolicitud(solicitud); a.solicitud_folio = solicitud.folio; a.objeto = solicitud.objetivo; a.valor = limpiarNbsp(fmt(t)); a.valor_letras = numeroALetrasPesos(t); }
+    return Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== ""));
+  }, [empresa, proveedor, solicitud]);
+  const PORDEFECTO = { fecha_firma: fechaHoyBogota(), ciudad: "Cartagena" };
+  const claveRec = (t) => `${/^empresa/.test(t) ? `${empresaId}|` : ""}${t}`;
+  const valorDe = (t) => (editados[t] !== undefined ? editados[t] : auto[t] !== undefined ? auto[t] : recordados[claveRec(t)] !== undefined && !esEtiquetaFecha(t) ? recordados[claveRec(t)] : PORDEFECTO[t] !== undefined ? PORDEFECTO[t] : "");
+
+  const generar = async () => {
+    if (!empresaId) { alert("Elige la empresa contratante."); return; }
+    if (!proveedorId) { alert("Elige el proveedor."); return; }
+    const vacios = (plantilla.etiquetas || []).filter((t) => !String(valorDe(t)).trim());
+    if (vacios.length && !confirm(`Faltan ${vacios.length} dato(s) sin llenar (${vacios.slice(0, 5).map(textoEtiqueta).join(", ")}${vacios.length > 5 ? "…" : ""}). Quedarán en blanco en el contrato. ¿Generar de todos modos?`)) return;
+    setGenerando(true);
+    try {
+      const { data, error } = await supabase.from("plantillas_contrato").select("archivo_base64").eq("id", plantilla.id).single();
+      if (error) throw error;
+      const valores = {};
+      (plantilla.etiquetas || []).forEach((t) => { const v = valorDe(t); valores[t] = esEtiquetaFecha(t) ? fechaLargaContrato(v) : limpiarNbsp(v); });
+      const blob = await llenarDocx(base64ABytes(data.archivo_base64), valores);
+      const nombreArchivo = `Contrato - ${proveedor?.nombre || "proveedor"} - ${fechaHoyBogota()}.docx`.replace(/[\\/:*?"<>|]/g, "");
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement("a"); enlace.href = url; enlace.download = nombreArchivo; document.body.appendChild(enlace); enlace.click(); enlace.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      // se recuerda lo que se escribió a mano (menos fechas) para no repetirlo la próxima vez
+      try {
+        const nuevos = { ...leerRecordadosContrato() };
+        (plantilla.etiquetas || []).forEach((t) => { if (!esEtiquetaFecha(t) && auto[t] === undefined && String(valorDe(t)).trim()) nuevos[claveRec(t)] = valorDe(t); });
+        localStorage.setItem(CLAVE_RECORDADOS_CONTRATO, JSON.stringify(nuevos));
+      } catch { /* no es grave */ }
+      toast?.mostrar?.("Contrato generado: revisa la descarga.");
+    } catch (e) { alert(`No se pudo generar el contrato: ${mensajeErrorDocx(e)}`); }
+    setGenerando(false);
+  };
+
+  return (
+    <div className="space-y-4 max-w-4xl">
+      <button onClick={onCerrar} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a las plantillas</button>
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <h2 className="text-lg font-semibold text-slate-800">Generar contrato — {plantilla.nombre}</h2>
+        <div className="grid md:grid-cols-3 gap-3">
+          <div><label className={etiqueta}>Empresa contratante *</label>
+            <select value={empresaId} onChange={(e) => setEmpresaId(e.target.value)} className={campo}><option value="">Elegir…</option>{empresasPosibles.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+          <div><label className={etiqueta}>Proveedor *</label>
+            <select value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} className={campo}><option value="">Elegir…</option>{proveedoresOrdenados.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></div>
+          <div><label className={etiqueta}>Solicitud / orden (opcional)</label>
+            <select value={solicitudId} onChange={(e) => elegirSolicitud(e.target.value)} className={campo}><option value="">Sin solicitud</option>{solicitudesElegibles.map((s) => <option key={s.id} value={s.id}>{s.folio} — {String(s.objetivo || "").slice(0, 45)}</option>)}</select></div>
+        </div>
+        <div className="text-[11px] text-slate-400">Lo que ya conoce la app se llena solo (verde). Revisa y completa el resto. Si eliges una solicitud, el valor es el <b>total de la solicitud</b>: edítalo si el contrato es solo por una parte.</div>
+        <div className="grid md:grid-cols-2 gap-3">
+          {(plantilla.etiquetas || []).map((t) => {
+            const v = valorDe(t);
+            const largo = ["objeto", "forma_pago"].includes(t) || String(v).length > 80;
+            return (
+              <div key={t} className={largo ? "md:col-span-2" : ""}>
+                <label className={etiqueta}>{textoEtiqueta(t)} <span className="font-normal text-slate-300">{`{{${t}}}`}</span>{auto[t] !== undefined && editados[t] === undefined && <span className="ml-1 text-emerald-600 font-normal">· automático</span>}</label>
+                {esEtiquetaFecha(t)
+                  ? <input type="date" value={v} onChange={(e) => setEditados((x) => ({ ...x, [t]: e.target.value }))} className={campo} />
+                  : largo
+                    ? <textarea rows={3} value={v} onChange={(e) => setEditados((x) => ({ ...x, [t]: e.target.value }))} className={campo} />
+                    : <input value={v} onChange={(e) => setEditados((x) => ({ ...x, [t]: e.target.value }))} className={campo} />}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex justify-end gap-2">
+          <button onClick={onCerrar} className="px-4 py-2 rounded-lg text-sm border border-slate-200 text-slate-600">Cancelar</button>
+          <button onClick={generar} disabled={generando} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-60">{generando ? "Generando…" : "Generar y descargar Word"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Lista de plantillas de contrato (Word): subir, eliminar y generar contratos
+function PlantillasContratos({ currentUser, proveedores, empresas, solicitudes, onVolver }) {
+  const toast = useToast();
+  const [plantillas, setPlantillas] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [errorCarga, setErrorCarga] = useState("");
+  const [subiendo, setSubiendo] = useState(false);
+  const [nuevo, setNuevo] = useState({ nombre: "", empresaId: "" });
+  const [archivo, setArchivo] = useState(null);
+  const [claveInput, setClaveInput] = useState(0);
+  const [usar, setUsar] = useState(null);
+  const campo = "w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white";
+  const etiqueta = "text-xs font-medium text-slate-500 mb-1 block";
+
+  const cargar = async () => {
+    const { data, error } = await supabase.from("plantillas_contrato").select("id, nombre, empresa_id, archivo_nombre, etiquetas, created_at").order("created_at", { ascending: false });
+    if (error) setErrorCarga(/relation|does not exist|schema cache/i.test(error.message) ? "Todavía no está creada la tabla de plantillas: falta correr el SQL «plantillas_contrato.sql» en Supabase." : error.message);
+    else { setErrorCarga(""); setPlantillas(data || []); }
+    setCargando(false);
+  };
+  useEffect(() => { cargar(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const subir = async () => {
+    if (!nuevo.nombre.trim()) { alert("Escribe el nombre de la plantilla."); return; }
+    if (!archivo) { alert("Elige el archivo de Word (.docx)."); return; }
+    if (!/\.docx$/i.test(archivo.name)) { alert("El archivo debe ser de Word (.docx). Si es .doc, ábrelo en Word y guárdalo como .docx."); return; }
+    if (archivo.size > 4 * 1024 * 1024) { alert("El archivo pesa más de 4 MB. Reduce el tamaño de las imágenes (logos) y vuelve a intentar."); return; }
+    setSubiendo(true);
+    try {
+      const bytes = new Uint8Array(await archivo.arrayBuffer());
+      let etiquetas;
+      try { etiquetas = await etiquetasDeDocx(bytes); }
+      catch (e) { alert(`No pude leer las etiquetas del Word. Revisa que cada {{etiqueta}} abra y cierre con llaves dobles y que no tenga espacios raros.\n\nDetalle: ${mensajeErrorDocx(e)}`); setSubiendo(false); return; }
+      if (!etiquetas.length && !confirm("Este Word no tiene ninguna etiqueta {{así}}, así que el contrato saldría igual a la plantilla. ¿Subirla de todos modos?")) { setSubiendo(false); return; }
+      const { error } = await supabase.from("plantillas_contrato").insert({ nombre: nuevo.nombre.trim(), empresa_id: nuevo.empresaId || null, archivo_nombre: archivo.name, archivo_base64: bytesABase64(bytes), etiquetas, creado_por: currentUser.nombre });
+      if (error) throw error;
+      toast?.mostrar?.(`Plantilla guardada con ${etiquetas.length} etiqueta(s).`);
+      setNuevo({ nombre: "", empresaId: "" }); setArchivo(null); setClaveInput((k) => k + 1);
+      await cargar();
+    } catch (e) { alert(`No se pudo guardar la plantilla: ${e?.message || e}`); }
+    setSubiendo(false);
+  };
+  const eliminar = async (p) => {
+    if (!confirm(`¿Eliminar la plantilla «${p.nombre}»? Los contratos ya generados no se afectan.`)) return;
+    const { error } = await supabase.from("plantillas_contrato").delete().eq("id", p.id);
+    if (error) { alert(`No se pudo eliminar: ${error.message}`); return; }
+    toast?.mostrar?.("Plantilla eliminada.");
+    cargar();
+  };
+  const descargarOriginal = async (p) => {
+    const { data, error } = await supabase.from("plantillas_contrato").select("archivo_base64, archivo_nombre").eq("id", p.id).single();
+    if (error) { alert(`No se pudo descargar: ${error.message}`); return; }
+    const blob = new Blob([base64ABytes(data.archivo_base64)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = data.archivo_nombre || `${p.nombre}.docx`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  const nombreEmpresa = (id) => (id ? empresas.find((e) => e.id === id)?.nombre || "—" : "Ambas empresas");
+
+  if (usar) return <GenerarContratoPlantilla plantilla={usar} proveedores={proveedores} empresas={empresas} solicitudes={solicitudes} onCerrar={() => setUsar(null)} />;
+  return (
+    <div className="space-y-4">
+      <button onClick={onVolver} className="flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700"><ArrowLeft size={15} /> Volver a contratos</button>
+      <div>
+        <h1 className="text-xl font-semibold text-slate-800">Plantillas de contrato</h1>
+        <div className="text-xs text-slate-500">Sube tus contratos en Word con etiquetas como <code>{"{{proveedor}}"}</code>, <code>{"{{nit}}"}</code> o <code>{"{{objeto}}"}</code>. El logo va en el encabezado del Word. Una plantilla por empresa, o una para ambas.</div>
+      </div>
+      {errorCarga && <div className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{errorCarga}</div>}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="text-sm font-medium text-slate-700">Subir una plantilla</div>
+        <div className="grid md:grid-cols-3 gap-3">
+          <div><label className={etiqueta}>Nombre *</label><input value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Ej. Contrato de servicios — Zofranca" className={campo} /></div>
+          <div><label className={etiqueta}>Empresa</label>
+            <select value={nuevo.empresaId} onChange={(e) => setNuevo({ ...nuevo, empresaId: e.target.value })} className={campo}><option value="">Ambas empresas</option>{empresas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></div>
+          <div><label className={etiqueta}>Archivo Word (.docx) *</label><input key={claveInput} type="file" accept=".docx" onChange={(e) => setArchivo(e.target.files?.[0] || null)} className="w-full text-xs" /></div>
+        </div>
+        <div className="flex justify-end"><button onClick={subir} disabled={subiendo || !!errorCarga} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-60">{subiendo ? "Guardando…" : "Guardar plantilla"}</button></div>
+      </div>
+      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-100"><th className="px-4 py-2 font-medium">Plantilla</th><th className="px-4 py-2 font-medium">Empresa</th><th className="px-4 py-2 font-medium">Datos que pide</th><th className="px-4 py-2 font-medium text-right">Acciones</th></tr></thead>
+          <tbody>
+            {cargando && <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-400">Cargando plantillas...</td></tr>}
+            {!cargando && !plantillas.length && !errorCarga && <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-400">Todavía no hay plantillas. Sube la primera arriba.</td></tr>}
+            {plantillas.map((p) => (
+              <tr key={p.id} className="border-b border-slate-50 align-top">
+                <td className="px-4 py-2 font-medium text-slate-700">{p.nombre}<div className="text-[11px] text-slate-400 font-normal">{p.archivo_nombre}</div></td>
+                <td className="px-4 py-2 text-slate-600 whitespace-nowrap">{nombreEmpresa(p.empresa_id)}</td>
+                <td className="px-4 py-2 text-[11px] text-slate-500 max-w-md">{(p.etiquetas || []).length ? (p.etiquetas || []).map(textoEtiqueta).join(", ") : "—"}</td>
+                <td className="px-4 py-2 whitespace-nowrap text-right space-x-2">
+                  <button onClick={() => setUsar(p)} className="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-md font-medium">Generar contrato</button>
+                  <button onClick={() => descargarOriginal(p)} className="text-xs text-slate-600 border border-slate-200 px-2.5 py-1.5 rounded-md">Descargar plantilla</button>
+                  <button onClick={() => eliminar(p)} className="text-xs text-rose-600 border border-rose-200 px-2.5 py-1.5 rounded-md">Eliminar</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 // nombre(s) del/los proveedor(es) adjudicado(s) en una solicitud (según la cotización seleccionada por ítem)
 function proveedoresAdjudicados(s, proveedores) {
