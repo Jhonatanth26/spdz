@@ -839,7 +839,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v156";
+const VERSION_APP = "novedades v157";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4247,6 +4247,8 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   // guarda automáticamente lo que ya se alcanzó a escribir (incluido el archivo adjunto), sin depender
   // de que se le dé clic al botón — así nada se pierde si alguien solo adjunta el archivo y no le da "Guardar"
   const omitirAuto = useRef(false);
+  const pendienteAuto = useRef(null);
+  const temporizadorAuto = useRef(null);
   // ids de cotizaciones que este formulario ya conoce (las que tiene o tuvo). Una cotización que aparece en la solicitud y NO está aquí
   // (la agregó «Cotización general» mientras este formulario estaba abierto) no se puede perder al guardar lo que escribió el usuario
   const conocidas = useRef(new Set((item.cotizaciones || []).map((c) => c.id).filter(Boolean)));
@@ -4264,9 +4266,14 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     const validas = conExternas(conservarGuardadas(cots));
     // filas a medias (con archivo, proveedor o precio pero sin las dos cosas) que NO se guardarían: se avisa al formulario padre
     const incompletas = cots.filter((c) => !((c.proveedorId || c.proveedorNombre) && c.precioUnitario) && (c.archivoNombre || c.proveedorId || (c.proveedorNombre || "").trim() || c.precioUnitario)).length;
-    onGuardar(item.id, validas, incompletas);
+    // el guardado automático espera a que se deje de escribir (0,6 s): antes guardaba en CADA tecla y la pantalla parpadeaba mientras se
+    // corregía un precio. Si se cierra la pantalla antes de ese tiempo, se guarda de inmediato al salir.
+    pendienteAuto.current = () => onGuardar(item.id, validas, incompletas);
+    clearTimeout(temporizadorAuto.current);
+    temporizadorAuto.current = setTimeout(() => { const f = pendienteAuto.current; pendienteAuto.current = null; if (f) f(); }, 600);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cots]);
+  useEffect(() => () => { clearTimeout(temporizadorAuto.current); const f = pendienteAuto.current; pendienteAuto.current = null; if (f) f(); }, []);
 
   // con "registro", un único botón de la sección guarda todos los ítems de una vez: cada formulario valida lo suyo y devuelve
   // sus cotizaciones (sin guardarlas por separado, para que un ítem no pise lo del otro)
