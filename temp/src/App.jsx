@@ -851,7 +851,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v163";
+const VERSION_APP = "novedades v164";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2184,6 +2184,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
         empresaId: s.empresaId,
         empresa: empresas.find((e) => e.id === s.empresaId)?.nombre || "",
         proveedor: o.proveedorNombre,
+        objetivo: String(s.objetivo || "").replace(/\s+/g, " ").trim(),
         fecha: o.fecha,
         total: totalSolicitud(s),
         archivo: o.archivoFirmadoUrl,
@@ -2208,15 +2209,15 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
   filasTodas.sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")); // más reciente primero
   const sinTild = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const filas = filasTodas.filter((f) => (!fEmpresa || f.empresaId === fEmpresa) && (!fTipo || f.tipoClave === fTipo) && (!fDesde || (f.fecha || "") >= fDesde) && (!fHasta || (f.fecha || "") <= fHasta)
-    && (!fTexto.trim() || sinTild(`${f.folio} ${f.proveedor}`).includes(sinTild(fTexto.trim()))));
+    && (!fTexto.trim() || sinTild(`${f.folio} ${f.proveedor} ${f.objetivo}`).includes(sinTild(fTexto.trim().replace(/\s+/g, " ")))));
   const hayFiltro = fEmpresa || fTipo || fDesde || fHasta || fTexto.trim();
 
   const descargar = () => {
-    const encabezado = ["Fecha envío", "Consecutivo", "Tipo", "Empresa", "Proveedor", "Total solicitud", "Estado de la orden", "Factura / cuenta de cobro", "Fecha de factura", "Vencimiento factura", "Acta de Recibo", "Pago anticipado obligatorio", "Comentarios"];
+    const encabezado = ["Fecha envío", "Consecutivo", "Tipo", "Empresa", "Proveedor", "Objetivo", "Total solicitud", "Estado de la orden", "Factura / cuenta de cobro", "Fecha de factura", "Vencimiento factura", "Acta de Recibo", "Pago anticipado obligatorio", "Comentarios"];
     const siNo = (b) => (b ? "Sí" : "Falta");
-    const cuerpo = filas.map((f) => [f.fecha, f.folio, f.tipo, f.empresa, f.proveedor, f.total, ESTADO_ETIQUETA[f.estadoOrden] || "Enviada", siNo(f.tieneFactura), f.facturasInfo.map((x, k) => (x.fecha ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.fecha}` : "")).filter(Boolean).join(" · "), f.facturasInfo.map((x, k) => (x.vencimiento ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.vencimiento}` : "")).filter(Boolean).join(" · "), siNo(f.tieneComprobanteRecepcion), f.anticipoObligatorio ? "Sí" : "", f.comentarios]);
+    const cuerpo = filas.map((f) => [f.fecha, f.folio, f.tipo, f.empresa, f.proveedor, f.objetivo, f.total, ESTADO_ETIQUETA[f.estadoOrden] || "Enviada", siNo(f.tieneFactura), f.facturasInfo.map((x, k) => (x.fecha ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.fecha}` : "")).filter(Boolean).join(" · "), f.facturasInfo.map((x, k) => (x.vencimiento ? `${f.facturasInfo.length > 1 ? `${k + 1}: ` : ""}${x.vencimiento}` : "")).filter(Boolean).join(" · "), siNo(f.tieneComprobanteRecepcion), f.anticipoObligatorio ? "Sí" : "", f.comentarios]);
     const hoja = XLSX.utils.aoa_to_sheet([encabezado, ...cuerpo]);
-    hoja["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 60 }];
+    hoja["!cols"] = [{ wch: 14 }, { wch: 14 }, { wch: 22 }, { wch: 18 }, { wch: 30 }, { wch: 50 }, { wch: 16 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 18 }, { wch: 60 }];
     const libro = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(libro, hoja, "Órdenes enviadas");
     XLSX.writeFile(libro, `Ordenes_enviadas_${hoy()}.xlsx`);
@@ -2235,7 +2236,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
           <select value={fTipo} onChange={(e) => setFTipo(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white"><option value="">Todos</option><option value="compra">OC (orden de compra)</option><option value="servicio">OS/OT (servicio / trabajo)</option></select></div>
         <div><label className="text-[11px] font-medium text-slate-500">Desde</label><input type="date" value={fDesde} onChange={(e) => setFDesde(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white" /></div>
         <div><label className="text-[11px] font-medium text-slate-500">Hasta</label><input type="date" value={fHasta} onChange={(e) => setFHasta(e.target.value)} className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white" /></div>
-        <div><label className="text-[11px] font-medium text-slate-500">Consecutivo o proveedor</label><input value={fTexto} onChange={(e) => setFTexto(e.target.value)} placeholder="Buscar..." className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white w-44" /></div>
+        <div><label className="text-[11px] font-medium text-slate-500">Consecutivo, proveedor u objetivo</label><input value={fTexto} onChange={(e) => setFTexto(e.target.value)} placeholder="Buscar..." className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm bg-white w-56" /></div>
         {hayFiltro && <button onClick={() => { setFEmpresa(""); setFTipo(""); setFDesde(""); setFHasta(""); setFTexto(""); }} className="text-xs text-slate-500 underline pb-2">Quitar filtros</button>}
         <div className="text-[11px] text-slate-400 pb-2 ml-auto">{filas.length} de {filasTodas.length} órdenes · {new Set(filas.map((f) => f.solicitudId)).size} solicitudes</div>
       </FiltrosPlegables>
@@ -2251,6 +2252,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
               <th className="text-left px-4 py-2 font-medium">Tipo</th>
               <th className="text-left px-4 py-2 font-medium">Empresa</th>
               <th className="text-left px-4 py-2 font-medium">Proveedor</th>
+              <th className="text-left px-4 py-2 font-medium">Objetivo</th>
               <th className="text-right px-4 py-2 font-medium">Total solicitud</th>
               <th className="text-left px-4 py-2 font-medium">Estado de la orden</th>
               <th className="text-center px-4 py-2 font-medium">Factura</th>
@@ -2266,6 +2268,7 @@ function ReporteOrdenesEnviadas({ solicitudes, proveedores, empresas, onAbrir, c
                 <td className="px-4 py-2 text-slate-600">{f.tipo}</td>
                 <td className="px-4 py-2 text-slate-600">{f.empresa}</td>
                 <td className="px-4 py-2 text-slate-600">{f.proveedor} {f.anticipoObligatorio && <span title="Pago anticipado obligatorio: se paga el valor final negociado antes de despachar" className="text-amber-600 inline-block align-middle"><Timer size={12} /></span>}</td>
+                <td className="px-4 py-2 text-slate-600 min-w-[220px] max-w-[300px]" title={f.objetivo}>{f.objetivo ? <div className="line-clamp-3 break-words text-xs leading-tight">{f.objetivo}</div> : <span className="text-slate-300 text-xs">—</span>}</td>
                 <td className="px-4 py-2 text-right font-medium">{fmt(f.total)}</td>
                 <td className="px-4 py-2">{f.estadoOrden === "enviada" ? <Badge tone="green">Enviada</Badge> : <span title={f.notaEstadoOrden}><Badge tone={f.estadoOrden === "cancelada" ? "red" : "amber"}>{ESTADO_ETIQUETA[f.estadoOrden]}</Badge></span>}</td>
                 <td className="px-4 py-2 text-center">{f.tieneFactura ? <div className="flex flex-col items-center gap-0.5">{f.facturasInfo.map((x, k) => <div key={k} className="leading-tight"><span className="inline-flex items-center gap-1.5"><EnlacePrivado path={x.url} className="text-indigo-600 underline text-xs">{f.etiquetaFactura}{f.facturasInfo.length > 1 ? ` ${k + 1}` : ""}</EnlacePrivado><DescargarPrivado path={x.url} className="text-indigo-600 underline text-xs" /></span>{x.vencimiento && <div className="text-[10px] text-slate-500" title="Fecha de vencimiento de la factura">vence {x.vencimiento}</div>}</div>)}</div> : <Badge tone="red">Falta</Badge>}</td>
