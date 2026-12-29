@@ -853,7 +853,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v166";
+const VERSION_APP = "novedades v168";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -1237,7 +1237,7 @@ function VisorFotos({ paths, inicio = 0, onCerrar }) {
   const arrastre = useRef(null);
   const reset = () => { setZoom(1); setPos({ x: 0, y: 0 }); };
   const cambiarZoom = (z) => { const n = Math.min(6, Math.max(1, z)); setZoom(n); if (n === 1) setPos({ x: 0, y: 0 }); };
-  useEffect(() => { let vivo = true; setUrl(null); reset(); obtenerUrlFirmada(paths[i]).then((u) => { if (vivo) setUrl(u); }); return () => { vivo = false; }; }, [i, paths]);
+  useEffect(() => { let vivo = true; setUrl(null); reset(); obtenerUrlFirmada(paths[i]).then((u) => { if (vivo) setUrl(u); }); return () => { vivo = false; }; }, [paths[i]]); // por ruta, no por lista: al recargar la solicitud la foto no parpadea ni pierde el zoom
   const ir = (d) => setI((x) => (x + d + paths.length) % paths.length);
   useEffect(() => {
     const tecla = (e) => {
@@ -1346,12 +1346,39 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
   const [busq, setBusq] = useState("");
   const [soloPend, setSoloPend] = useState(false);
   const iraForm = () => setTimeout(() => document.getElementById("crud-form")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
-  const iniciarEdicion = (fila) => { setEditId(fila.id); setForm(fila); setCreando(false); iraForm(); };
-  const iniciarCreacion = () => { setEditId(null); setForm(plantilla); setCreando(true); iraForm(); };
-  const primerCampoVacio = !String(form[columnas[0]?.key] || "").trim() || columnas.some((c) => c.requerido && !String(form[c.key] || "").trim());
-  const guardar = () => { if (primerCampoVacio) return; onGuardar(editId ? { ...form, id: editId } : { ...form, id: nextId() }); setEditId(null); setCreando(false); setForm(plantilla); };
-  const cancelar = () => { setEditId(null); setCreando(false); setForm(plantilla); };
+  const iniciarEdicion = (fila) => { setEditId(fila.id); setForm(fila); setCreando(false); setIntento(false); setErrorGuardar(""); iraForm(); };
+  const iniciarCreacion = () => { setEditId(null); setForm(plantilla); setCreando(true); setIntento(false); setErrorGuardar(""); iraForm(); };
+  // «Guardar» siempre se puede pulsar: si falta un dato obligatorio, dice cuál es, lo marca en rojo y lleva hasta él (antes el botón
+  // solo quedaba apagado, sin explicar por qué)
+  const [intento, setIntento] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [errorGuardar, setErrorGuardar] = useState("");
+  const esObligatorio = (c) => !!c.requerido || c.key === columnas[0]?.key;
+  const faltantes = columnas.filter((c) => esObligatorio(c) && !String(form[c.key] ?? "").trim());
+  const nombreCampo = (c) => c.label.replace(/\s*\([^)]*\)\s*$/, "");
+  const limpiarForm = () => { setEditId(null); setCreando(false); setForm(plantilla); setIntento(false); setErrorGuardar(""); };
+  const guardar = async () => {
+    if (guardando) return;
+    setErrorGuardar("");
+    if (faltantes.length) {
+      setIntento(true);
+      document.querySelector(`#crud-form [data-campo="${faltantes[0].key}"]`)?.querySelector("input, select")?.focus();
+      return;
+    }
+    setGuardando(true);
+    let error = null;
+    try {
+      const r = await onGuardar(editId ? { ...form, id: editId } : { ...form, id: nextId() });
+      error = r instanceof Error ? r : (r?.error || (r?.message && !r.id ? r : null));
+    } catch (e) { error = e || new Error("error desconocido"); }
+    setGuardando(false);
+    // si la base de datos lo rechazó, el formulario queda abierto para no perder lo escrito
+    if (error) { setErrorGuardar(`No se pudo guardar: ${error.message || "error desconocido"}. Lo que escribiste sigue aquí; inténtalo de nuevo.`); return; }
+    limpiarForm();
+  };
+  const cancelar = limpiarForm;
   const Campo = (c) => {
+    const borde = intento && faltantes.includes(c) ? "border-rose-400 ring-1 ring-rose-300" : "border-slate-200";
     const bloqueado = c.soloAdmin && currentUser?.rol !== "Administrador";
     if (bloqueado) {
       const valorMostrado = c.type === "select" ? (c.options.find((o) => o.value === form[c.key])?.label || "—") : (form[c.key] || "—");
@@ -1371,11 +1398,11 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
       );
     }
     return c.type === "select" ? (
-      <select value={form[c.key] || ""} onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full bg-white">
+      <select value={form[c.key] || ""} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, [c.key]: v })); }} className={`border ${borde} rounded-lg px-3 py-2 text-sm w-full bg-white`}>
         <option value="">—</option>{c.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     ) : (
-      <input type={c.type || "text"} value={form[c.key] || ""} onChange={(e) => setForm({ ...form, [c.key]: e.target.value })} className="border border-slate-200 rounded-lg px-3 py-2 text-sm w-full bg-white" />
+      <input type={c.type || "text"} value={form[c.key] || ""} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, [c.key]: v })); }} className={`border ${borde} rounded-lg px-3 py-2 text-sm w-full bg-white`} />
     );
   };
 
@@ -1515,12 +1542,14 @@ function CrudTable({ titulo, icon: Icon, columnas, datos, onGuardar, onEliminar,
           <div className="font-medium text-slate-700 text-sm mb-3">{editId ? `Editar ${titulo.toLowerCase().replace(/s$/, "")}` : `Nuevo registro en ${titulo.toLowerCase()}`}</div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-3">
             {columnas.map((c) => (
-              <div key={c.key}><label className="text-xs font-medium text-slate-500 block mb-1">{c.label}{c.requerido || c.key === columnas[0]?.key ? " *" : ""}</label>{Campo(c)}</div>
+              <div key={c.key} data-campo={c.key}><label className="text-xs font-medium text-slate-500 block mb-1">{c.label}{esObligatorio(c) ? " *" : ""}</label>{Campo(c)}{intento && faltantes.includes(c) && <div className="text-[11px] text-rose-600 mt-1">Este dato es obligatorio</div>}</div>
             ))}
           </div>
-          <div className="flex justify-end gap-2 mt-4">
-            <button onClick={cancelar} className="text-sm text-slate-500 px-4 py-2">Cancelar</button>
-            <button onClick={guardar} disabled={primerCampoVacio} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium disabled:opacity-40 disabled:cursor-not-allowed">Guardar</button>
+          <div className="flex flex-wrap items-center justify-end gap-2 mt-4">
+            {errorGuardar ? <span role="alert" className="text-xs text-rose-600">{errorGuardar}</span>
+              : faltantes.length > 0 && <span role={intento ? "alert" : undefined} className={`text-xs ${intento ? "text-rose-600 font-medium" : "text-slate-500"}`}>Para guardar falta: {faltantes.map(nombreCampo).join(", ")}</span>}
+            <button onClick={cancelar} disabled={guardando} className="text-sm text-slate-500 px-4 py-2 disabled:opacity-40">Cancelar</button>
+            <button onClick={guardar} disabled={guardando} className="text-sm bg-indigo-600 text-white rounded-lg px-4 py-2 font-medium disabled:opacity-40 disabled:cursor-not-allowed">{guardando ? "Guardando..." : "Guardar"}</button>
           </div>
         </div>
       )}
@@ -11035,8 +11064,9 @@ export default function App() {
     orderBy: 'nombre',
   });
   const { datos: proveedores, cargando: cargandoProveedores, guardar: guardarProveedorBase, eliminar: eliminarProveedor, guardarVarios: importarProveedores, recargar: recargarProveedores } = useSupabaseTable('proveedores', {
-    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, tipoProveedor: r.tipo_proveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representanteLegal: r.representante_legal, actividadEconomica: r.actividad_economica, suministra: r.servicio_producto || "", categoria: r.categoria || "", datosPendientes: r.datos_pendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2 }),
-    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, tipo_proveedor: r.tipoProveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representante_legal: r.representanteLegal, actividad_economica: r.actividadEconomica, servicio_producto: r.suministra || null, categoria: r.categoria || null, datos_pendientes: r.datosPendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2 }),
+    desdeDb: (r) => ({ id: r.id, nombre: r.nombre, tipoProveedor: r.tipo_proveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representanteLegal: r.representante_legal, actividadEconomica: r.actividad_economica, suministra: r.servicio_producto || "", categoria: r.categoria || "", datosPendientes: r.datos_pendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2, personaNatural: r.persona_natural || "no", _hayColPersNat: r.persona_natural !== undefined }),
+    // persona_natural solo se envía si la columna ya existe en la tabla (o si se marcó «Sí»): sin ella, lo demás se sigue guardando igual
+    haciaDb: (r) => ({ id: r.id, nombre: r.nombre, tipo_proveedor: r.tipoProveedor, nit: r.nit, ciudad: r.ciudad, direccion: r.direccion, telefono: r.telefono, representante_legal: r.representanteLegal, actividad_economica: r.actividadEconomica, servicio_producto: r.suministra || null, categoria: r.categoria || null, datos_pendientes: r.datosPendientes || "no", contacto: r.contacto, email: r.email, email2: r.email2, ...((r.personaNatural === "si" || r._hayColPersNat) ? { persona_natural: r.personaNatural === "si" ? "si" : "no" } : {}) }),
     orderBy: 'nombre',
   });
   const { datos: reportes, guardar: guardarReporte, eliminar: eliminarReporte, guardarVarios: importarReportes } = useSupabaseTable('reportes_autoridades', {
@@ -11155,7 +11185,20 @@ export default function App() {
   }, [exportando]);
 
   // --- Sesión real con Supabase Auth ---
-  const { session, perfil: perfilAuth, cargando: cargandoSesion, iniciarSesion, cerrarSesion, actualizarPerfil, cambiarContrasena, guardarTema } = useAuth();
+  const { session, perfil: perfilSesion, cargando: cargandoSesion, iniciarSesion, cerrarSesion, actualizarPerfil, cambiarContrasena, guardarTema } = useAuth();
+  // Las recargas en segundo plano (cada minuto, al volver a la ventana o al renovarse la sesión) NO deben quitar la pantalla: antes, si
+  // los datos volvían a marcarse «cargando», toda la app se reemplazaba por «Cargando…», la pantalla saltaba y se perdía lo escrito.
+  // «Cargando…» sale solo la primera vez que entra cada usuario.
+  const ultimoPerfil = useRef(null); // { uid, perfil }
+  const uidSesion = session?.user?.id || null;
+  if (perfilSesion) ultimoPerfil.current = { uid: uidSesion, perfil: perfilSesion };
+  else if (!cargandoSesion) ultimoPerfil.current = null;
+  // mientras se renueva la MISMA sesión se sigue usando el perfil que ya se tenía; si cambia la persona o cierra sesión, no
+  const perfilAuth = perfilSesion || (cargandoSesion && uidSesion && ultimoPerfil.current?.uid === uidSesion ? ultimoPerfil.current.perfil : null);
+  const usuarioConDatos = useRef(null); // usuario para el que ya se cargó todo al menos una vez
+  if (perfilAuth && !cargandoSesion && !cargandoCatalogos && !cargandoSolicitudes) usuarioConDatos.current = perfilAuth.id;
+  else if (!perfilAuth && !cargandoSesion) usuarioConDatos.current = null;
+  const datosListos = !!perfilAuth && usuarioConDatos.current === perfilAuth.id;
   // ---- paleta de colores de ESTA persona: viene de su cuenta (y de una copia en este navegador); se aplica a toda la interfaz ----
   const idUsuarioSesion = session?.user?.id || null;
   const temaDeLaCuenta = sanitizarTema(session?.user?.user_metadata?.tema);
@@ -11222,7 +11265,7 @@ export default function App() {
   // ---- la dirección del navegador sigue a la pantalla (y al revés: atrás / adelante / enlaces directos) ----
   const [rutaLista, setRutaLista] = useState(false);
   const primeraEscrituraRuta = useRef(true);
-  const listoRuta = !cargandoSesion && !!perfilAuth && !cargandoCatalogos && !cargandoSolicitudes;
+  const listoRuta = datosListos;
   const aplicarRuta = (inicial = false) => {
     let r = estadoDesdeHash(window.location.hash);
     // al iniciar sesión (primera carga) siempre se entra por «Inicio»; solo se respetan los enlaces a una solicitud concreta
@@ -11262,11 +11305,11 @@ export default function App() {
     revisarContratos();
   }, [verContratosPerfil, usuariosCargados]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (cargandoSesion) {
+  if (cargandoSesion && !datosListos) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Cargando...</div>;
   }
   if (!perfilAuth) return <LoginReal onIniciarSesion={iniciarSesion} />;
-  if (cargandoCatalogos || cargandoSolicitudes) {
+  if (!datosListos) {
     return <div className="min-h-screen flex items-center justify-center text-slate-400 text-sm">Cargando catálogos y solicitudes...</div>;
   }
 
@@ -11410,8 +11453,9 @@ export default function App() {
   ].map((g) => ({ ...g, items: g.items.filter(Boolean).map((it) => ({ ...it, tono: g.tono, grupo: g.titulo })) })).filter((g) => g.items.length);
 
   const cerrarMenuMovil = () => { if (typeof window !== "undefined" && window.innerWidth < 768) setMenuExpandido(false); };
-  const NavBtn = ({ id, icon: Icon, label, badge, tono }) => (
-    <button title={label} onClick={() => { cerrarMenuMovil(); setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? (TONOS_MENU[tono]?.activo || "bg-indigo-600 text-white") : "text-slate-600 hover:bg-slate-100"}`}>
+  // se usa como función (no como <NavBtn/>): definido aquí adentro, React volvía a crear todos los botones del menú en cada actualización
+  const navBtn = ({ id, icon: Icon, label, badge, tono }) => (
+    <button key={id} title={label} onClick={() => { cerrarMenuMovil(); setTab(id); setAbierta(null); setCreando(false); setPerfil(false); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left ${!menuExpandido ? "justify-center px-2" : ""} ${tab === id && !abierta && !creando && !perfil ? (TONOS_MENU[tono]?.activo || "bg-indigo-600 text-white") : "text-slate-600 hover:bg-slate-100"}`}>
       <Icon size={16} className="shrink-0" /> {menuExpandido && <span className="flex-1">{label}</span>}
       {!!badge && <span className={`text-[10px] font-bold rounded-full px-1.5 py-0.5 ${tab === id ? "bg-white text-indigo-600" : "bg-rose-500 text-white"}`}>{badge}</span>}
     </button>
@@ -11454,7 +11498,7 @@ export default function App() {
             <button key={it.key} title={it.label} onClick={() => { cerrarMenuMovil(); it.accion(); }} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium w-full text-left mb-1 ${!menuExpandido ? "justify-center px-2" : ""} ${TONOS_MENU[it.tono]?.chip || "bg-indigo-50 text-indigo-700"} hover:brightness-95`}>
               <it.icon size={16} className="shrink-0" /> {menuExpandido && it.label}
             </button>
-          ) : <NavBtn key={it.id} id={it.id} icon={it.icon} label={it.label} badge={it.badge} tono={it.tono} />;
+          ) : navBtn(it);
           if (menuExpandido && q) {
             const res = gruposMenu.flatMap((g) => g.items.filter((it) => textoSinTildes(`${it.label} ${g.titulo}`).includes(q)));
             return res.length ? res.map(pintar) : <div className="text-xs text-slate-400 px-2 py-3">Nada coincide con «{busquedaMenu}».</div>;
