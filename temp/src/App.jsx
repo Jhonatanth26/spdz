@@ -401,9 +401,10 @@ function precioEquivalente(cot) {
   const factor = parseFloat(cot.factorConversion) || 1;
   return precioEnCOP(cot) / factor;
 }
+// proveedorSinIva: Compras desmarcó «El proveedor tiene IVA» en esa cotización → no se le suma IVA (ni en compras ni en servicios)
 function desgloseCotizacion(cot, cantidadSolicitada) {
   const subtotal = precioEquivalente(cot) * (parseFloat(cantidadSolicitada) || 0);
-  const ivaPct = parseFloat(cot.ivaPct ?? 19) || 0;
+  const ivaPct = cot.proveedorSinIva ? 0 : (parseFloat(cot.ivaPct ?? 19) || 0);
   const iva = subtotal * (ivaPct / 100);
   return { subtotal, iva, total: subtotal + iva };
 }
@@ -481,12 +482,23 @@ function aiuYIvaServicio(subtotal, cotizacion, itemAiu) {
   const adm = subtotal * (parseFloat(aiu.administracionPct) || 0) / 100;
   const util = subtotal * (parseFloat(aiu.utilidadPct) || 0) / 100;
   const imprev = subtotal * (parseFloat(aiu.imprevistosPct) || 0) / 100;
-  const iva = sinAiu ? subtotal * 0.19 : util * 0.19;
+  const iva = cotizacion?.proveedorSinIva ? 0 : sinAiu ? subtotal * 0.19 : util * 0.19;
   return { aiu, sinAiu, adm, util, imprev, iva, total: subtotal + adm + util + imprev + iva };
 }
 function totalConAiuCotizacion(desglose, cotizacion, itemAiu) {
   return aiuYIvaServicio(desglose.subtotal, cotizacion, itemAiu).total;
 }
+// Check «El proveedor tiene IVA» (lo usa Compras al cargar cotizaciones). `bloqueado`: la orden de servicio ya se marcó sin IVA ni AIU al crearla.
+function CheckIvaProveedor({ tieneIva, onChange, bloqueado }) {
+  const marcado = tieneIva && !bloqueado;
+  return (
+    <label className={`inline-flex items-center gap-2 text-[11px] border rounded-md px-2 py-1 ${marcado ? "bg-emerald-50 border-emerald-200 text-emerald-700" : "bg-amber-50 border-amber-200 text-amber-800"} ${bloqueado ? "" : "cursor-pointer"}`}>
+      <input type="checkbox" checked={marcado} disabled={!!bloqueado} onChange={(e) => onChange(e.target.checked)} />
+      <span>El proveedor tiene IVA: <b>{marcado ? "Sí" : "No"}</b>{bloqueado ? " (la orden se marcó sin IVA al crearla)" : marcado ? "" : " (no se suma IVA al total)"}</span>
+    </label>
+  );
+}
+const EtiquetaSinIva = () => <span title="Compras marcó que este proveedor no tiene IVA" className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-medium whitespace-nowrap">Sin IVA</span>;
 // sinIva/itemAiu: cuando se pasan (órdenes de servicio), la calificación por precio usa el total
 // CON AIU de cada proveedor, no solo el Costo Directo — si no, se recomendaría mal cuando dos
 // proveedores tienen Costo Directo parecido pero AIU muy distinto
@@ -839,7 +851,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v160";
+const VERSION_APP = "novedades v161";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3281,7 +3293,7 @@ function AutocompletarProveedor({ proveedores, valorTexto, proveedorId, onElegir
 // una sola cotización (mismo proveedor, mismo archivo) que cubre varios ítems a la vez —
 // cada ítem seleccionado puede tener su propio precio dentro del mismo documento.
 // Útil cuando un proveedor cotiza varios ítems juntos en un solo PDF.
-function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar, onCerrar, servicio }) {
+function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar, onCerrar, servicio, preguntarIva }) {
   const [seleccionados, setSeleccionados] = useState(items.map((i) => i.id)); // por defecto: todos (modo "cotización general")
   const [proveedorId, setProveedorId] = useState("");
   const [proveedorNombre, setProveedorNombre] = useState("");
@@ -3296,6 +3308,8 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
   const [preciosEd, setPrecios] = useState({});
   const precios = Object.fromEntries(items.map((i) => [i.id, preciosEd[i.id] !== undefined ? preciosEd[i.id] : (parseFloat(i.precioEstimado) > 0 ? String(i.precioEstimado) : "")]));
   const [aiuGen, setAiuGen] = useState({ administracionPct: "", utilidadPct: "", imprevistosPct: "" }); // OT/OS: un solo AIU para toda la cotización
+  const [tieneIva, setTieneIva] = useState(true); // check «El proveedor tiene IVA» (solo se muestra en la etapa de Compras)
+  const ordenSinIva = !!servicio && items.length > 0 && items.every((i) => i.aiu?.sinIva) && !tieneAiuValores(aiuGen);
   const [comentario, setComentario] = useState("");
   const [descTipo, setDescTipo] = useState("porcentaje"); // descuento general de la cotización: en % o en $ (se reparte entre los ítems)
   const [descValor, setDescValor] = useState("");
@@ -3328,10 +3342,10 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
   // en el formulario, un AIU vacío significa «esta cotización no toma AIU» (se guarda como 0 y el IVA va sobre todo el Costo Directo)
   const aiuGenCompleto = Object.fromEntries(Object.entries(aiuGen).map(([k, v]) => [k, v === "" ? "0" : v]));
   const totalDeItem = (it) => {
-    const c = { precioUnitario: parseFloat(precios[it.id]) || 0, moneda, tasaCambio, ...descuentoDeItem(it), ivaPct: servicio ? 0 : 19, unidadCotizada: it.unidad, factorConversion: 1 };
+    const c = { precioUnitario: parseFloat(precios[it.id]) || 0, moneda, tasaCambio, ...descuentoDeItem(it), ivaPct: servicio || !tieneIva ? 0 : 19, proveedorSinIva: !tieneIva, unidadCotizada: it.unidad, factorConversion: 1 };
     const d = desgloseCotizacion(c, it.cantidad);
     if (!servicio) return d.total;
-    return aiuYIvaServicio(d.subtotal, { aiu: aiuGenCompleto }, it.aiu?.sinIva ? { sinIva: true } : {}).total;
+    return aiuYIvaServicio(d.subtotal, { aiu: aiuGenCompleto, proveedorSinIva: !tieneIva }, it.aiu?.sinIva ? { sinIva: true } : {}).total;
   };
   const itemsSel = items.filter((it) => seleccionados.includes(it.id));
   const totalGeneralCot = itemsSel.reduce((a, it) => a + totalDeItem(it), 0);
@@ -3355,7 +3369,8 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
       moneda, tasaCambio,
       descuentoTipo: "porcentaje", descuentoValor: "",
       diasEntrega: "", condicionesScore: 5,
-      ivaPct: servicio ? 0 : 19,
+      ivaPct: servicio || !tieneIva ? 0 : 19,
+      ...(tieneIva ? {} : { proveedorSinIva: true }),
       archivoNombre,
       general: true,
       aiu: servicio ? { ...aiuGenCompleto } : { administracionPct: "", utilidadPct: "", imprevistosPct: "" },
@@ -3420,6 +3435,8 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
       {moneda !== "COP" && (
         <input type="number" placeholder={`Tasa ${moneda}→COP`} value={tasaCambio} onChange={(e) => setTasaCambio(e.target.value)} className="w-40 border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
       )}
+
+      {preguntarIva && <div><CheckIvaProveedor tieneIva={tieneIva} onChange={setTieneIva} bloqueado={ordenSinIva} /></div>}
 
       <AdjuntarArchivo nombre={archivoNombre} label="Adjuntar el documento de cotización (PDF/foto)" onSeleccionar={setArchivoNombre} carpeta="cotizaciones-generales" />
 
@@ -4211,6 +4228,8 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   const [guardadoMsg, setGuardadoMsg] = useState(false);
   const update = (i, field, val) => setCots((prev) => prev.map((c, idx) => (idx === i ? { ...c, [field]: val } : c)));
   const updateAiu = (i, campo, val) => setCots((prev) => prev.map((c, idx) => (idx === i ? { ...c, aiu: { ...(c.aiu || {}), [campo]: pctValido(val) } } : c)));
+  // check «El proveedor tiene IVA»: al quitarlo el IVA queda en 0; al volver a marcarlo se recupera el IVA del ítem (19% si no tenía)
+  const marcarIva = (i, tiene) => setCots((prev) => prev.map((c, idx) => (idx === i ? { ...c, proveedorSinIva: !tiene, ivaPct: sinIva || !tiene ? 0 : (parseFloat(item.ivaEstimado) || 19) } : c)));
   const [cargandoTasa, setCargandoTasa] = useState(null);
   const actualizarTasaAutomatica = async (i, moneda) => {
     if (!moneda || moneda === "COP") return;
@@ -4392,7 +4411,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
               {!sinIva && (
               <div className="flex flex-col gap-0.5">
                 <label className="text-[10px] text-slate-400">IVA</label>
-                <select value={c.ivaPct} onChange={(e) => update(i, "ivaPct", e.target.value)} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>
+                <select value={c.proveedorSinIva ? 0 : c.ivaPct} disabled={!!c.proveedorSinIva} onChange={(e) => update(i, "ivaPct", e.target.value)} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs disabled:bg-slate-100 disabled:text-slate-400">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>
               </div>
               )}
               <div className="flex flex-col gap-0.5">
@@ -4400,6 +4419,10 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
                 <div className="flex gap-1"><input type="number" value={c.diasEntrega} onChange={(e) => update(i, "diasEntrega", e.target.value)} className="w-full border border-slate-200 rounded-md px-2 py-1.5 text-xs" /><button type="button" onClick={() => removeCot(i)} title="Eliminar esta cotización" className="text-slate-400 hover:text-rose-500 shrink-0"><Trash2 size={13} /></button></div>
               </div>
             </div>
+
+            {(!compacto || c.proveedorSinIva) && (
+              <div><CheckIvaProveedor tieneIva={!c.proveedorSinIva} onChange={(v) => marcarIva(i, v)} bloqueado={!!sinIva && !!item.aiu?.sinIva && !tieneAiuValores(compacto ? c.aiu : aiuDe(c)) && !tieneAiuValores(item.aiu)} /></div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer">
@@ -4487,7 +4510,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
 
             {(c.proveedorId || (c.proveedorNombre || "").trim()) && c.precioUnitario && (() => {
               const aiuC = compacto ? (c.aiu || {}) : aiuDe(c);
-              const totalCotizacion = sinIva ? aiuYIvaServicio(d.subtotal, { aiu: aiuC }, item.aiu?.sinIva ? { sinIva: true } : {}).total : d.total;
+              const totalCotizacion = sinIva ? aiuYIvaServicio(d.subtotal, { aiu: aiuC, proveedorSinIva: c.proveedorSinIva }, item.aiu?.sinIva ? { sinIva: true } : {}).total : d.total;
               return <PlanPagoCotizacion servicio={sinIva} etiqueta="+ Definir plan de pagos de este ítem con este proveedor" titulo="Plan de pagos — este ítem con este proveedor" sinPagoUnico={!!c.anticipoObligatorio} pagos={c.pagos} total={totalCotizacion} onChange={(pagos) => update(i, "pagos", pagos)} />;
             })()}
 
@@ -4500,14 +4523,15 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
                 const factor = parseFloat(c.factorConversion) || 1;
                 const precioPorUnidad = precioEquivalente(c);
                 const aiuC = compacto ? (c.aiu || {}) : aiuDe(c);
-                const rAiu = aiuYIvaServicio(d.subtotal, { aiu: aiuC }, item.aiu?.sinIva ? { sinIva: true } : {});
+                const rAiu = aiuYIvaServicio(d.subtotal, { aiu: aiuC, proveedorSinIva: c.proveedorSinIva }, item.aiu?.sinIva ? { sinIva: true } : {});
                 const admC = rAiu.adm, utilC = rAiu.util, imprevC = rAiu.imprev, ivaUtilC = rAiu.iva;
                 const totalConAiu = rAiu.total;
                 return (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 text-xs text-slate-600 space-y-0.5">
                     {factor !== 1 && <div>1 {c.unidadCotizada} = {factor} {item.unidad} → {fmt(precioFinalEfectivo(c) * (c.moneda && c.moneda !== "COP" ? (parseFloat(c.tasaCambio) || 1) : 1))} ÷ {factor} = <b>{fmt(precioPorUnidad)}</b> por {item.unidad}</div>}
                     <div>{item.cantidad} {item.unidad} × {fmt(precioPorUnidad)} = Costo Directo <b>{fmt(d.subtotal)}</b></div>
-                    {!sinIva && <div>+ IVA {c.ivaPct}%: <b>{fmt(d.iva)}</b></div>}
+                    {!sinIva && !c.proveedorSinIva && <div>+ IVA {c.ivaPct}%: <b>{fmt(d.iva)}</b></div>}
+                    {c.proveedorSinIva && <div>IVA: <b>no aplica</b> (el proveedor no tiene IVA)</div>}
                     {sinIva && (admC > 0 || utilC > 0 || imprevC > 0 || ivaUtilC > 0) && <div>+ {rAiu.sinAiu ? "IVA 19% (sin AIU)" : "AIU"}: <b>{fmt(admC + utilC + imprevC + ivaUtilC)}</b></div>}
                     <div className="text-emerald-700 font-semibold text-sm pt-0.5 border-t border-emerald-200 mt-1">= Total: {fmt(sinIva ? totalConAiu : d.total)}</div>
                   </div>
@@ -4598,7 +4622,7 @@ function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectur
             const sel = algunaElegida ? elegida(g) : (recomendada && g.k === recomendada.k);
             return (
               <tr key={g.k} className={`border-t border-slate-100 ${sel ? "bg-emerald-50/60" : ""}`}>
-                <td className="px-3 py-2 font-medium text-slate-700">{g.nombre}{recomendada && g.k === recomendada.k && <span className="ml-1.5 text-[10px] text-emerald-700">★ recomendada</span>}</td>
+                <td className="px-3 py-2 font-medium text-slate-700">{g.nombre}{recomendada && g.k === recomendada.k && <span className="ml-1.5 text-[10px] text-emerald-700">★ recomendada</span>}{g.filas.every((f) => f.row.proveedorSinIva) && <EtiquetaSinIva />}</td>
                 <td className="px-3 py-2 text-right">{g.filas.length} de {items.length}{g.sinCotizar.length > 0 && <div className="text-[10px] text-amber-600">sin cotizar: {g.sinCotizar.map((i) => items.findIndex((x) => x.id === i.id) + 1).join(", ")}</div>}</td>
                 <td className="px-3 py-2 text-right">{fmt(g.directo)}</td>
                 <td className="px-3 py-2 text-right font-medium">{fmt(g.total)}</td>
@@ -4706,7 +4730,7 @@ function ComparativoTabla({ item, numero, proveedores, onSeleccionar, selecciona
         <thead className="bg-white text-slate-500 border-b border-slate-100"><tr><th className="text-left px-3 py-2">Proveedor</th><th className="text-right px-3 py-2">Precio inicial</th><th className="text-right px-3 py-2">Descuento</th><th className="text-right px-3 py-2">Precio final</th><th className="text-right px-3 py-2">Cant.</th><th className="text-right px-3 py-2">{sinIva ? "Costo Directo" : "Total (COP)"}</th>{sinIva && !ocultarAiu && <th className="text-right px-3 py-2">Total c/AIU</th>}<th className="text-right px-3 py-2">Entrega</th><th className="text-right px-3 py-2">Score</th><th className="px-3 py-2"></th></tr></thead>
         <tbody>{scored.map((c, i) => (
           <tr key={i} className={`border-t border-slate-100 ${i === bestIdx ? "bg-emerald-50/60" : ""}`}>
-            <td className="px-3 py-2 font-medium text-slate-700 flex items-center gap-1">{i === bestIdx && <Award size={13} className="text-emerald-600" />} {nombreProv(c)} {c.anticipoObligatorio && <span title="Este proveedor exige el pago antes de despachar: se paga el valor final negociado completo" className="text-amber-600"><Timer size={13} /></span>} {c.archivoNombre && <EnlacePrivado path={c.archivoNombre} className="text-slate-400 hover:text-indigo-600" title="Ver cotización adjunta"><Paperclip size={11} /></EnlacePrivado>}</td>
+            <td className="px-3 py-2 font-medium text-slate-700 flex items-center gap-1">{i === bestIdx && <Award size={13} className="text-emerald-600" />} {nombreProv(c)} {c.proveedorSinIva && <EtiquetaSinIva />} {c.anticipoObligatorio && <span title="Este proveedor exige el pago antes de despachar: se paga el valor final negociado completo" className="text-amber-600"><Timer size={13} /></span>} {c.archivoNombre && <EnlacePrivado path={c.archivoNombre} className="text-slate-400 hover:text-indigo-600" title="Ver cotización adjunta"><Paperclip size={11} /></EnlacePrivado>}</td>
             <td className="px-3 py-2 text-right">{c.precioUnitario ? `${c.moneda && c.moneda !== "COP" ? c.moneda + " " : ""}${fmtNum(c.precioUnitario)}` : "—"}</td>
             <td className="px-3 py-2 text-right">{c.descuentoValor ? (c.descuentoTipo === "valor" ? `-${fmtNum(c.descuentoValor)}` : `-${c.descuentoValor}%`) : "—"}</td>
             <td className="px-3 py-2 text-right">{c.moneda && c.moneda !== "COP" ? `${c.moneda} ${fmtNum(precioFinalEfectivo(c))}` : fmt(precioFinalEfectivo(c))}</td>
@@ -4768,7 +4792,8 @@ function ComparativoTabla({ item, numero, proveedores, onSeleccionar, selecciona
 // local (para que el campo no "se coma" lo digitado mientras la solicitud se guarda) y se guarda solo, medio segundo
 // después de dejar de escribir, al salir del campo o al cerrar la pantalla. El total de la fila se recalcula al escribir.
 const CAMPOS_AIU = ["administracionPct", "utilidadPct", "imprevistosPct"];
-function AiuFilaProveedor({ nombre, subtotal, aiuGuardado, aiuItem, usaDelItem, aplicada, eligio, editable, onCommit, onReplicar }) {
+// subtotalSinIva: la parte del costo directo cotizada con el proveedor marcado «sin IVA» (en un AIU general puede ser solo de algunos ítems)
+function AiuFilaProveedor({ nombre, subtotal, subtotalSinIva = 0, aiuGuardado, aiuItem, usaDelItem, aplicada, eligio, editable, onCommit, onReplicar }) {
   const g = aiuGuardado || {};
   const desdeGuardado = () => ({ administracionPct: g.administracionPct ?? "", utilidadPct: g.utilidadPct ?? "", imprevistosPct: g.imprevistosPct ?? "" });
   const [loc, setLoc] = useState(desdeGuardado);
@@ -4794,8 +4819,8 @@ function AiuFilaProveedor({ nombre, subtotal, aiuGuardado, aiuItem, usaDelItem, 
   useEffect(() => () => { clearTimeout(timer.current); if (sucio.current) onCommitRef.current(locRef.current); }, []);
 
   const mostrado = editable ? loc : (tieneAiuValores(g) ? g : (aiuItem || {}));
-  const total = totalConAiuCotizacion({ subtotal }, { aiu: loc }, aiuItem);
-  const ivaUtil = aiuYIvaServicio(subtotal, { aiu: loc }, aiuItem).iva;
+  const ivaUtil = aiuYIvaServicio(subtotal - subtotalSinIva, { aiu: loc }, aiuItem).iva;
+  const total = totalConAiuCotizacion({ subtotal }, { aiu: loc, proveedorSinIva: true }, aiuItem) + ivaUtil;
   const celda = (campo) => (
     <td className="py-1.5 px-2 text-right">
       {editable
@@ -4805,7 +4830,7 @@ function AiuFilaProveedor({ nombre, subtotal, aiuGuardado, aiuItem, usaDelItem, 
   );
   return (
     <tr className={`border-t border-slate-100 ${aplicada ? "bg-emerald-50/60" : ""}`}>
-      <td className="py-1.5 px-2 font-medium text-slate-700">{nombre}{usaDelItem && <span className="ml-1 text-[10px] text-slate-400 font-normal">(AIU general del ítem)</span>}</td>
+      <td className="py-1.5 px-2 font-medium text-slate-700">{nombre}{usaDelItem && <span className="ml-1 text-[10px] text-slate-400 font-normal">(AIU general del ítem)</span>}{subtotal > 0 && subtotalSinIva >= subtotal && <EtiquetaSinIva />}</td>
       <td className="py-1.5 px-2 text-right">{fmt(subtotal)}</td>
       {celda("administracionPct")}{celda("utilidadPct")}{celda("imprevistosPct")}
       <td className="py-1.5 px-2 text-right">{fmt(ivaUtil)}</td>
@@ -4850,6 +4875,7 @@ function AiuEditor({ solicitud, onGuardarItems, editable, proveedores = [], abie
       <div className="space-y-3">
         {gruposGenerales.map((g) => {
           const subtotalGrupo = g.miembros.reduce((a, { it, ci }) => a + (calcularScores(it.cotizaciones, it.cantidad, true, it.aiu)[ci]?.subtotal || 0), 0);
+          const subtotalGrupoSinIva = g.miembros.reduce((a, { it, c, ci }) => a + (c.proveedorSinIva ? (calcularScores(it.cotizaciones, it.cantidad, true, it.aiu)[ci]?.subtotal || 0) : 0), 0);
           const primera = g.miembros[0].c;
           const itemsDelGrupo = [...new Set(g.miembros.map((x) => solicitud.items.findIndex((i) => i.id === x.it.id) + 1))].sort((a, b) => a - b);
           return (
@@ -4860,7 +4886,7 @@ function AiuEditor({ solicitud, onGuardarItems, editable, proveedores = [], abie
                 <table className="w-full text-xs">
                   <thead className="text-slate-400 border-b border-slate-200"><tr><th className="text-left py-1 px-2">Proveedor</th><th className="text-right py-1 px-2">Costo directo</th><th className="text-right py-1 px-2">Admón. %</th><th className="text-right py-1 px-2">Utilidad %</th><th className="text-right py-1 px-2">Imprevistos %</th><th className="text-right py-1 px-2">IVA 19%</th><th className="text-right py-1 px-2">Total con AIU + IVA</th><th className="py-1 px-2"></th></tr></thead>
                   <tbody>
-                    <AiuFilaProveedor key={g.k} nombre={nombreProv(primera)} subtotal={subtotalGrupo} aiuGuardado={primera.aiu} aiuItem={null} usaDelItem={false} aplicada={false} eligio={false} editable={editable} onCommit={(aiu) => guardarAiuGeneral(g.k, aiu)} />
+                    <AiuFilaProveedor key={g.k} nombre={nombreProv(primera)} subtotal={subtotalGrupo} subtotalSinIva={subtotalGrupoSinIva} aiuGuardado={primera.aiu} aiuItem={null} usaDelItem={false} aplicada={false} eligio={false} editable={editable} onCommit={(aiu) => guardarAiuGeneral(g.k, aiu)} />
                   </tbody>
                 </table>
               </div>
@@ -4900,6 +4926,7 @@ function AiuEditor({ solicitud, onGuardarItems, editable, proveedores = [], abie
                           key={c.id || i}
                           nombre={nombreProv(c) + (esGeneral(c) ? " · AIU general" : "")}
                           subtotal={scored[i].subtotal}
+                          subtotalSinIva={c.proveedorSinIva ? scored[i].subtotal : 0}
                           aiuGuardado={c.aiu}
                           aiuItem={it.aiu}
                           usaDelItem={!tieneAiuValores(c.aiu) && tieneAiuValores(it.aiu)}
@@ -7097,7 +7124,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           const previa = (c.id && previas.find((x) => x.id === c.id)) || previas.find((x) => x.proveedorId === c.proveedorId);
           const antes = previa ? precioFinalEfectivo(previa) : 0; const despues = precioFinalEfectivo(c);
           if (previa && Math.round(antes) !== Math.round(despues)) cambios.push(`Ítem ${numItem} «${nombreItem}», cotización de ${c.proveedorNombre || "proveedor"}: precio ${fmt(antes)} → ${fmt(despues)}`);
-          else if (!previa) cambios.push(`Ítem ${numItem} «${nombreItem}»: nueva cotización de ${c.proveedorNombre || "proveedor"} por ${fmt(despues)}`);
+          if (previa && !!previa.proveedorSinIva !== !!c.proveedorSinIva) cambios.push(`Ítem ${numItem} «${nombreItem}», cotización de ${proveedores.find((p) => p.id === c.proveedorId)?.nombre || c.proveedorNombre || "proveedor"}: se marcó que el proveedor ${c.proveedorSinIva ? "NO tiene" : "SÍ tiene"} IVA`);
+          if (!previa) cambios.push(`Ítem ${numItem} «${nombreItem}»: nueva cotización de ${c.proveedorNombre || "proveedor"} por ${fmt(despues)}`);
         });
       }
     });
@@ -7405,7 +7433,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
             <div className="text-sm text-slate-500 mt-1 flex items-center gap-3 flex-wrap"><span className="flex items-center gap-1"><Building2 size={13} /> {empresa?.nombre}</span><span>Área: {area?.nombre}{departamento && ` · Depto: ${departamento.nombre}`}</span><span>Solicitante: {solicitante?.nombre}</span><span className="flex items-center gap-1"><Calendar size={13} /> Est.: {solicitud.fechaEstimada || "—"}</span><span className="flex items-center gap-1"><Clock size={13} /> {diasTranscurridos(solicitud)} día{diasTranscurridos(solicitud) === 1 ? "" : "s"} {["completada", "rechazada"].includes(solicitud.status) ? "en total" : "en curso"}</span></div>
           </div>
           <div className="text-right">
-            <div className="text-xs text-slate-400">{solicitud.tipo === "servicio" ? (() => { const dd = desgloseSolicitud(solicitud); return dd.ivaUtilidad > 0 ? ((dd.administracion + dd.utilidad + dd.imprevistos) > 0 ? "Total solicitud (con AIU e IVA)" : "Total solicitud (con IVA 19%)") : "Total solicitud (sin IVA)"; })() : "Total solicitud (con IVA)"}</div>
+            <div className="text-xs text-slate-400">{solicitud.tipo === "servicio" ? (() => { const dd = desgloseSolicitud(solicitud); return dd.ivaUtilidad > 0 ? ((dd.administracion + dd.utilidad + dd.imprevistos) > 0 ? "Total solicitud (con AIU e IVA)" : "Total solicitud (con IVA 19%)") : "Total solicitud (sin IVA)"; })() : desgloseSolicitud(solicitud).iva > 0 ? "Total solicitud (con IVA)" : "Total solicitud (sin IVA)"}</div>
             <div className="text-xl font-semibold text-slate-800">{fmt(total)}</div>
             {requiereDireccion(total) && <Badge tone="amber">Requiere Dirección Financiera</Badge>}
             {requiereGerencia(total) && <div className="mt-1"><Badge tone="red">Requiere Gerencia</Badge></div>}
@@ -7643,7 +7671,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       {!comparativoBloqueado && ["cotizando", "comparativo", "aprobacion_financiera", "aprobacion_gerencia"].includes(solicitud.status) && (solicitud.tipo !== "compra" || solicitud.revisionCompras.estado === "aprobada") && puedeGestionarCotizaciones(currentUser) && (
         <SeccionColapsable titulo="Cargar hasta 3 cotizaciones por ítem (Compras)" descripcion={<>Si por error solo guardaste 1 o 2, puedes seguir agregando hasta 3 aquí mismo, incluso después de generar el cuadro comparativo — hasta que se cree la orden.</>} acciones={<button onClick={() => setMostrarCotGeneralCompras(true)} className="text-xs text-slate-600 font-medium flex items-center gap-1 border border-slate-200 rounded-md px-2 py-1"><FileText size={13} /> Cotización general</button>} abierto={fases.abierto("cotizaciones")} onToggle={() => fases.alternar("cotizaciones")}>
           {mostrarCotGeneralCompras && (
-            <CotizacionGeneralForm servicio={solicitud.tipo === "servicio"} items={solicitud.items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneralCompras} onCerrar={() => setMostrarCotGeneralCompras(false)} />
+            <CotizacionGeneralForm preguntarIva servicio={solicitud.tipo === "servicio"} items={solicitud.items} proveedores={proveedores} guardarProveedor={guardarProveedor} onAplicar={aplicarCotizacionGeneralCompras} onCerrar={() => setMostrarCotGeneralCompras(false)} />
           )}
           <BannerMotivoComun texto={notaComunProveedorUnico(solicitud.items)} />
           <ControlExpandirTodo n={solicitud.items.length} onTodos={abCot.todos} />
