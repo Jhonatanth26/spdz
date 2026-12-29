@@ -851,7 +851,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v162";
+const VERSION_APP = "novedades v163";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -5442,10 +5442,10 @@ function HistorialCambiosOrden({ solicitud }) {
   ];
   if (!entradas.length) return null;
   const cuando = (f) => (f && f.length > 10 ? new Date(f).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }) : f || "");
-  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características" };
-  // unidad y características las corrige Compras aunque nunca haya existido una orden: en ese caso el título no habla de la orden
-  const soloItems = entradas.every((e) => ["unidad", "detalles"].includes(e.tipo));
-  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue" };
+  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características", agregado: "Ítem agregado" };
+  // Compras corrige unidad y características, y agrega ítems, aunque nunca haya existido una orden: en ese caso el título no habla de la orden
+  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado"].includes(e.tipo));
+  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue", agregado: "green" };
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="historial-cambios-orden">
       <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> {soloItems ? "Cambios de Compras a los ítems" : "Historial de cambios de la orden"}</div>
@@ -6723,7 +6723,8 @@ function AgregarItemForm({ tipo, itemsCatalogo, onAgregar }) {
   const guardar = () => {
     if (!f.nombre.trim()) { alert("Escribe o elige el nombre del ítem."); return; }
     if (!(parseFloat(f.cantidad) > 0)) { alert("La cantidad debe ser mayor que cero."); return; }
-    onAgregar({ id: nextId(), itemCatalogoId: f.itemCatalogoId, nombre: f.nombre.trim(), detalles: f.detalles.trim(), cantidad: parseFloat(f.cantidad), unidad: f.unidad, precioEstimado: f.precioEstimado, moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: f.ivaEstimado, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, cotizaciones: [], cotizacionSeleccionada: null, observacionSeleccion: "" });
+    const agregado = onAgregar({ id: nextId(), itemCatalogoId: f.itemCatalogoId, nombre: f.nombre.trim(), detalles: f.detalles.trim(), cantidad: parseFloat(f.cantidad), unidad: f.unidad, precioEstimado: f.precioEstimado, moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: f.ivaEstimado, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, cotizaciones: [], cotizacionSeleccionada: null, observacionSeleccion: "" });
+    if (agregado === false) return; // no se confirmó: se conserva lo escrito
     setF(vacio); setAbierto(false);
   };
   if (!abierto) return <button type="button" onClick={() => setAbierto(true)} className="text-xs text-indigo-600 font-medium flex items-center gap-1 border border-dashed border-indigo-300 rounded-md px-3 py-1.5 hover:bg-indigo-50"><Plus size={13} /> Agregar un ítem que faltaba</button>;
@@ -6776,9 +6777,42 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const enCambioDeOrden = ["cotizando", "comparativo"].includes(solicitud.status) && (solicitud.ocEnviada?.historialOrdenes || []).some((o) => o.estadoOrden === "cambiada");
   const puedeAjustarCantidades = enCambioDeOrden && puedeGestionarCotizaciones(currentUser);
   // el solicitante (o quien puede reabrir) puede agregar o quitar ítems mientras la solicitud está en aprobación / corrección
-  // solo el solicitante de ESA solicitud agrega o quita ítems (Compras, Finanzas, Administrador no): si falta alguno, se rechaza y el solicitante lo agrega
+  // en ese paso solo el solicitante de ESA solicitud agrega o quita ítems. Compras puede AGREGAR (no quitar) después, mientras cotiza: ver agregarItemCompras
   const puedeAgregarItems = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
   const agregarItemSol = (nuevo) => { patch({ items: [...solicitud.items, nuevo] }); mostrarToast(`Ítem agregado: ${nuevo.nombre}`); };
+  // Compras agrega un ítem mientras cotiza o en el cuadro comparativo: queda en el historial qué ítem fue y quién lo agregó
+  const agregarItemCompras = (nuevo) => {
+    // proveedores que conservan una orden vigente (la solicitud se reabrió por el cambio en la orden de otro proveedor): esa orden no se rehace
+    const conOrden = (solicitud.ocEnviada?.ordenesProveedor || []).filter((o) => o.archivoOriginalUrl || o.archivoFirmadoUrl).map((o) => o.proveedorNombre).filter(Boolean);
+    if (conOrden.length && !window.confirm(`Ya hay una orden vigente de: ${conOrden.join(", ")}. Esa orden no se vuelve a generar, así que NO incluiría el ítem nuevo.\n\nCotiza «${nuevo.nombre}» con otro proveedor. ¿Agregar el ítem?`)) return false;
+    let id = nuevo.id;
+    while (solicitud.items.some((x) => String(x.id) === String(id))) id = nextId();
+    const est = parseFloat(nuevo.precioEstimado) > 0 ? `, precio estimado ${fmt(parseFloat(nuevo.precioEstimado))}` : "";
+    const director = directorDelArea(solicitud.areaId, usuarios);
+    const avisar = director && director.id !== currentUser.id ? director : null;
+    const guardado = patch({
+      items: [...solicitud.items, { ...nuevo, id }],
+      ocEnviada: registrarCambio(`Ítem ${solicitud.items.length + 1} «${nuevo.nombre}» agregado: ${nuevo.cantidad} ${nuevo.unidad}${est}`, "agregado", id),
+    });
+    // el director ya aprobó la solicitud: se le avisa (campana y correo), pero no tiene que aprobar de nuevo
+    const detalle = `«${nuevo.nombre}» (${nuevo.cantidad} ${nuevo.unidad}${est})`;
+    anunciar(`Ítem agregado a ${solicitud.folio}: ${nuevo.nombre}. Falta cargarle su cotización.${avisar ? ` Se avisó a ${avisar.nombre}.` : director ? "" : " El área no tiene director asignado: no se avisó a nadie."}`, avisar ? [avisar] : [], `${currentUser.nombre} (${currentUser.rol}) agregó un ítem a la solicitud ${solicitud.folio}: ${detalle}. Es solo informativo.`);
+    if (avisar?.email) guardado.then((err) => {
+      if (err) return; // si la base no guardó el ítem, no se envía el correo
+      enviarCorreo(
+        avisar.email,
+        `Compras agregó un ítem a la solicitud ${solicitud.folio}`,
+        plantillaCorreo({
+          empresas: empresa ? [empresa] : [],
+          titulo: `Se agregó un ítem a la solicitud ${solicitud.folio}`,
+          saludo: `Hola ${avisar.nombre},`,
+          parrafos: [`<b>${escaparHtml(currentUser.nombre)}</b> (${escaparHtml(currentUser.rol)}) agregó un ítem a una solicitud de tu área que ya estaba aprobada. Este aviso es informativo: no tienes que aprobarla de nuevo.`],
+          datos: [["Solicitud", solicitud.folio], ["Ítem agregado", nuevo.nombre], ["Cantidad", `${nuevo.cantidad} ${nuevo.unidad}`], ["Precio estimado", parseFloat(nuevo.precioEstimado) > 0 ? fmt(parseFloat(nuevo.precioEstimado)) : ""], ["Características", nuevo.detalles], ["Empresa", empresa?.nombre], ["Área", area?.nombre], ["Objetivo", solicitud.objetivo]].filter((d) => d[1]),
+          boton: { texto: "Ver la solicitud", url: `${URL_APP}#/solicitud/${encodeURIComponent(solicitud.folio)}` },
+        })
+      );
+    });
+  };
   const quitarItemSol = (it) => {
     if (solicitud.items.length <= 1) { alert("La solicitud necesita al menos un ítem."); return; }
     if (!window.confirm(`¿Quitar el ítem «${it.nombre}» de la solicitud?`)) return;
@@ -6975,6 +7009,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const seleccionSinJustificar = solicitud.items.some((i) => (i.cotizaciones || []).length > 1 && i.cotizacionSeleccionada !== null && i.cotizacionSeleccionada !== undefined && i.cotizacionSeleccionada !== mejorCotizacionIdx(i.cotizaciones, i.cantidad, solicitud.tipo === "servicio", i.aiu) && !String(i.observacionSeleccion || "").trim());
   const aiuFaltante = solicitud.tipo === "servicio" && solicitud.items.some((i) => (i.cotizaciones || []).some((c) => !aiuCompleto(c.aiu) && !aiuCompleto(i.aiu)));
   const todasCotizadas = !aiuFaltante && solicitud.items.every((i) => i.cotizaciones.length > 0 && i.cotizaciones.every((c) => c.proveedorId || (c.proveedorNombre || "").trim()) && !cotizacionUnicaSinJustificar(i) && !itemConPrecioInvalido(i));
+  // Compras agregó un ítem estando ya en el cuadro comparativo: no se envía a aprobación hasta que todo quede cotizado (si no, saldría de la orden)
+  const faltaCotizarAgregado = solicitud.status === "comparativo" && !todasCotizadas && (solicitud.ocEnviada?.cambiosLog || []).some((l) => l.tipo === "agregado");
+  const revisaCotizaciones = solicitud.status === "cotizando" || faltaCotizarAgregado;
   const comparativoBloqueado = ["orden", "oc_enviada", "recepcion", "completada"].includes(solicitud.status);
   const patch = (fields) => {
     if (fields.items) {
@@ -7246,6 +7283,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     if (s === "aprobacion_director") { marcarPrioridadAlta(solicitud.folio, prioridadSel === "Alto"); patch({ status: "cotizando", prioridad: prioridadSel, firmas: { ...solicitud.firmas, director: firmar() }, historialEstados: empujarHistorial("cotizando"), notificaciones: notificar(`Correo simulado a Compras: solicitud ${solicitud.folio} aprobada, lista para cotizar.`) }); anunciar(`✓ Solicitud ${solicitud.folio} aprobada como director de área — enviada a Compras para cotizar`, [...usuariosDeRol("Compras"), solicitante], `La solicitud ${solicitud.folio} ya está aprobada por ${currentUser.nombre} y lista para cotizar.`); }
     else if (s === "cotizando" && todasCotizadas) { patch({ status: "comparativo", historialEstados: empujarHistorial("comparativo") }); anunciar(`Cuadro comparativo de ${solicitud.folio} generado. Falta un último paso: revísalo y pulsa el botón del final para enviarla a aprobación.`, [], "", "alerta", { duracion: 9000, onClick: () => setTimeout(irAlBotonPrincipal, 50) }); setTimeout(irAlBotonPrincipal, 400); }
     else if (s === "comparativo") {
+      if (faltaCotizarAgregado) { mostrarToast("Falta completar la cotización del ítem que se agregó.", "alerta"); return; }
       const sinConfirmar = proveedoresSinConfirmar(solicitud, proveedores);
       if (sinConfirmar.length) mostrarToast(textoProveedoresSinConfirmar(sinConfirmar), "alerta", { duracion: 9000 }); // solo avisa: no bloquea
       if (seleccionSinJustificar) { mostrarToast("Falta la justificación de elegir un proveedor que no es el recomendado por el sistema (en el cuadro comparativo).", "alerta", { duracion: 7000 }); return; }
@@ -7410,9 +7448,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           {mostrarObservacion && (<div><label className="text-xs font-medium text-slate-500">Observación de aprobación (opcional)</label><textarea value={observacion} onChange={(e) => setObservacion(e.target.value)} rows={2} className="w-full mt-1 border border-slate-200 rounded-lg px-3 py-2 text-sm resize-none" placeholder="Comentarios sobre esta aprobación..." /></div>)}
           {(() => {
             const motivos = [];
-            if (solicitud.status === "cotizando" && !solicitud.items.every((i) => i.cotizaciones.length > 0)) motivos.push("Falta cargar al menos una cotización para cada ítem.");
-            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { if (i.cotizaciones.length > 0 && cotizacionUnicaSinJustificar(i)) motivos.push(`Ítem ${idx + 1}: falta el comentario de por qué solo se cotizó con un proveedor.`); });
-            if (solicitud.status === "cotizando") solicitud.items.forEach((i, idx) => { (i.cotizaciones || []).forEach((c) => erroresPrecioCotizacion(i, c).forEach((e) => motivos.push(`Ítem ${idx + 1}: ${e.texto}`))); });
+            if (revisaCotizaciones && !solicitud.items.every((i) => i.cotizaciones.length > 0)) motivos.push("Falta cargar al menos una cotización para cada ítem.");
+            if (revisaCotizaciones) solicitud.items.forEach((i, idx) => { if (i.cotizaciones.length > 0 && cotizacionUnicaSinJustificar(i)) motivos.push(`Ítem ${idx + 1}: falta el comentario de por qué solo se cotizó con un proveedor.`); });
+            if (revisaCotizaciones) solicitud.items.forEach((i, idx) => { (i.cotizaciones || []).forEach((c) => erroresPrecioCotizacion(i, c).forEach((e) => motivos.push(`Ítem ${idx + 1}: ${e.texto}`))); });
             if (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) motivos.push("Falta confirmar el plan de pagos de cada ítem.");
             if (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) motivos.push("Falta que Dirección Financiera firme la orden de uno o más proveedores.");
             if (solicitud.status === "recepcion") {
@@ -7450,8 +7488,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           )}
           <div className="flex gap-2 justify-end">
             {currentUser.rol !== "Consulta de órdenes" && <button onClick={() => setRechazando((v) => !v)} className="px-4 py-2 rounded-lg text-sm text-rose-600 border border-rose-200 flex items-center gap-1"><XCircle size={15} /> Rechazar</button>}
-            {solicitud.status === "cotizando" && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
-            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "aprobacion_director" && !prioridadSel) || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
+            {revisaCotizaciones && aiuFaltante && <span className="text-[11px] text-amber-700 mr-2">Faltan los % de AIU (Admón., Utilidad, Imprevistos) de alguna cotización — digítalos en «Costos indirectos (AIU)». Si es 0, escribe 0.</span>}
+            <button id="boton-accion-principal" onClick={avanzar} disabled={guardandoSol || (solicitud.status === "aprobacion_director" && !prioridadSel) || (solicitud.status === "cotizando" && !todasCotizadas) || (solicitud.status === "comparativo" && seleccionSinJustificar) || faltaCotizarAgregado || (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) || (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) || (solicitud.status === "recepcion" && (!solicitud.recepcion.recibidoSatisfaccion || !evaluacionCompleta(solicitud)))} className="px-4 py-2 rounded-lg text-sm bg-indigo-600 text-white font-medium disabled:opacity-40 flex items-center gap-1">{accionLabel(solicitud, total)} <ChevronRight size={15} /></button>
           </div>
         </div>
       )}
@@ -7692,6 +7730,12 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         </table>
         </div>
         {puedeAgregarItems && <div className="mt-2"><AgregarItemForm tipo={solicitud.tipo} itemsCatalogo={itemsCatalogo} onAgregar={agregarItemSol} /></div>}
+        {puedeCorregirItems && (
+          <div className="mt-2">
+            <AgregarItemForm tipo={solicitud.tipo} itemsCatalogo={itemsCatalogo} onAgregar={agregarItemCompras} />
+            <div className="text-[10px] text-slate-400 mt-0.5">Compras: el ítem y tu nombre quedan en el historial y se le avisa al director del área. Después cárgale su cotización.</div>
+          </div>
+        )}
       </SeccionColapsable>
 
       {(currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser) || puedeGestionarCotizaciones(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && (
