@@ -482,7 +482,9 @@ function aiuYIvaServicio(subtotal, cotizacion, itemAiu) {
   const adm = subtotal * (parseFloat(aiu.administracionPct) || 0) / 100;
   const util = subtotal * (parseFloat(aiu.utilidadPct) || 0) / 100;
   const imprev = subtotal * (parseFloat(aiu.imprevistosPct) || 0) / 100;
-  const iva = cotizacion?.proveedorSinIva ? 0 : sinAiu ? subtotal * 0.19 : util * 0.19;
+  // ivaQuitado: Compras quitó el IVA de un ítem que aún NO tiene cotización (vive en el AIU del ítem; con cotizaciones manda proveedorSinIva)
+  const ivaQuitado = !!(cotizacion ? aiuCot : itemAiu)?.ivaQuitado;
+  const iva = cotizacion?.proveedorSinIva || ivaQuitado ? 0 : sinAiu ? subtotal * 0.19 : util * 0.19;
   return { aiu, sinAiu, adm, util, imprev, iva, total: subtotal + adm + util + imprev + iva };
 }
 function totalConAiuCotizacion(desglose, cotizacion, itemAiu) {
@@ -851,7 +853,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v165";
+const VERSION_APP = "novedades v166";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -2089,6 +2091,7 @@ async function construirBorrador(s, mantenerPrecios) {
   for (const it of s.items || []) {
     const { cotizacionSeleccionada, observacionSeleccion, pagos, pagosSugeridos, pagosConfirmados, pagosConfirmadosPor, fotos, cotizaciones, ...resto } = it;
     const nuevo = { ...resto, id: nextId(), cotizacionSeleccionada: null, observacionSeleccion: "", fotos: [], cotizaciones: [] };
+    if (nuevo.aiu?.ivaQuitado) { const { ivaQuitado: _q, ...aiuLimpio } = nuevo.aiu; nuevo.aiu = aiuLimpio; } // la copia arranca con el IVA normal
     if (mantenerPrecios) {
       nuevo.cotizaciones = (cotizaciones || []).map((c) => { const { pagos: _p, ...cr } = c; return { ...cr, id: idCotizacion(), copiadaDe: origen }; });
     } else {
@@ -4219,6 +4222,14 @@ function PlanPagoCotizacion({ pagos, total, onChange, etiqueta, titulo, sinPagoU
 
 // ¿el valor unitario que se ve en la tabla ES el precio de la cotización? Con descuento, otra moneda, equivalencia o $0 es un cálculo: se cambia en la cotización
 function precioEditableEnTabla(c, unidad) { return !c.sinCosto && cotizadaEnUnidad(c, unidad) && (!c.moneda || c.moneda === "COP") && !(parseFloat(c.descuentoValor) > 0) && !(parseFloat(c.precioFinal) > 0); }
+// IVA vigente de un ítem: qué porcentaje aplica («0» = sin IVA), cuánto vale y de qué cotización sale. `bloqueado`: la orden de servicio se creó sin IVA ni AIU
+function ivaDeItem(it, servicio) {
+  const cot = it.cotizaciones?.length ? it.cotizaciones[idxCotizacionActiva(it, servicio)] || null : null;
+  const d = desgloseItem(it, servicio);
+  if (!servicio) return { cot, bloqueado: false, monto: d.iva, valor: String(cot ? (cot.proveedorSinIva ? 0 : parseFloat(cot.ivaPct ?? 19) || 0) : parseFloat(it.ivaEstimado ?? 19) || 0) };
+  const r = aiuYIvaServicio(d.subtotal, cot, it.aiu);
+  return { cot, bloqueado: !!r.sinIva, monto: r.iva, valor: r.sinIva || (cot ? cot.proveedorSinIva : it.aiu?.ivaQuitado) ? "0" : "19", sobre: r.sinAiu ? "el costo directo" : "la utilidad" };
+}
 // valor unitario editable en la tabla de ítems: se aplica al salir del campo o con Enter (no en cada tecla)
 function ValorUnitarioEditable({ valor, nota, etiqueta, onCambiar }) {
   const [txt, setTxt] = useState(valor);
@@ -4264,7 +4275,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     else alert("No se pudo obtener la tasa de cambio automática. Ingrésala manualmente.");
   };
   const cambiarMoneda = (i, moneda) => { update(i, "moneda", moneda); if (moneda !== "COP") actualizarTasaAutomatica(i, moneda); };
-  const addCot = () => cots.length < 3 && setCots([...cots, { id: idCotizacion(), proveedorId: "", proveedorNombre: "", unidadCotizada: item.unidad, factorConversion: 1, precioUnitario: item.precioEstimado || "", precioFinal: "", moneda: item.moneda || "COP", tasaCambio: item.tasaCambio || 1, descuentoTipo: "porcentaje", descuentoValor: "", diasEntrega: "", condicionesScore: 5, ivaPct: sinIva ? 0 : (item.ivaEstimado ?? 19), aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, pagos: null, archivoNombre: "" }]);
+  const addCot = () => cots.length < 3 && setCots([...cots, { id: idCotizacion(), proveedorId: "", proveedorNombre: "", unidadCotizada: item.unidad, factorConversion: 1, precioUnitario: item.precioEstimado || "", precioFinal: "", moneda: item.moneda || "COP", tasaCambio: item.tasaCambio || 1, descuentoTipo: "porcentaje", descuentoValor: "", diasEntrega: "", condicionesScore: 5, ivaPct: sinIva ? 0 : (item.ivaEstimado ?? 19), ...(sinIva && item.aiu?.ivaQuitado ? { proveedorSinIva: true } : {}), aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "" }, pagos: null, archivoNombre: "" }]);
   const removeCot = (i) => {
     const c = cots[i];
     const nombre = c.proveedorId ? "" : (c.proveedorNombre || "");
@@ -4293,23 +4304,27 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   // un cambio de unidad o características hecho mientras tanto
   const onGuardarActual = useRef(onGuardar);
   onGuardarActual.current = onGuardar;
-  // si Compras cambia el precio desde la tabla de ítems con este formulario abierto, se refleja aquí (si no, el siguiente guardado
-  // automático devolvería el precio viejo). Lo que envió este mismo formulario se ignora, para no pisar lo que se está escribiendo.
-  const preciosEnviados = useRef({});
-  const preciosVistos = useRef(null);
-  const clavePrecios = (item.cotizaciones || []).map((c) => `${c.id}:${c.precioUnitario}`).join("|");
+  // si Compras cambia el precio o el IVA desde la tabla de ítems con este formulario abierto, se refleja aquí (si no, el siguiente guardado
+  // automático devolvería el valor viejo). Lo que envió este mismo formulario se ignora, para no pisar lo que se está escribiendo.
+  const huella = (c) => ({ precioUnitario: parseFloat(c.precioUnitario) || 0, proveedorSinIva: !!c.proveedorSinIva, ivaPct: parseFloat(c.ivaPct ?? 19) || 0 });
+  const enviados = useRef({});
+  const vistos = useRef(null);
+  const claveTabla = JSON.stringify((item.cotizaciones || []).map((c) => [c.id, huella(c)]));
   useEffect(() => {
-    const actuales = Object.fromEntries((item.cotizaciones || []).filter((c) => c.id).map((c) => [c.id, c.precioUnitario]));
-    const vistos = preciosVistos.current;
-    preciosVistos.current = actuales;
-    if (!vistos) return;
-    const igual = (a, b) => (parseFloat(a) || 0) === (parseFloat(b) || 0);
-    const deAfuera = Object.keys(actuales).filter((id) => id in vistos && !igual(vistos[id], actuales[id]) && !(id in preciosEnviados.current && igual(preciosEnviados.current[id], actuales[id])));
-    if (!deAfuera.length) return;
-    deAfuera.forEach((id) => { preciosEnviados.current[id] = actuales[id]; });
-    setCots((prev) => prev.map((c) => (deAfuera.includes(c.id) ? { ...c, precioUnitario: actuales[c.id] } : c)));
+    const conId = (item.cotizaciones || []).filter((c) => c.id);
+    const antes = vistos.current;
+    vistos.current = Object.fromEntries(conId.map((c) => [c.id, huella(c)]));
+    if (!antes) return;
+    const cambios = {};
+    conId.forEach((c) => {
+      const h = huella(c), v = antes[c.id], e = enviados.current[c.id];
+      if (!v || JSON.stringify(h) === JSON.stringify(e)) return;
+      const campos = Object.keys(h).filter((k) => h[k] !== v[k]);
+      if (campos.length) { cambios[c.id] = Object.fromEntries(campos.map((k) => [k, c[k]])); enviados.current[c.id] = h; }
+    });
+    if (Object.keys(cambios).length) setCots((prev) => prev.map((c) => (cambios[c.id] ? { ...c, ...cambios[c.id] } : c)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clavePrecios]);
+  }, [claveTabla]);
   // AIU vigente de una cotización: el que está guardado en la solicitud (se edita en el panel de AIU), no la copia local
   const aiuDe = (c) => {
     const previas = item.cotizaciones || [];
@@ -4341,7 +4356,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     const incompletas = cots.filter((c) => !((c.proveedorId || c.proveedorNombre) && c.precioUnitario) && (c.archivoNombre || c.proveedorId || (c.proveedorNombre || "").trim() || c.precioUnitario)).length;
     // el guardado automático espera a que se deje de escribir (0,6 s): antes guardaba en CADA tecla y la pantalla parpadeaba mientras se
     // corregía un precio. Si se cierra la pantalla antes de ese tiempo, se guarda de inmediato al salir.
-    pendienteAuto.current = () => { validas.forEach((c) => { if (c.id) preciosEnviados.current[c.id] = c.precioUnitario; }); onGuardarActual.current(item.id, validas, incompletas); };
+    pendienteAuto.current = () => { validas.forEach((c) => { if (c.id) enviados.current[c.id] = huella(c); }); onGuardarActual.current(item.id, validas, incompletas); };
     clearTimeout(temporizadorAuto.current);
     temporizadorAuto.current = setTimeout(() => { const f = pendienteAuto.current; pendienteAuto.current = null; if (f) f(); }, 600);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5481,10 +5496,10 @@ function HistorialCambiosOrden({ solicitud }) {
   ];
   if (!entradas.length) return null;
   const cuando = (f) => (f && f.length > 10 ? new Date(f).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }) : f || "");
-  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características", agregado: "Ítem agregado" };
-  // Compras corrige unidad, cantidad, valor unitario y características, y agrega ítems, aunque nunca haya existido una orden: en ese caso el título no habla de la orden
-  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado", "cantidad", "precio"].includes(e.tipo));
-  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue", agregado: "green" };
+  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características", agregado: "Ítem agregado", iva: "IVA" };
+  // Compras corrige unidad, cantidad, valor unitario, IVA y características, y agrega ítems, aunque nunca haya existido una orden: en ese caso el título no habla de la orden
+  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado", "cantidad", "precio", "iva"].includes(e.tipo));
+  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue", agregado: "green", iva: "blue" };
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="historial-cambios-orden">
       <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> {soloItems ? "Cambios de Compras a los ítems" : "Historial de cambios de la orden"}</div>
@@ -6895,6 +6910,31 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     const iNueva = idxCotizacionActiva(itemNuevo, servicio);
     if (iNueva !== iAct) mostrarToast(`Con ese precio, la cotización recomendada del ítem ${idx + 1} pasó a ser la de ${nombreDe(cots[iNueva])}: la tabla muestra ahora ese valor.`, "alerta", { duracion: 9000 });
   };
+  // Compras quita o pone el IVA de un ítem. Con cotizaciones es el MISMO dato del check «El proveedor tiene IVA» de la cotización que da
+  // valor al ítem; sin cotizaciones es el IVA estimado del ítem (en servicios, el IVA que se calcula sobre la Utilidad o el Costo Directo).
+  const cambiarIvaItem = (it, idx, valor) => {
+    const servicio = solicitud.tipo === "servicio";
+    const antes = ivaDeItem(it, servicio);
+    if (valor === antes.valor) return;
+    const pct = parseFloat(valor) || 0;
+    const texto = (v) => (v === "0" ? "sin IVA" : servicio ? "con IVA" : `IVA ${v}%`);
+    let nuevo, detalle;
+    if (antes.cot) {
+      const nombreDe = (c) => proveedores.find((p) => p.id === c?.proveedorId)?.nombre || c?.proveedorNombre || "proveedor";
+      if (!window.confirm(`Vas a dejar ${texto(valor)} la cotización de ${nombreDe(antes.cot)} para «${it.nombre}». El total de la solicitud se recalcula.${it.cotizaciones.length > 1 ? "\n\nLas cotizaciones de los otros proveedores no cambian." : ""} ¿Continuar?`)) return;
+      const cots = it.cotizaciones.map((c) => (c === antes.cot ? { ...c, proveedorSinIva: pct === 0, ivaPct: servicio ? 0 : pct } : c));
+      nuevo = { ...it, cotizaciones: cots };
+      Object.assign(nuevo, reconciliarSeleccion(nuevo, cots, servicio));
+      detalle = `, cotización de ${nombreDe(antes.cot)}`;
+      const iAct = it.cotizaciones.indexOf(antes.cot), iNueva = idxCotizacionActiva(nuevo, servicio);
+      if (iNueva !== iAct) mostrarToast(`Con ese cambio, la cotización recomendada del ítem ${idx + 1} pasó a ser la de ${nombreDe(cots[iNueva])}: la tabla muestra ahora ese valor.`, "alerta", { duracion: 9000 });
+    } else {
+      nuevo = servicio ? { ...it, aiu: { ...(it.aiu || solicitud.aiu || {}), ivaQuitado: pct === 0 } } : { ...it, ivaEstimado: pct };
+      detalle = "";
+    }
+    patch({ items: solicitud.items.map((x) => (x.id === it.id ? nuevo : x)), ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»${detalle}: ${texto(antes.valor)} → ${texto(valor)}`, "iva", it.id) });
+    mostrarToast(`Ítem ${idx + 1}: ${texto(valor)}`);
+  };
   // Compras corrige la unidad de medida. La cantidad NO cambia. Las cotizaciones hechas en la misma unidad pasan a la nueva (el total no se
   // mueve); si alguna tiene una equivalencia (p. ej. 1 kilo = 2,2 libras) no se deja cambiar, porque esa cuenta quedaría mal.
   const cambiarUnidadItem = (it, idx, nueva) => {
@@ -7690,7 +7730,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         )}
         <BannerMotivoComun texto={notaComunProveedorUnico(solicitud.items)} />
         <div className="overflow-x-auto">
-        <table className="w-full text-sm mb-2 min-w-[880px]">
+        <table className="w-full text-sm mb-2 min-w-[980px]">
           <thead className="text-slate-400 text-xs">
             <tr>
               <th className="text-left py-1.5 pr-2 w-8">#</th>
@@ -7698,7 +7738,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
               <th className="text-right py-1.5 px-2 whitespace-nowrap w-20">Cantidad</th>
               <th className="text-right py-1.5 px-2 whitespace-nowrap w-20">Unidad</th>
               <th className="text-right py-1.5 px-2 whitespace-nowrap w-28">Valor unitario</th>
-              <th className="text-right py-1.5 px-2 whitespace-nowrap w-28">Total ítem</th>
+              <th className="text-right py-1.5 px-2 whitespace-nowrap w-28">Total ítem<div className="font-normal text-[10px]">antes de IVA</div></th>
+              <th className="text-right py-1.5 px-2 whitespace-nowrap w-28">IVA</th>
               <th className="text-left py-1.5 px-2 whitespace-nowrap w-40">Cotizaciones</th>
               <th className="w-10"></th>
             </tr>
@@ -7712,6 +7753,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           const d = desgloseItem(it, solicitud.tipo === "servicio");
           const unitario = parseFloat(it.cantidad) > 0 ? d.subtotal / parseFloat(it.cantidad) : 0;
           const cotActiva = it.cotizaciones?.length ? it.cotizaciones[idxCotizacionActiva(it, solicitud.tipo === "servicio")] : null;
+          const ivaIt = ivaDeItem(it, solicitud.tipo === "servicio");
           const cotConArchivo = (it.cotizaciones || []).filter((c) => c.archivoNombre);
           const puedeEditarFotos = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
           const puedeAjustarEstimado = (currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && (it.cotizaciones?.length > 0);
@@ -7774,6 +7816,17 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                 )}
               </td>
               <td className="py-2 px-2 text-right font-medium whitespace-nowrap">{d.subtotal > 0 ? fmt(d.subtotal) : "—"}</td>
+              <td className="py-2 px-2 text-right whitespace-nowrap text-xs">
+                {puedeCorregirItems && !ivaIt.bloqueado ? (
+                  <select value={ivaIt.valor} onChange={(e) => cambiarIvaItem(it, idx, e.target.value)} aria-label={`IVA del ítem ${idx + 1}`} className="w-24 border border-indigo-300 rounded-md px-1 py-1 text-xs bg-white">
+                    <option value="0">Sin IVA</option>
+                    {solicitud.tipo === "servicio" ? <option value="19">Con IVA</option> : [...new Set([5, 19, parseFloat(ivaIt.valor)])].filter((v) => v > 0).map((v) => <option key={v} value={String(v)}>IVA {v}%</option>)}
+                  </select>
+                ) : ivaIt.valor === "0" ? "Sin IVA" : `IVA ${ivaIt.valor}%`}
+                {ivaIt.monto > 0 && <div className="text-[10px] text-slate-500 mt-0.5">{fmt(ivaIt.monto)}</div>}
+                {puedeCorregirItems && ivaIt.bloqueado && <div className="text-[10px] text-slate-400 mt-0.5 whitespace-normal">Se marcó al crear la orden</div>}
+                {puedeCorregirItems && solicitud.tipo === "servicio" && ivaIt.valor !== "0" && <div className="text-[10px] text-slate-400 whitespace-normal">19% sobre {ivaIt.sobre}</div>}
+              </td>
               <td className="py-2 px-2">
                 {cotConArchivo.length ? (
                   <div className="flex flex-col gap-1">
