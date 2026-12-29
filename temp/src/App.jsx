@@ -851,7 +851,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v161";
+const VERSION_APP = "novedades v162";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4214,6 +4214,8 @@ function PlanPagoCotizacion({ pagos, total, onChange, etiqueta, titulo, sinPagoU
   );
 }
 
+// ¿la cotización está en la misma unidad del ítem, sin equivalencia de por medio?
+function cotizadaEnUnidad(c, unidad) { return (c.unidadCotizada || unidad) === unidad && (parseFloat(c.factorConversion) || 1) === 1; }
 function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compacto, opcionalTitulo, sinIva, tinte, registro }) {
   // en una solicitud duplicada, las cotizaciones copiadas se muestran abiertas para que se vean (y se pueda agregar un proveedor nuevo)
   const [abierto, setAbierto] = useState(!compacto || (item.cotizaciones || []).some((c) => c.copiadaDe));
@@ -4256,6 +4258,19 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     if (faltan.length) setCots((prev) => [...prev, ...faltan.map(migrarPrecioFinal)].slice(0, 3));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsExternos]);
+  // si Compras cambia la unidad del ítem con este formulario abierto, las filas en la unidad anterior pasan a la nueva
+  // (si no, el siguiente guardado automático devolvería la unidad vieja a la cotización)
+  const unidadPrevia = useRef(item.unidad);
+  useEffect(() => {
+    const antes = unidadPrevia.current;
+    if (antes === item.unidad) return;
+    unidadPrevia.current = item.unidad;
+    setCots((prev) => prev.map((c) => (cotizadaEnUnidad(c, antes) ? { ...c, unidadCotizada: item.unidad } : c)));
+  }, [item.unidad]);
+  // el guardado automático usa siempre la versión más reciente de la solicitud: si no, un guardado pendiente podría deshacer
+  // un cambio de unidad o características hecho mientras tanto
+  const onGuardarActual = useRef(onGuardar);
+  onGuardarActual.current = onGuardar;
   // AIU vigente de una cotización: el que está guardado en la solicitud (se edita en el panel de AIU), no la copia local
   const aiuDe = (c) => {
     const previas = item.cotizaciones || [];
@@ -4287,7 +4302,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     const incompletas = cots.filter((c) => !((c.proveedorId || c.proveedorNombre) && c.precioUnitario) && (c.archivoNombre || c.proveedorId || (c.proveedorNombre || "").trim() || c.precioUnitario)).length;
     // el guardado automático espera a que se deje de escribir (0,6 s): antes guardaba en CADA tecla y la pantalla parpadeaba mientras se
     // corregía un precio. Si se cierra la pantalla antes de ese tiempo, se guarda de inmediato al salir.
-    pendienteAuto.current = () => onGuardar(item.id, validas, incompletas);
+    pendienteAuto.current = () => onGuardarActual.current(item.id, validas, incompletas);
     clearTimeout(temporizadorAuto.current);
     temporizadorAuto.current = setTimeout(() => { const f = pendienteAuto.current; pendienteAuto.current = null; if (f) f(); }, 600);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5427,16 +5442,18 @@ function HistorialCambiosOrden({ solicitud }) {
   ];
   if (!entradas.length) return null;
   const cuando = (f) => (f && f.length > 10 ? new Date(f).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }) : f || "");
-  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio" };
-  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue" };
+  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características" };
+  // unidad y características las corrige Compras aunque nunca haya existido una orden: en ese caso el título no habla de la orden
+  const soloItems = entradas.every((e) => ["unidad", "detalles"].includes(e.tipo));
+  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue" };
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="historial-cambios-orden">
-      <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> Historial de cambios de la orden</div>
+      <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> {soloItems ? "Cambios de Compras a los ítems" : "Historial de cambios de la orden"}</div>
       <ul className="space-y-1.5">
         {entradas.map((e) => (
           <li key={e.id} className="text-xs text-amber-900 flex items-start gap-2">
             <Badge tone={TONO_[e.tipo] || "amber"}>{ETIQ[e.tipo] || "Cambio"}</Badge>
-            <span className="flex-1">{e.texto}<span className="text-amber-700"> — {e.usuario}{cuando(e.fecha) ? `, ${cuando(e.fecha)}` : ""}</span></span>
+            <span className="flex-1 whitespace-pre-wrap">{e.texto}<span className="text-amber-700"> — {e.usuario}{cuando(e.fecha) ? `, ${cuando(e.fecha)}` : ""}</span></span>
           </li>
         ))}
       </ul>
@@ -6768,12 +6785,39 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     patch({ items: solicitud.items.filter((x) => x.id !== it.id) });
     mostrarToast("Ítem quitado");
   };
-  const registrarCambio = (texto, tipo) => ({ ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), { id: nextId(), tipo, fecha: ahoraISO(), usuario: currentUser.nombre, texto }] });
+  const registrarCambio = (texto, tipo, itemId) => ({ ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), { id: nextId(), tipo, fecha: ahoraISO(), usuario: currentUser.nombre, texto, ...(itemId ? { itemId } : {}) }] });
   const cambiarCantidadItem = (it, idx, valor) => {
     const nueva = parseFloat(String(valor).replace(",", "."));
     if (!(nueva > 0) || nueva === parseFloat(it.cantidad)) return;
     patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, cantidad: nueva } : x)), ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»: cantidad ${it.cantidad} → ${nueva}`, "cantidad") });
     mostrarToast(`Cantidad del ítem ${idx + 1} actualizada (${it.cantidad} → ${nueva})`);
+  };
+  // Compras corrige la unidad de medida. La cantidad NO cambia. Las cotizaciones hechas en la misma unidad pasan a la nueva (el total no se
+  // mueve); si alguna tiene una equivalencia (p. ej. 1 kilo = 2,2 libras) no se deja cambiar, porque esa cuenta quedaría mal.
+  const cambiarUnidadItem = (it, idx, nueva) => {
+    if (!nueva || nueva === it.unidad) return;
+    const cots = it.cotizaciones || [];
+    const conEquivalencia = cots.filter((c) => !cotizadaEnUnidad(c, it.unidad));
+    if (conEquivalencia.length) {
+      const nombres = conEquivalencia.map((c) => proveedores.find((p) => p.id === c.proveedorId)?.nombre || c.proveedorNombre || "Proveedor").join(", ");
+      alert(`No se puede cambiar la unidad de «${it.nombre}» todavía: la cotización de ${nombres} usa una equivalencia con «${it.unidad}» y el total quedaría mal.\n\nPrimero deja esa cotización en «${it.unidad}» con equivalencia 1 y con su precio por ${it.unidad}; luego cambia la unidad.`);
+      return;
+    }
+    if (cots.length && !window.confirm(`¿Cambiar la unidad de «${it.nombre}» de «${it.unidad}» a «${nueva}»?\n\nLa cantidad sigue siendo ${it.cantidad} y los precios ya cotizados se tomarán por ${nueva}. El total no cambia.`)) return;
+    patch({
+      items: solicitud.items.map((x) => (x.id === it.id ? { ...x, unidad: nueva, cotizaciones: cots.map((c) => ({ ...c, unidadCotizada: nueva })) } : x)),
+      ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»: unidad ${it.unidad} → ${nueva}`, "unidad", it.id),
+    });
+    mostrarToast(`Unidad del ítem ${idx + 1} actualizada (${it.unidad} → ${nueva}). La cantidad sigue en ${it.cantidad}.`);
+  };
+  const cambiarDetallesItem = (it, idx, valor) => {
+    const nuevo = (valor || "").trim(), antes = (it.detalles || "").trim();
+    if (nuevo === antes) return;
+    patch({
+      items: solicitud.items.map((x) => (x.id === it.id ? { ...x, detalles: nuevo } : x)),
+      ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»: ${antes ? `«${antes}»` : "(sin características)"} → ${nuevo ? `«${nuevo}»` : "(sin características)"}`, "detalles", it.id),
+    });
+    mostrarToast(`Características del ítem ${idx + 1} actualizadas`);
   };
   const corregirNombreItem = async (it, nuevoNombre) => {
     const nombre = (nuevoNombre || "").trim();
@@ -7555,7 +7599,10 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           </thead>
           <tbody>{solicitud.items.map((it, idx) => {
           const cat = it.itemCatalogoId ? itemsCatalogo.find((c) => c.id === it.itemCatalogoId) : null;
-          const desactualizado = cat && (cat.nombre !== it.nombre || cat.unidadDefault !== it.unidad) && !["completada", "rechazada"].includes(solicitud.status);
+          // si Compras ajustó la unidad en esta solicitud, no se ofrece volver a la del catálogo
+          const unidadAjustada = (solicitud.ocEnviada?.cambiosLog || []).some((l) => l.tipo === "unidad" && l.itemId === it.id);
+          const unidadCat = cat && !unidadAjustada ? cat.unidadDefault : it.unidad;
+          const desactualizado = cat && (cat.nombre !== it.nombre || unidadCat !== it.unidad) && !["completada", "rechazada"].includes(solicitud.status);
           const d = desgloseItem(it, solicitud.tipo === "servicio");
           const unitario = parseFloat(it.cantidad) > 0 ? d.subtotal / parseFloat(it.cantidad) : 0;
           const cotConArchivo = (it.cotizaciones || []).filter((c) => c.archivoNombre);
@@ -7577,6 +7624,11 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                     <div className="text-[10px] text-slate-400">Detalles adicionales (calidad requerida, marcas recomendadas, experiencias previas)</div>
                     <textarea key={it.detalles || ""} defaultValue={it.detalles || ""} rows={2} onBlur={(e) => { if ((e.target.value || "") !== (it.detalles || "")) patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, detalles: e.target.value } : x)) }); }} className="w-full border border-slate-200 rounded-md px-2 py-1 text-xs resize-none bg-white" />
                   </div>
+                ) : puedeCorregirItems ? (
+                  <div className="mt-1.5">
+                    <div className="text-[10px] text-slate-400">Compras: características (calidad, marca, referencia, medidas). El cambio queda registrado.</div>
+                    <textarea key={it.detalles || ""} defaultValue={it.detalles || ""} rows={2} onBlur={(e) => cambiarDetallesItem(it, idx, e.target.value)} aria-label={`Características del ítem ${idx + 1}`} className="w-full border border-slate-200 rounded-md px-2 py-1 text-xs resize-y bg-white" />
+                  </div>
                 ) : it.detalles ? (
                   <div className="mt-1.5 text-[11px] text-slate-600 bg-white/70 border border-slate-200 rounded-md px-2 py-1 whitespace-pre-wrap"><span className="font-medium text-slate-500">Detalles adicionales: </span>{it.detalles}</div>
                 ) : null}
@@ -7590,7 +7642,11 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                   ? <input key={it.cantidad} type="number" min="0" step="any" defaultValue={it.cantidad} onBlur={(e) => { if (e.currentTarget.dataset.hecho === e.target.value) return; e.currentTarget.dataset.hecho = e.target.value; cambiarCantidadItem(it, idx, e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={`Cantidad del ítem ${idx + 1}`} className="w-20 border border-indigo-300 rounded-md px-2 py-1 text-xs text-right bg-white" />
                   : it.cantidad}
               </td>
-              <td className="py-2 px-2 text-right whitespace-nowrap">{it.unidad}</td>
+              <td className="py-2 px-2 text-right whitespace-nowrap">
+                {puedeCorregirItems
+                  ? <SelectUnidad value={it.unidad} onChange={(v) => cambiarUnidadItem(it, idx, v)} className="w-24 border border-slate-200 rounded-md px-1 py-1 text-xs bg-white" />
+                  : it.unidad}
+              </td>
               <td className="py-2 px-2 text-right whitespace-nowrap">
                 {puedeEditarPrecio ? (
                   <InputMiles value={it.precioEstimado} onChange={(v) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, precioEstimado: v } : x)) })} className="w-24 border border-slate-200 rounded-md px-2 py-1 text-xs text-right" />
@@ -7622,7 +7678,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
                 {puedeAgregarItems && solicitud.items.length > 1 && <button type="button" onClick={() => quitarItemSol(it)} title="Quitar este ítem" className="text-slate-300 hover:text-rose-500 p-1"><Trash2 size={14} /></button>}
                 {desactualizado && (
                   <button
-                    onClick={() => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, nombre: cat.nombre, unidad: cat.unidadDefault } : x)) })}
+                    onClick={() => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, nombre: cat.nombre, unidad: unidadCat } : x)) })}
                     title={`El catálogo tiene: "${cat.nombre}" (${cat.unidadDefault})`}
                     className="text-[11px] text-amber-600 underline whitespace-nowrap"
                   >
