@@ -851,7 +851,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v164";
+const VERSION_APP = "novedades v165";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4217,6 +4217,25 @@ function PlanPagoCotizacion({ pagos, total, onChange, etiqueta, titulo, sinPagoU
   );
 }
 
+// ¿el valor unitario que se ve en la tabla ES el precio de la cotización? Con descuento, otra moneda, equivalencia o $0 es un cálculo: se cambia en la cotización
+function precioEditableEnTabla(c, unidad) { return !c.sinCosto && cotizadaEnUnidad(c, unidad) && (!c.moneda || c.moneda === "COP") && !(parseFloat(c.descuentoValor) > 0) && !(parseFloat(c.precioFinal) > 0); }
+// valor unitario editable en la tabla de ítems: se aplica al salir del campo o con Enter (no en cada tecla)
+function ValorUnitarioEditable({ valor, nota, etiqueta, onCambiar }) {
+  const [txt, setTxt] = useState(valor);
+  const tocado = useRef(false);
+  useEffect(() => { tocado.current = false; setTxt(valor); }, [valor]);
+  const aplicar = () => {
+    if (!tocado.current) return;
+    tocado.current = false;
+    if (onCambiar(txt) === false) setTxt(valor);
+  };
+  return (
+    <div role="group" aria-label={etiqueta} onBlur={aplicar} onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}>
+      <InputMiles value={txt} onChange={(v) => { tocado.current = true; setTxt(v); }} placeholder="Sin precio" className="w-28 border border-indigo-300 rounded-md px-2 py-1 text-xs text-right bg-white" />
+      <div className="text-[10px] text-slate-400 mt-0.5 whitespace-normal max-w-[130px] ml-auto">{nota}</div>
+    </div>
+  );
+}
 // ¿la cotización está en la misma unidad del ítem, sin equivalencia de por medio?
 function cotizadaEnUnidad(c, unidad) { return (c.unidadCotizada || unidad) === unidad && (parseFloat(c.factorConversion) || 1) === 1; }
 function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compacto, opcionalTitulo, sinIva, tinte, registro }) {
@@ -4274,6 +4293,23 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   // un cambio de unidad o características hecho mientras tanto
   const onGuardarActual = useRef(onGuardar);
   onGuardarActual.current = onGuardar;
+  // si Compras cambia el precio desde la tabla de ítems con este formulario abierto, se refleja aquí (si no, el siguiente guardado
+  // automático devolvería el precio viejo). Lo que envió este mismo formulario se ignora, para no pisar lo que se está escribiendo.
+  const preciosEnviados = useRef({});
+  const preciosVistos = useRef(null);
+  const clavePrecios = (item.cotizaciones || []).map((c) => `${c.id}:${c.precioUnitario}`).join("|");
+  useEffect(() => {
+    const actuales = Object.fromEntries((item.cotizaciones || []).filter((c) => c.id).map((c) => [c.id, c.precioUnitario]));
+    const vistos = preciosVistos.current;
+    preciosVistos.current = actuales;
+    if (!vistos) return;
+    const igual = (a, b) => (parseFloat(a) || 0) === (parseFloat(b) || 0);
+    const deAfuera = Object.keys(actuales).filter((id) => id in vistos && !igual(vistos[id], actuales[id]) && !(id in preciosEnviados.current && igual(preciosEnviados.current[id], actuales[id])));
+    if (!deAfuera.length) return;
+    deAfuera.forEach((id) => { preciosEnviados.current[id] = actuales[id]; });
+    setCots((prev) => prev.map((c) => (deAfuera.includes(c.id) ? { ...c, precioUnitario: actuales[c.id] } : c)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clavePrecios]);
   // AIU vigente de una cotización: el que está guardado en la solicitud (se edita en el panel de AIU), no la copia local
   const aiuDe = (c) => {
     const previas = item.cotizaciones || [];
@@ -4305,7 +4341,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     const incompletas = cots.filter((c) => !((c.proveedorId || c.proveedorNombre) && c.precioUnitario) && (c.archivoNombre || c.proveedorId || (c.proveedorNombre || "").trim() || c.precioUnitario)).length;
     // el guardado automático espera a que se deje de escribir (0,6 s): antes guardaba en CADA tecla y la pantalla parpadeaba mientras se
     // corregía un precio. Si se cierra la pantalla antes de ese tiempo, se guarda de inmediato al salir.
-    pendienteAuto.current = () => onGuardarActual.current(item.id, validas, incompletas);
+    pendienteAuto.current = () => { validas.forEach((c) => { if (c.id) preciosEnviados.current[c.id] = c.precioUnitario; }); onGuardarActual.current(item.id, validas, incompletas); };
     clearTimeout(temporizadorAuto.current);
     temporizadorAuto.current = setTimeout(() => { const f = pendienteAuto.current; pendienteAuto.current = null; if (f) f(); }, 600);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -5017,7 +5053,7 @@ function ResumenTotales({ solicitud, abierto, onToggle }) {
 /* ---------------------------------------------------------
    REVISIÓN DE COMPRAS (solo compra) — histórico + aprobar/rechazar/modificar
 --------------------------------------------------------- */
-function RevisionCompras({ solicitud, historico, setHistorico, currentUser, onGuardarItems, onDecision, abierto, onToggle }) {
+function RevisionCompras({ solicitud, historico, setHistorico, currentUser, onCambiarCantidad, onDecision, abierto, onToggle }) {
   const [observacion, setObservacion] = useState("");
   const esCompras = currentUser.rol === "Compras" || currentUser.rol === "Administrador";
   if (solicitud.tipo !== "compra" || solicitud.revisionCompras.estado === "no_aplica") return null;
@@ -5037,11 +5073,11 @@ function RevisionCompras({ solicitud, historico, setHistorico, currentUser, onGu
 
   return (
     <SeccionColapsable icono={CheckSquare} titulo="Revisión de Compras" descripcion="Solo visible para Compras: histórico de precios y opción de ajustar cantidades antes de continuar." abierto={abierto} onToggle={onToggle}>
-      {solicitud.items.map((it) => (
+      {solicitud.items.map((it, idx) => (
         <div key={it.id} className="border border-slate-200 rounded-lg p-2.5">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-sm font-medium text-slate-700">{it.nombre}</span>
-            <input type="number" step="any" value={it.cantidad} onChange={(e) => onGuardarItems(solicitud.items.map((x) => (x.id === it.id ? { ...x, cantidad: e.target.value } : x)))} className="w-20 border border-slate-200 rounded-md px-2 py-1 text-xs" />
+            <input key={it.cantidad} type="number" min="0" step="any" defaultValue={it.cantidad} onBlur={(e) => { if (onCambiarCantidad(it, idx, e.target.value) === false) e.target.value = it.cantidad; }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={`Cantidad del ítem ${idx + 1} (revisión)`} className="w-20 border border-slate-200 rounded-md px-2 py-1 text-xs" />
             <span className="text-xs text-slate-400">{it.unidad}</span>
           </div>
           <HistoricoCompras nombreItem={it.nombre} historico={historico} setHistorico={setHistorico} />
@@ -5446,8 +5482,8 @@ function HistorialCambiosOrden({ solicitud }) {
   if (!entradas.length) return null;
   const cuando = (f) => (f && f.length > 10 ? new Date(f).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }) : f || "");
   const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características", agregado: "Ítem agregado" };
-  // Compras corrige unidad y características, y agrega ítems, aunque nunca haya existido una orden: en ese caso el título no habla de la orden
-  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado"].includes(e.tipo));
+  // Compras corrige unidad, cantidad, valor unitario y características, y agrega ítems, aunque nunca haya existido una orden: en ese caso el título no habla de la orden
+  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado", "cantidad", "precio"].includes(e.tipo));
   const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue", agregado: "green" };
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="historial-cambios-orden">
@@ -6776,9 +6812,9 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const [prioridadSel, setPrioridadSel] = useState(solicitud.prioridad || ""); // el director debe elegirla (obligatoria)
   // Compras corrige el nombre que escribió el solicitante y queda guardado en el catálogo de ítems
   const puedeCorregirItems = puedeGestionarCotizaciones(currentUser) && ["cotizando", "comparativo"].includes(solicitud.status);
-  // la orden cambió después de enviada: mientras se vuelve a cotizar, Compras puede ajustar cantidades (y los precios en las cotizaciones)
+  // la orden cambió después de enviada: mientras se vuelve a cotizar se muestra un aviso para ajustar cantidades y precios
   const enCambioDeOrden = ["cotizando", "comparativo"].includes(solicitud.status) && (solicitud.ocEnviada?.historialOrdenes || []).some((o) => o.estadoOrden === "cambiada");
-  const puedeAjustarCantidades = enCambioDeOrden && puedeGestionarCotizaciones(currentUser);
+  const puedeAjustarCantidades = puedeCorregirItems; // Compras ajusta cantidad y valor unitario siempre que esté cotizando o en el cuadro comparativo
   // el solicitante (o quien puede reabrir) puede agregar o quitar ítems mientras la solicitud está en aprobación / corrección
   // en ese paso solo el solicitante de ESA solicitud agrega o quita ítems. Compras puede AGREGAR (no quitar) después, mientras cotiza: ver agregarItemCompras
   const puedeAgregarItems = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
@@ -6825,9 +6861,39 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const registrarCambio = (texto, tipo, itemId) => ({ ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), { id: nextId(), tipo, fecha: ahoraISO(), usuario: currentUser.nombre, texto, ...(itemId ? { itemId } : {}) }] });
   const cambiarCantidadItem = (it, idx, valor) => {
     const nueva = parseFloat(String(valor).replace(",", "."));
-    if (!(nueva > 0) || nueva === parseFloat(it.cantidad)) return;
+    if (!(nueva > 0)) { mostrarToast("La cantidad debe ser mayor que cero.", "alerta"); return false; }
+    if (nueva === parseFloat(it.cantidad)) return;
     patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, cantidad: nueva } : x)), ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»: cantidad ${it.cantidad} → ${nueva}`, "cantidad") });
     mostrarToast(`Cantidad del ítem ${idx + 1} actualizada (${it.cantidad} → ${nueva})`);
+  };
+  // Compras cambia el valor unitario (antes de IVA). Sin cotizaciones es el precio ESTIMADO del ítem; con cotizaciones es el precio
+  // de la cotización que da valor al ítem (la elegida o, si no han elegido, la recomendada): así la orden, los pagos y los topes usan la misma cifra.
+  const cambiarValorUnitario = (it, idx, valor) => {
+    const nuevo = parseFloat(valor);
+    if (!(nuevo > 0)) { mostrarToast("El valor unitario debe ser mayor que cero.", "alerta"); return false; }
+    const servicio = solicitud.tipo === "servicio";
+    if (!it.cotizaciones?.length) {
+      const antes = parseFloat(it.precioEstimado) || 0;
+      if (nuevo === antes) return;
+      const f = (v) => (it.moneda && it.moneda !== "COP" ? `${it.moneda} ${fmtNum(v)}` : fmt(v));
+      patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, precioEstimado: String(nuevo) } : x)), ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}»: precio estimado ${antes > 0 ? f(antes) : "(sin precio)"} → ${f(nuevo)}`, "precio", it.id) });
+      mostrarToast(`Precio estimado del ítem ${idx + 1} actualizado`);
+      return;
+    }
+    const iAct = idxCotizacionActiva(it, servicio);
+    const cot = it.cotizaciones[iAct];
+    if (!cot || !precioEditableEnTabla(cot, it.unidad)) return false;
+    const antes = parseFloat(cot.precioUnitario) || 0;
+    if (nuevo === antes) return;
+    const nombreDe = (c) => proveedores.find((p) => p.id === c?.proveedorId)?.nombre || c?.proveedorNombre || "proveedor";
+    if (!window.confirm(`Vas a cambiar el precio de la cotización de ${nombreDe(cot)} para «${it.nombre}»: ${fmt(antes)} → ${fmt(nuevo)} (antes de IVA).\n\nEl documento adjunto de esa cotización no cambia. ¿Continuar?`)) return false;
+    const cots = it.cotizaciones.map((c, i) => (i === iAct ? { ...c, precioUnitario: String(nuevo) } : c));
+    const itemNuevo = { ...it, cotizaciones: cots };
+    Object.assign(itemNuevo, reconciliarSeleccion({ ...it, cotizaciones: cots }, cots, servicio));
+    patch({ items: solicitud.items.map((x) => (x.id === it.id ? itemNuevo : x)), ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}», cotización de ${nombreDe(cot)}: valor unitario ${fmt(antes)} → ${fmt(nuevo)}`, "precio", it.id) });
+    mostrarToast(`Valor unitario del ítem ${idx + 1} actualizado (${fmt(antes)} → ${fmt(nuevo)})`);
+    const iNueva = idxCotizacionActiva(itemNuevo, servicio);
+    if (iNueva !== iAct) mostrarToast(`Con ese precio, la cotización recomendada del ítem ${idx + 1} pasó a ser la de ${nombreDe(cots[iNueva])}: la tabla muestra ahora ese valor.`, "alerta", { duracion: 9000 });
   };
   // Compras corrige la unidad de medida. La cantidad NO cambia. Las cotizaciones hechas en la misma unidad pasan a la nueva (el total no se
   // mueve); si alguna tiene una equivalencia (p. ej. 1 kilo = 2,2 libras) no se deja cambiar, porque esa cuenta quedaría mal.
@@ -7257,7 +7323,6 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   };
   const seleccionarCotizacion = (itemId, idx, obs) => seleccionarCotizaciones([{ itemId, idx }], obs);
   const [modoComp, setModoComp] = useState(null); // null = según el caso; "general" | "items"
-  const guardarItemsRevision = (items) => patch({ items });
   const decidirRevisionCompras = (estado, obs) => {
     if (estado === "rechazada") { anunciar("Revisión rechazada — se devolvió al solicitante", [solicitante], `Tu solicitud ${solicitud.folio} fue rechazada por Compras.${obs ? ` Motivo: "${obs}"` : ""}`, "alerta"); patch({ status: "rechazada", ultimoRechazo: { nombre: currentUser.nombre, rol: currentUser.rol, observacion: obs, fecha: hoy(), pasoOrigen: solicitud.status }, revisionCompras: { estado, observacion: obs, usuario: currentUser.nombre, fecha: hoy() }, notificaciones: notificar(`Correo simulado a ${solicitante?.nombre}: tu solicitud ${solicitud.folio} fue rechazada por Compras.`) }); return; }
     patch({ revisionCompras: { estado, observacion: obs, usuario: currentUser.nombre, fecha: hoy() } });
@@ -7646,6 +7711,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           const desactualizado = cat && (cat.nombre !== it.nombre || unidadCat !== it.unidad) && !["completada", "rechazada"].includes(solicitud.status);
           const d = desgloseItem(it, solicitud.tipo === "servicio");
           const unitario = parseFloat(it.cantidad) > 0 ? d.subtotal / parseFloat(it.cantidad) : 0;
+          const cotActiva = it.cotizaciones?.length ? it.cotizaciones[idxCotizacionActiva(it, solicitud.tipo === "servicio")] : null;
           const cotConArchivo = (it.cotizaciones || []).filter((c) => c.archivoNombre);
           const puedeEditarFotos = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
           const puedeAjustarEstimado = (currentUser.id === solicitud.solicitanteId || puedeReabrir(currentUser)) && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status) && (it.cotizaciones?.length > 0);
@@ -7680,7 +7746,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
               </td>
               <td className="py-2 px-2 text-right whitespace-nowrap">
                 {puedeAjustarCantidades
-                  ? <input key={it.cantidad} type="number" min="0" step="any" defaultValue={it.cantidad} onBlur={(e) => { if (e.currentTarget.dataset.hecho === e.target.value) return; e.currentTarget.dataset.hecho = e.target.value; cambiarCantidadItem(it, idx, e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={`Cantidad del ítem ${idx + 1}`} className="w-20 border border-indigo-300 rounded-md px-2 py-1 text-xs text-right bg-white" />
+                  ? <input key={it.cantidad} type="number" min="0" step="any" defaultValue={it.cantidad} onBlur={(e) => { if (e.currentTarget.dataset.hecho === e.target.value) return; if (cambiarCantidadItem(it, idx, e.target.value) === false) { e.target.value = it.cantidad; return; } e.currentTarget.dataset.hecho = e.target.value; }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} aria-label={`Cantidad del ítem ${idx + 1}`} className="w-20 border border-indigo-300 rounded-md px-2 py-1 text-xs text-right bg-white" />
                   : it.cantidad}
               </td>
               <td className="py-2 px-2 text-right whitespace-nowrap">
@@ -7691,9 +7757,13 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
               <td className="py-2 px-2 text-right whitespace-nowrap">
                 {puedeEditarPrecio ? (
                   <InputMiles value={it.precioEstimado} onChange={(v) => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, precioEstimado: v } : x)) })} className="w-24 border border-slate-200 rounded-md px-2 py-1 text-xs text-right" />
+                ) : puedeCorregirItems && (!cotActiva || precioEditableEnTabla(cotActiva, it.unidad)) ? (
+                  <ValorUnitarioEditable valor={cotActiva ? cotActiva.precioUnitario : it.precioEstimado} etiqueta={`Valor unitario del ítem ${idx + 1}`} onCambiar={(v) => cambiarValorUnitario(it, idx, v)}
+                    nota={cotActiva ? `Cotización de ${proveedores.find((p) => p.id === cotActiva.proveedorId)?.nombre || cotActiva.proveedorNombre || "proveedor"}` : `Precio estimado${it.moneda && it.moneda !== "COP" ? ` en ${it.moneda}` : ""} (sin cotización)`} />
                 ) : (
                   <>
                     {unitario > 0 ? fmt(unitario) : "—"}
+                    {puedeCorregirItems && <div className="text-[10px] text-slate-400 mt-0.5 whitespace-normal max-w-[130px] ml-auto">Tiene descuento, otra moneda, equivalencia o costo $0: cámbialo en la cotización.</div>}
                     {puedeAjustarEstimado && (
                       <div className="mt-1">
                         <div className="text-[10px] text-slate-400">Precio estimado</div>
@@ -7765,7 +7835,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       )}
 
       {solicitud.status === "cotizando" && puedeVerHistorico(currentUser) && (
-        <RevisionCompras abierto={fases.abierto("revision")} onToggle={() => fases.alternar("revision")} solicitud={solicitud} historico={historico} setHistorico={setHistorico} currentUser={currentUser} onGuardarItems={guardarItemsRevision} onDecision={decidirRevisionCompras} />
+        <RevisionCompras abierto={fases.abierto("revision")} onToggle={() => fases.alternar("revision")} solicitud={solicitud} historico={historico} setHistorico={setHistorico} currentUser={currentUser} onCambiarCantidad={cambiarCantidadItem} onDecision={decidirRevisionCompras} />
       )}
       {solicitud.status === "cotizando" && !puedeVerHistorico(currentUser) && solicitud.tipo === "compra" && solicitud.revisionCompras.estado === "pendiente" && (
         <div className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Pendiente de revisión por el área de Compras antes de continuar con las cotizaciones.</div>
