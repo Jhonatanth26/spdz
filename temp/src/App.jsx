@@ -853,7 +853,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v169";
+const VERSION_APP = "novedades v170";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -5538,13 +5538,13 @@ function HistorialCambiosOrden({ solicitud }) {
   ];
   if (!entradas.length) return null;
   const cuando = (f) => (f && f.length > 10 ? new Date(f).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short", timeZone: "America/Bogota" }) : f || "");
-  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características", agregado: "Ítem agregado", iva: "IVA" };
+  const ETIQ = { orden: "Orden cambiada", cantidad: "Cantidad", precio: "Precio", unidad: "Unidad", detalles: "Características", agregado: "Ítem agregado", iva: "IVA", quitado: "Ítem quitado", objetivo: "Objetivo" };
   // Compras corrige unidad, cantidad, valor unitario, IVA y características, y agrega ítems, aunque nunca haya existido una orden: en ese caso el título no habla de la orden
-  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado", "cantidad", "precio", "iva"].includes(e.tipo));
-  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue", agregado: "green", iva: "blue" };
+  const soloItems = entradas.every((e) => ["unidad", "detalles", "agregado", "cantidad", "precio", "iva", "quitado", "objetivo"].includes(e.tipo));
+  const TONO_ = { orden: "amber", cantidad: "blue", precio: "blue", unidad: "blue", detalles: "blue", agregado: "green", iva: "blue", quitado: "red", objetivo: "blue" };
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4" data-testid="historial-cambios-orden">
-      <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> {soloItems ? "Cambios de Compras a los ítems" : "Historial de cambios de la orden"}</div>
+      <div className="text-sm font-medium text-amber-800 mb-2 flex items-center gap-2"><History size={15} /> {soloItems ? "Cambios de Compras a la solicitud" : "Historial de cambios de la orden"}</div>
       <ul className="space-y-1.5">
         {entradas.map((e) => (
           <li key={e.id} className="text-xs text-amber-900 flex items-start gap-2">
@@ -6847,7 +6847,7 @@ function AgregarItemForm({ tipo, itemsCatalogo, onAgregar }) {
 
 // objetivo / justificación: de solo lectura, salvo para el solicitante mientras la solicitud espera la aprobación del director (p. ej. al corregir un rechazo).
 // Se guarda al salir del campo.
-function CampoTextoEditable({ valor, onGuardar, editable }) {
+function CampoTextoEditable({ valor, onGuardar, editable, ayuda }) {
   const [txt, setTxt] = useState(valor || "");
   const [foco, setFoco] = useState(false);
   useEffect(() => { if (!foco) setTxt(valor || ""); }, [valor, foco]);
@@ -6858,7 +6858,7 @@ function CampoTextoEditable({ valor, onGuardar, editable }) {
       onFocus={() => setFoco(true)}
       onChange={(e) => setTxt(e.target.value)}
       onBlur={() => { setFoco(false); const t = txt.trim(); if (t && t !== (valor || "").trim()) onGuardar(t); else setTxt(valor || ""); }}
-      title="Puedes corregir este texto mientras el director no apruebe la solicitud"
+      title={ayuda || "Puedes corregir este texto mientras el director no apruebe la solicitud"}
       className="w-full text-sm text-slate-700 border border-indigo-300 rounded-lg px-3 py-2 bg-white whitespace-pre-wrap"
     />
   );
@@ -6873,7 +6873,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const enCambioDeOrden = ["cotizando", "comparativo"].includes(solicitud.status) && (solicitud.ocEnviada?.historialOrdenes || []).some((o) => o.estadoOrden === "cambiada");
   const puedeAjustarCantidades = puedeCorregirItems; // Compras ajusta cantidad y valor unitario siempre que esté cotizando o en el cuadro comparativo
   // el solicitante (o quien puede reabrir) puede agregar o quitar ítems mientras la solicitud está en aprobación / corrección
-  // en ese paso solo el solicitante de ESA solicitud agrega o quita ítems. Compras puede AGREGAR (no quitar) después, mientras cotiza: ver agregarItemCompras
+  // en ese paso solo el solicitante de ESA solicitud agrega o quita ítems. Compras puede agregar y quitar después, mientras cotiza: ver agregarItemCompras y quitarItemCompras
   const puedeAgregarItems = currentUser.id === solicitud.solicitanteId && ["aprobacion_jefe", "aprobacion_director"].includes(solicitud.status);
   const agregarItemSol = (nuevo) => { patch({ items: [...solicitud.items, nuevo] }); mostrarToast(`Ítem agregado: ${nuevo.nombre}`); };
   // Compras agrega un ítem mientras cotiza o en el cuadro comparativo: queda en el historial qué ítem fue y quién lo agregó
@@ -6914,6 +6914,33 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     if (!window.confirm(`¿Quitar el ítem «${it.nombre}» de la solicitud?`)) return;
     patch({ items: solicitud.items.filter((x) => x.id !== it.id) });
     mostrarToast("Ítem quitado");
+  };
+  // Compras quita un ítem que ya no aplica (p. ej. la orden cambió). Queda en el historial con su valor, proveedor y quién lo quitó.
+  const itemsQuitados = useRef(new Set());
+  const quitarItemCompras = (it, idx) => {
+    const servicio = solicitud.tipo === "servicio";
+    const restantes = solicitud.items.filter((x) => x.id !== it.id);
+    if (!restantes.length) { alert("La solicitud necesita al menos un ítem."); return; }
+    if (["pagoUnico", "anticipo", "intermedio", "final"].some((k) => it.pagos?.[k]?.pagado)) { alert(`No se puede quitar «${it.nombre}»: ya tiene un pago registrado como hecho.`); return; }
+    const cot = it.cotizaciones?.length ? it.cotizaciones[idxCotizacionActiva(it, servicio)] : null;
+    const nombreProv = cot ? proveedores.find((p) => p.id === cot.proveedorId)?.nombre || cot.proveedorNombre || "" : "";
+    // la orden vigente de ese proveedor no se rehace: seguiría incluyendo el ítem
+    const conOrden = cot && (solicitud.ocEnviada?.ordenesProveedor || []).some((o) => (o.archivoOriginalUrl || o.archivoFirmadoUrl) && mismoProveedor(o, { proveedorId: cot.proveedorId, proveedorNombre: nombreProv }));
+    if (conOrden) { alert(`No se puede quitar «${it.nombre}»: ${nombreProv} todavía tiene una orden vigente en esta solicitud que lo incluye.`); return; }
+    const valor = desgloseItem(it, servicio).subtotal;
+    const cambios = { items: restantes };
+    // solicitudes antiguas: con un único ítem se vuelve a leer el plan general de la solicitud, que era para todos los ítems
+    if (restantes.length === 1 && planTieneValores(solicitud.pagos)) Object.assign(cambios, { pagos: planPagosVacio(), pagosConfirmados: false });
+    if (!window.confirm(`¿Quitar el ítem ${idx + 1} «${it.nombre}» de la solicitud?\n\nSe quitan también sus cotizaciones y su plan de pagos. El total pasa de ${fmt(total)} a ${fmt(totalSolicitud({ ...solicitud, ...cambios }))}. No se puede deshacer, pero queda en el historial.`)) return;
+    itemsQuitados.current.add(it.id);
+    const guardado = patch({ ...cambios, ocEnviada: registrarCambio(`Ítem ${idx + 1} «${it.nombre}» quitado: ${it.cantidad} ${it.unidad}${valor > 0 ? `, ${fmt(valor)} antes de IVA` : ""}${nombreProv ? ` (${nombreProv})` : ""}`, "quitado", it.id) });
+    guardado.then((err) => { if (err) itemsQuitados.current.delete(it.id); });
+    mostrarToast(`Ítem quitado: ${it.nombre}`);
+  };
+  const cambiarObjetivo = (nuevo) => {
+    // el solicitante lo corrige antes de la aprobación (sin registro, como siempre); Compras, mientras cotiza, y queda en el historial
+    patch({ objetivo: nuevo, ...(puedeAgregarItems ? {} : { ocEnviada: registrarCambio(`«${solicitud.objetivo || ""}» → «${nuevo}»`, "objetivo") }) });
+    mostrarToast("Objetivo actualizado");
   };
   const registrarCambio = (texto, tipo, itemId) => ({ ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), { id: nextId(), tipo, fecha: ahoraISO(), usuario: currentUser.nombre, texto, ...(itemId ? { itemId } : {}) }] });
   const cambiarCantidadItem = (it, idx, valor) => {
@@ -7337,7 +7364,10 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
     } finally { setGuardandoCots(false); }
   };
   const guardarCotizaciones = (itemId, cots) => guardarCotizacionesLote({ [itemId]: cots });
-  const guardarCotizacionesLote = (mapa) => {
+  const guardarCotizacionesLote = (mapaTodo) => {
+    // al quitar un ítem, su formulario se cierra y podría mandar un último guardado automático con la solicitud de antes: se ignora (si no, el ítem volvería)
+    const mapa = Object.fromEntries(Object.entries(mapaTodo).filter(([id]) => !itemsQuitados.current.has(id) && solicitud.items.some((i) => String(i.id) === id)));
+    if (!Object.keys(mapa).length) return;
     // el AIU se edita en el panel de costos indirectos: el formulario de cotización guarda todo lo demás pero conserva
     // el AIU que ya esté guardado (si no, cualquier cambio en el formulario borraría lo que se puso en el panel)
     const cambios = [];
@@ -7678,7 +7708,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
           </div>
         )}
         <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><Target size={12} /> Objetivo</div><CampoTextoEditable valor={solicitud.objetivo} editable={puedeAgregarItems} onGuardar={(t) => { patch({ objetivo: t }); mostrarToast("Objetivo actualizado"); }} /></div>
+          <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><Target size={12} /> Objetivo</div><CampoTextoEditable valor={solicitud.objetivo} editable={puedeAgregarItems || puedeCorregirItems} ayuda={puedeAgregarItems ? undefined : "Compras puede corregir el objetivo: el cambio queda en el historial"} onGuardar={cambiarObjetivo} /></div>
           <div><div className="text-xs font-medium text-slate-400 flex items-center gap-1 mb-1"><ClipboardList size={12} /> Justificación</div><CampoTextoEditable valor={solicitud.justificacion} editable={puedeAgregarItems} onGuardar={(t) => { patch({ justificacion: t }); mostrarToast("Justificación actualizada"); }} /></div>
         </div>
         <div className="mt-4 pt-4 border-t border-slate-100"><Stepper status={solicitud.status} /></div>
@@ -7882,6 +7912,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
               </td>
               <td className="py-2 pl-2 text-right">
                 {puedeAgregarItems && solicitud.items.length > 1 && <button type="button" onClick={() => quitarItemSol(it)} title="Quitar este ítem" className="text-slate-300 hover:text-rose-500 p-1"><Trash2 size={14} /></button>}
+                {puedeCorregirItems && solicitud.items.length > 1 && <button type="button" onClick={() => quitarItemCompras(it, idx)} title="Quitar este ítem" aria-label={`Quitar el ítem ${idx + 1}`} className="text-xs text-rose-600 border border-rose-200 rounded-md px-2 py-1 bg-white hover:bg-rose-50 inline-flex items-center gap-1 whitespace-nowrap"><Trash2 size={13} /> Quitar</button>}
                 {desactualizado && (
                   <button
                     onClick={() => patch({ items: solicitud.items.map((x) => (x.id === it.id ? { ...x, nombre: cat.nombre, unidad: unidadCat } : x)) })}
