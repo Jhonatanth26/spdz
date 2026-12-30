@@ -853,7 +853,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v170";
+const VERSION_APP = "novedades v171";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3346,8 +3346,7 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
   const [tieneIva, setTieneIva] = useState(true); // check «El proveedor tiene IVA» (solo se muestra en la etapa de Compras)
   const ordenSinIva = !!servicio && items.length > 0 && items.every((i) => i.aiu?.sinIva) && !tieneAiuValores(aiuGen);
   const [comentario, setComentario] = useState("");
-  const [descTipo, setDescTipo] = useState("porcentaje"); // descuento general de la cotización: en % o en $ (se reparte entre los ítems)
-  const [descValor, setDescValor] = useState("");
+  const [descuentos, setDescuentos] = useState({}); // descuento propio de cada ítem: { [idItem]: { tipo: "porcentaje" | "valor", valor } }; en $ es por unidad
   const [pagosGen, setPagosGen] = useState(null); // plan de pagos general de esta cotización (se reparte entre los ítems)
   const [guardando, setGuardando] = useState(false);
 
@@ -3357,18 +3356,23 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
 
   // una cotización con datos lleva SIEMPRE su documento (PDF o foto)
   // si algún ítem seleccionado queda con esta como única cotización, hay que explicar por qué (igual que en la cotización por ítem)
-  // descuento general: en % es el mismo para todos los ítems; en $ se reparte proporcional al valor de cada ítem
+  // descuento por producto: cada ítem lleva el suyo (en %, o en $ por unidad) y puede no tener
   const subtotalSinDesc = (it) => (parseFloat(precios[it.id]) || 0) * (parseFloat(it.cantidad) || 0);
-  const sumaSubtotales = items.filter((it) => seleccionados.includes(it.id)).reduce((a, it) => a + subtotalSinDesc(it), 0);
-  const descNum = parseFloat(descValor) || 0;
   const descuentoDeItem = (it) => {
-    if (descNum <= 0) return { descuentoTipo: "porcentaje", descuentoValor: "" };
-    if (descTipo === "porcentaje") return { descuentoTipo: "porcentaje", descuentoValor: String(descNum) };
-    const cant = parseFloat(it.cantidad) || 0;
-    const parte = sumaSubtotales > 0 ? descNum * subtotalSinDesc(it) / sumaSubtotales : 0;
-    return { descuentoTipo: "valor", descuentoValor: cant > 0 ? String(Math.round((parte / cant) * 10000) / 10000) : "" };
+    const d = descuentos[it.id];
+    return { descuentoTipo: d?.tipo || "porcentaje", descuentoValor: parseFloat(d?.valor) ? String(d.valor) : "" };
   };
-  const descuentoInvalido = descNum < 0 || (descTipo === "porcentaje" ? descNum >= 100 : descNum >= sumaSubtotales && sumaSubtotales > 0);
+  const cambiarDescuento = (id, cambios) => setDescuentos((prev) => ({ ...prev, [id]: { tipo: "porcentaje", valor: "", ...prev[id], ...cambios } }));
+  // no puede ser negativo ni dejar el producto en $0 o menos (misma regla de la cotización por ítem)
+  const descuentoInvalidoEn = (it) => {
+    const { descuentoTipo, descuentoValor } = descuentoDeItem(it);
+    const desc = parseFloat(descuentoValor) || 0;
+    const precio = parseFloat(precios[it.id]) || 0;
+    return desc < 0 || (descuentoTipo === "valor" ? precio > 0 && desc >= precio : desc >= 100);
+  };
+  const conDescuentoInvalido = items.filter((it) => seleccionados.includes(it.id) && descuentoInvalidoEn(it));
+  const descuentoInvalido = conDescuentoInvalido.length > 0;
+  const descuentoTotal = items.filter((it) => seleccionados.includes(it.id)).reduce((a, it) => a + subtotalSinDesc(it) - (parseFloat(it.cantidad) || 0) * precioFinalEfectivo({ precioUnitario: precios[it.id], ...descuentoDeItem(it) }), 0);
   const serianUnica = seleccionados.some((id) => ((items.find((i) => i.id === id)?.cotizaciones) || []).length === 0);
   const faltaComentario = serianUnica && !comentario.trim();
   const listo = !faltaComentario && seleccionados.length > 0 && (proveedorId || proveedorNombre.trim()) && seleccionados.every((id) => parseFloat(precios[id]) > 0) && !!archivoNombre && !descuentoInvalido;
@@ -3478,35 +3482,29 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
 
       {seleccionados.length > 0 && (
         <div>
-          <label className="text-[11px] text-slate-500 block mb-1">Cantidad, valor unitario y valor total por ítem (vienen del pedido; corrígelos según lo que dice el documento)</label>
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[10px] text-slate-400"><span className="flex-1">Ítem</span><span className="w-20 text-right">Cantidad</span><span className="w-32 text-right">Valor unitario</span><span className="w-32 text-right">Valor total{descNum > 0 ? " (con desc.)" : ""}</span></div>
+          <label className="text-[11px] text-slate-500 block mb-1">Cantidad, valor unitario, descuento y valor total por ítem (vienen del pedido; corrígelos según lo que dice el documento). El descuento es opcional y cada producto lleva el suyo; en $ es por unidad.</label>
+          <div className="overflow-x-auto"><div className="space-y-1 min-w-[620px]">
+            <div className="flex items-center gap-2 text-[10px] text-slate-400"><span className="flex-1">Ítem</span><span className="w-20 text-right">Cantidad</span><span className="w-32 text-right">Valor unitario</span><span className="w-40 text-right">Descuento</span><span className="w-32 text-right">Valor total{descuentoTotal > 0 ? " (con desc.)" : ""}</span></div>
             {items.filter((it) => seleccionados.includes(it.id)).map((it, idx) => (
               <div key={it.id} className="flex items-center gap-2">
                 <span className="text-xs text-slate-600 flex-1 truncate">{items.findIndex((x) => x.id === it.id) + 1}. {it.nombre || "(sin nombre)"}</span>
                 <span className="w-20 text-right text-xs text-slate-600 whitespace-nowrap">{it.cantidad} {it.unidad}</span>
                 <InputMiles placeholder="Valor unitario" value={precios[it.id] || ""} onChange={(v) => setPrecios((prev) => ({ ...prev, [it.id]: v }))} className="w-32 border border-slate-200 rounded-md px-2 py-1 text-xs" />
+                <div className="w-40 flex items-center gap-1">
+                  <select aria-label={`Tipo de descuento de ${it.nombre || "este ítem"}`} value={descuentos[it.id]?.tipo || "porcentaje"} onChange={(e) => cambiarDescuento(it.id, { tipo: e.target.value, valor: "" })} className="border border-slate-200 rounded-md px-1 py-1 text-xs bg-white">
+                    <option value="porcentaje">%</option>
+                    <option value="valor">$</option>
+                  </select>
+                  {descuentos[it.id]?.tipo === "valor"
+                    ? <InputMiles placeholder="Por unidad" value={descuentos[it.id]?.valor || ""} onChange={(v) => cambiarDescuento(it.id, { valor: v })} className={`flex-1 min-w-0 border rounded-md px-2 py-1 text-xs ${descuentoInvalidoEn(it) ? "border-rose-400" : "border-slate-200"}`} />
+                    : <input type="number" min="0" max="99.99" step="any" placeholder="0" aria-label={`Descuento en % de ${it.nombre || "este ítem"}`} value={descuentos[it.id]?.valor || ""} onChange={(e) => cambiarDescuento(it.id, { valor: e.target.value })} className={`flex-1 min-w-0 border rounded-md px-2 py-1 text-xs ${descuentoInvalidoEn(it) ? "border-rose-400" : "border-slate-200"}`} />}
+                </div>
                 <span className="w-32 text-right text-xs font-medium text-slate-700 whitespace-nowrap">{parseFloat(precios[it.id]) > 0 ? fmt((parseFloat(it.cantidad) || 0) * precioFinalEfectivo({ precioUnitario: precios[it.id], ...descuentoDeItem(it) })) : "—"}</span>
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      {seleccionados.length > 0 && (
-        <div>
-          <label className="text-[11px] text-slate-500 block mb-1">Descuento general (opcional) — en % o en $; si es en $ se reparte entre los ítems según su valor</label>
-          <div className="flex items-center gap-2 flex-wrap">
-            <select value={descTipo} onChange={(e) => { setDescTipo(e.target.value); setDescValor(""); }} className="border border-slate-200 rounded-md px-1 py-1.5 text-xs">
-              <option value="porcentaje">Desc. %</option>
-              <option value="valor">Desc. $</option>
-            </select>
-            {descTipo === "valor"
-              ? <InputMiles placeholder="Descuento en $" value={descValor} onChange={setDescValor} className="w-36 border border-slate-200 rounded-md px-2 py-1.5 text-xs" />
-              : <input type="number" min="0" max="99.99" step="any" placeholder="Descuento en %" value={descValor} onChange={(e) => setDescValor(e.target.value)} className="w-36 border border-slate-200 rounded-md px-2 py-1.5 text-xs" />}
-            {descNum > 0 && !descuentoInvalido && sumaSubtotales > 0 && <span className="text-[11px] text-slate-500">Descuento total: <b>{fmt(descTipo === "porcentaje" ? sumaSubtotales * descNum / 100 : descNum)}</b></span>}
-            {descuentoInvalido && <span className="text-[11px] text-rose-600">El descuento no puede ser negativo ni igual o superior al valor de la cotización.</span>}
-          </div>
+          </div></div>
+          {descuentoTotal > 0 && !descuentoInvalido && <div className="text-[11px] text-slate-500 text-right mt-1">Descuento total: <b>{fmt(descuentoTotal)}</b></div>}
+          {descuentoInvalido && <div className="text-[11px] text-rose-600 mt-1">Revisa el descuento de {conDescuentoInvalido.map((it) => `«${it.nombre || "(sin nombre)"}»`).join(", ")}: no puede ser negativo ni igual o superior al valor del producto.</div>}
         </div>
       )}
 
@@ -3543,6 +3541,7 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
             seleccionados.some((id) => !(parseFloat(precios[id]) > 0)) && "el precio de uno o más ítems seleccionados",
             !archivoNombre && "el archivo de la cotización (PDF o foto) — es obligatorio",
             faltaComentario && "el comentario (es la única cotización)",
+            descuentoInvalido && "corregir el descuento marcado en rojo",
           ].filter(Boolean).join(", ")}.
         </div>
       )}
