@@ -530,11 +530,17 @@ function mejorCotizacionIdx(cotizaciones, cantidadSolicitada, sinIva, itemAiu) {
 // Si Compras eligió (o quedó fijada) una cotización y luego se agregan/quitan cotizaciones, la elección se conserva SOLO si fue
 // una decisión deliberada (con justificación). Si solo seguía a la recomendada, vuelve a seguir a la nueva recomendada
 // (p. ej. se agregó LAMCE, que ahora es la recomendada, y los costos indirectos seguían mostrando al proveedor anterior).
+// Justificación que pone el sistema cuando se elige la recomendada del cuadro GENERAL y en algún ítem suelto la recomendada es otra
+const JUSTIFICACION_RECOMENDADA_GENERAL = "Es el proveedor recomendado en el cuadro comparativo general (mejor puntaje para toda la solicitud)";
+// lo que de una cotización influye en elegir proveedor: si nada de esto cambió, guardar el formulario no debe borrar la elección
+const huellaSeleccion = (cots) => JSON.stringify((cots || []).map((c) => [c.proveedorId || (c.proveedorNombre || "").trim().toLowerCase(), precioFinalEfectivo(c) || 0, c.moneda || "COP", parseFloat(c.tasaCambio) || 1, c.unidadCotizada || "", parseFloat(c.factorConversion) || 1, parseFloat(c.diasEntrega) || 0, parseFloat(c.condicionesScore) || 0, parseFloat(c.ivaPct ?? 19) || 0, !!c.proveedorSinIva]));
 function reconciliarSeleccion(itemPrevio, nuevasCots, sinIva) {
   const sel = itemPrevio.cotizacionSeleccionada;
   if (sel === null || sel === undefined) return { cotizacionSeleccionada: null };
+  if (huellaSeleccion(itemPrevio.cotizaciones) === huellaSeleccion(nuevasCots)) return {};
   const cotSel = itemPrevio.cotizaciones?.[sel];
-  const deliberada = String(itemPrevio.observacionSeleccion || "").trim() !== "";
+  const obsPrevia = String(itemPrevio.observacionSeleccion || "").trim();
+  const deliberada = obsPrevia !== "" && obsPrevia !== JUSTIFICACION_RECOMENDADA_GENERAL;
   if (!deliberada || !cotSel) return { cotizacionSeleccionada: null, observacionSeleccion: "" };
   const nuevoIdx = nuevasCots.findIndex((c) => (cotSel.id && c.id === cotSel.id) || (!cotSel.id && c.proveedorId === cotSel.proveedorId && c.precioUnitario === cotSel.precioUnitario));
   return nuevoIdx >= 0 ? { cotizacionSeleccionada: nuevoIdx } : { cotizacionSeleccionada: null, observacionSeleccion: "" };
@@ -853,7 +859,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v171";
+const VERSION_APP = "novedades v172";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -4376,6 +4382,7 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   // guarda automáticamente lo que ya se alcanzó a escribir (incluido el archivo adjunto), sin depender
   // de que se le dé clic al botón — así nada se pierde si alguien solo adjunta el archivo y no le da "Guardar"
   const omitirAuto = useRef(false);
+  const recienAbierto = useRef(true);
   const pendienteAuto = useRef(null);
   const temporizadorAuto = useRef(null);
   // ids de cotizaciones que este formulario ya conoce (las que tiene o tuvo). Una cotización que aparece en la solicitud y NO está aquí
@@ -4391,6 +4398,8 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
   const conservarGuardadas = (lista) => lista.map((c) => (esCotValida(c) ? c : ((c.id && (item.cotizaciones || []).find((x) => x.id === c.id && esCotValida(x))) || null))).filter(Boolean);
   useEffect(() => {
     cots.forEach((c) => { if (c.id) conocidas.current.add(c.id); });
+    // al abrir la pantalla no hay nada que guardar: ese guardado salía con la solicitud de ese momento y podía deshacer un cambio recién hecho
+    if (recienAbierto.current) { recienAbierto.current = false; if (JSON.stringify(cots) === JSON.stringify(item.cotizaciones || [])) return; }
     if (omitirAuto.current) { omitirAuto.current = false; return; }
     const validas = conExternas(conservarGuardadas(cots));
     // filas a medias (con archivo, proveedor o precio pero sin las dos cosas) que NO se guardarían: se avisa al formulario padre
@@ -4692,6 +4701,22 @@ function hayProveedorQueCubreTodos(items) {
   const conjuntos = items.map((i) => new Set((i.cotizaciones || []).map(claveProveedorCot).filter(Boolean)));
   return [...conjuntos[0]].some((k) => conjuntos.every((cj) => cj.has(k)));
 }
+// ¿la elección de TODOS los ítems es la recomendada del cuadro general? (misma cuenta que ComparativoGeneral) En ese caso no hay nada que
+// justificar, aunque en algún ítem suelto el mejor puntaje sea de otro proveedor
+function eligioRecomendadaGeneral(items, sinIva) {
+  if (items.length < 2 || !hayProveedorQueCubreTodos(items)) return false;
+  const grupos = {};
+  items.forEach((it) => {
+    const scores = calcularScores(it.cotizaciones, it.cantidad, sinIva, it.aiu);
+    it.cotizaciones.forEach((c, ci) => {
+      const k = claveProveedorCot(c); if (!k) return;
+      const g = grupos[k] || (grupos[k] = { filas: {}, suma: 0 });
+      if (!(it.id in g.filas)) { g.filas[it.id] = ci; g.suma += scores[ci].score; }
+    });
+  });
+  const mejor = Object.values(grupos).filter((g) => Object.keys(g.filas).length === items.length).reduce((b, g) => (!b || g.suma > b.suma ? g : b), null);
+  return !!mejor && items.every((it) => it.cotizacionSeleccionada === mejor.filas[it.id]);
+}
 // CUADRO COMPARATIVO GENERAL: una fila por proveedor con el total de TODOS los ítems que cotizó; al elegirlo se selecciona en todos a la vez
 function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectura, onSeleccionarGeneral }) {
   const conCot = items.filter((i) => (i.cotizaciones || []).length > 0);
@@ -4720,7 +4745,7 @@ function ComparativoGeneral({ items, proveedores, sinIva, ocultarAiu, soloLectur
   const elegida = (g) => g.filas.length > 0 && g.filas.every((f) => f.it.cotizacionSeleccionada === f.ci);
   const algunaElegida = lista.some(elegida);
   const asignar = (g, texto) => onSeleccionarGeneral(g.filas.map((f) => ({ itemId: f.it.id, idx: f.ci })), texto);
-  const clickElegir = (g) => { if (soloLectura) return; if (recomendada && g.k === recomendada.k) { asignar(g, ""); setPendiente(null); return; } setPendiente(g.k); setObs(""); };
+  const clickElegir = (g) => { if (soloLectura) return; if (recomendada && g.k === recomendada.k) { asignar(g, JUSTIFICACION_RECOMENDADA_GENERAL); setPendiente(null); return; } setPendiente(g.k); setObs(""); };
   const gPend = pendiente ? lista.find((g) => g.k === pendiente) : null;
   return (
     <div className="border border-slate-200 rounded-lg overflow-hidden">
@@ -5208,7 +5233,9 @@ function ItemPlanPago({ servicio, item, numero, totalItem, planInicial, esSugeri
   useEffect(() => {
     if (!editable || !hayPlan) return;
     if (Math.abs(totalItem - totalPagado(pagos)) < 0.5) return;
-    guardar(reescalarPlanPago(pagos, totalItem));
+    // aquí NO se guarda: patch() ya ajusta y guarda los planes junto con el cambio que movió el total. Guardar también desde aquí
+    // enviaba la solicitud completa por cada cambio de total y, con dos guardados en camino, se pisaban sin parar (la pantalla «palpitaba»)
+    setPagos(Math.abs(totalItem - totalPagado(planInicial)) < 0.5 ? planInicial : reescalarPlanPago(pagos, totalItem));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [totalItem]);
 
@@ -7183,7 +7210,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   const comprometidoAreaDet = (solicitudes || []).filter((x) => x.areaId === solicitud.areaId && x.id !== solicitud.id && !ESTADOS_SIN_COMPROMISO.includes(x.status)).reduce((acc, x) => acc + totalSolicitud(x), 0);
   // en servicios cada cotización debe traer sus tres % de AIU: sin ellos el total (y el IVA sobre la Utilidad) quedaría mal
   // una selección que no es la recomendada por el sistema necesita justificación (Compras la escribe al elegir)
-  const seleccionSinJustificar = solicitud.items.some((i) => (i.cotizaciones || []).length > 1 && i.cotizacionSeleccionada !== null && i.cotizacionSeleccionada !== undefined && i.cotizacionSeleccionada !== mejorCotizacionIdx(i.cotizaciones, i.cantidad, solicitud.tipo === "servicio", i.aiu) && !String(i.observacionSeleccion || "").trim());
+  const seleccionSinJustificar = !eligioRecomendadaGeneral(solicitud.items, solicitud.tipo === "servicio") && solicitud.items.some((i) => (i.cotizaciones || []).length > 1 && i.cotizacionSeleccionada !== null && i.cotizacionSeleccionada !== undefined && i.cotizacionSeleccionada !== mejorCotizacionIdx(i.cotizaciones, i.cantidad, solicitud.tipo === "servicio", i.aiu) && !String(i.observacionSeleccion || "").trim());
   const aiuFaltante = solicitud.tipo === "servicio" && solicitud.items.some((i) => (i.cotizaciones || []).some((c) => !aiuCompleto(c.aiu) && !aiuCompleto(i.aiu)));
   const todasCotizadas = !aiuFaltante && solicitud.items.every((i) => i.cotizaciones.length > 0 && i.cotizaciones.every((c) => c.proveedorId || (c.proveedorNombre || "").trim()) && !cotizacionUnicaSinJustificar(i) && !itemConPrecioInvalido(i));
   // Compras agregó un ítem estando ya en el cuadro comparativo: no se envía a aprobación hasta que todo quede cotizado (si no, saldría de la orden)
@@ -7377,6 +7404,8 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         const previa = (c.id && previas.find((x) => x.id === c.id)) || previas.find((x) => !x.id && x.proveedorId === c.proveedorId && x.precioUnitario === c.precioUnitario);
         return previa && previa.aiu ? { ...c, aiu: previa.aiu } : c;
       });
+      // el formulario se guarda solo al abrirse: si no trae nada distinto (y no hay otro guardado en camino) no se vuelve a guardar la solicitud
+      if (!guardadoPendiente.current && JSON.stringify(fusionadas) === JSON.stringify(previas)) return;
       fusionadasPorItem[itemId] = fusionadas;
       if (enCambioDeOrden) {
         const numItem = solicitud.items.findIndex((i) => i.id === itemId) + 1;
@@ -7390,6 +7419,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
         });
       }
     });
+    if (!Object.keys(fusionadasPorItem).length) return;
     const extra = cambios.length ? { ocEnviada: { ...solicitud.ocEnviada, cambiosLog: [...(solicitud.ocEnviada?.cambiosLog || []), ...cambios.map((texto) => ({ id: nextId(), tipo: "precio", fecha: ahoraISO(), usuario: currentUser.nombre, texto }))] } } : {};
     patch({ items: solicitud.items.map((i) => (i.id in fusionadasPorItem ? { ...i, cotizaciones: fusionadasPorItem[i.id], ...reconciliarSeleccion(i, fusionadasPorItem[i.id], solicitud.tipo === "servicio") } : i)), ...extra });
   };
@@ -7417,7 +7447,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
       const a = asignaciones.find((x) => x.itemId === i.id);
       if (!a) return i;
       const idx = a.idx;
-      const nuevo = { ...i, cotizacionSeleccionada: idx, observacionSeleccion: obs };
+      const nuevo = { ...i, cotizacionSeleccionada: idx, observacionSeleccion: obs === JUSTIFICACION_RECOMENDADA_GENERAL && idx === mejorCotizacionIdx(i.cotizaciones, i.cantidad, sinIvaSel, i.aiu) ? "" : obs };
       const cambioProveedor = idxCotizacionActiva(i, sinIvaSel) !== idx;
       const cot = i.cotizaciones?.[idx];
       if (cambioProveedor && cot && planTieneValores(cot.pagos)) {
@@ -7630,6 +7660,7 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
             if (revisaCotizaciones && !solicitud.items.every((i) => i.cotizaciones.length > 0)) motivos.push("Falta cargar al menos una cotización para cada ítem.");
             if (revisaCotizaciones) solicitud.items.forEach((i, idx) => { if (i.cotizaciones.length > 0 && cotizacionUnicaSinJustificar(i)) motivos.push(`Ítem ${idx + 1}: falta el comentario de por qué solo se cotizó con un proveedor.`); });
             if (revisaCotizaciones) solicitud.items.forEach((i, idx) => { (i.cotizaciones || []).forEach((c) => erroresPrecioCotizacion(i, c).forEach((e) => motivos.push(`Ítem ${idx + 1}: ${e.texto}`))); });
+            if (solicitud.status === "comparativo" && seleccionSinJustificar) motivos.push("Falta la justificación de elegir un proveedor que no es el recomendado: escríbela en el cuadro comparativo (vista «Por ítems»).");
             if (solicitud.status === "aprobacion_financiera" && solicitud.tipo === "servicio" && !planesTodosConfirmados(solicitud)) motivos.push("Falta confirmar el plan de pagos de cada ítem.");
             if (solicitud.status === "orden" && !todasOrdenesFirmadas(solicitud, proveedores)) motivos.push("Falta que Dirección Financiera firme la orden de uno o más proveedores.");
             if (solicitud.status === "recepcion") {
