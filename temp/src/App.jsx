@@ -853,7 +853,7 @@ const ROLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director"];
 const ROLES_ASIGNABLES_DIRECTOR = ["Director de Área", "Jefe de Área y Director", "Dirección Financiera", "Gerencia"];
 // se muestra en la pantalla para poder confirmar qué versión de la app está publicada
 const MODO_DEMO = import.meta.env.VITE_MODO_DEMO === 'true'; // solo se activa en el proyecto de demostración
-const VERSION_APP = "novedades v168";
+const VERSION_APP = "novedades v169";
 // ¿esta persona es el director de esa área? Con director asignado en el área: solo esa persona. Sin asignar (áreas que
 // todavía no lo tienen): el criterio de antes — alguien con rol de director que tenga esa área a cargo.
 const esDirectorDeArea = (u, areaId) => (__directorPorArea[areaId] ? __directorPorArea[areaId] === u.id : ROLES_DIRECTOR.includes(u.rol) && tieneAreaACargo(u, areaId));
@@ -3376,8 +3376,10 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
   // total de cada ítem con esta cotización (costo directo + IVA, o + AIU en OT/OS) y total de todos los seleccionados
   // en el formulario, un AIU vacío significa «esta cotización no toma AIU» (se guarda como 0 y el IVA va sobre todo el Costo Directo)
   const aiuGenCompleto = Object.fromEntries(Object.entries(aiuGen).map(([k, v]) => [k, v === "" ? "0" : v]));
+  // cada ítem conserva el IVA que se le eligió en la solicitud (0, 5 o 19 %): antes la cotización general ponía 19 % a todos
+  const ivaDeCotizacion = (it) => (servicio || !tieneIva ? 0 : parseFloat(it.ivaEstimado ?? 19) || 0);
   const totalDeItem = (it) => {
-    const c = { precioUnitario: parseFloat(precios[it.id]) || 0, moneda, tasaCambio, ...descuentoDeItem(it), ivaPct: servicio || !tieneIva ? 0 : 19, proveedorSinIva: !tieneIva, unidadCotizada: it.unidad, factorConversion: 1 };
+    const c = { precioUnitario: parseFloat(precios[it.id]) || 0, moneda, tasaCambio, ...descuentoDeItem(it), ivaPct: ivaDeCotizacion(it), proveedorSinIva: !tieneIva, unidadCotizada: it.unidad, factorConversion: 1 };
     const d = desgloseCotizacion(c, it.cantidad);
     if (!servicio) return d.total;
     return aiuYIvaServicio(d.subtotal, { aiu: aiuGenCompleto, proveedorSinIva: !tieneIva }, it.aiu?.sinIva ? { sinIva: true } : {}).total;
@@ -3404,7 +3406,6 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
       moneda, tasaCambio,
       descuentoTipo: "porcentaje", descuentoValor: "",
       diasEntrega: "", condicionesScore: 5,
-      ivaPct: servicio || !tieneIva ? 0 : 19,
       ...(tieneIva ? {} : { proveedorSinIva: true }),
       archivoNombre,
       general: true,
@@ -3420,9 +3421,9 @@ function CotizacionGeneralForm({ items, proveedores, guardarProveedor, onAplicar
       itemsSel.forEach((it) => { pagosPorItem[it.id] = repartirPlanEnItem(pagosGen, totalDeItem(it), totalGeneralCot); });
     }
     setGuardando(false);
-    const descuentosPorItem = {};
-    itemsSel.forEach((it) => { descuentosPorItem[it.id] = descuentoDeItem(it); });
-    onAplicar(preciosLimpios, base, pagosPorItem, descuentosPorItem);
+    const propiosPorItem = {}; // lo que cambia de un ítem a otro dentro de la misma cotización: descuento e IVA
+    itemsSel.forEach((it) => { propiosPorItem[it.id] = { ...descuentoDeItem(it), ivaPct: ivaDeCotizacion(it) }; });
+    onAplicar(preciosLimpios, base, pagosPorItem, propiosPorItem);
   };
 
   return (
@@ -3693,6 +3694,8 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
   const addItem = () => { abItems.todos(false); setItems([...items, { id: nextId(), itemCatalogoId: "", nombre: "", cantidad: 1, unidad: "unidad", precioEstimado: "", moneda: "COP", tasaCambio: 1, descuentoTipo: "porcentaje", descuentoValor: "", ivaEstimado: 19, aiu: { administracionPct: "", utilidadPct: "", imprevistosPct: "", ...(aiu.sinIva ? { sinIva: true } : {}) }, cotizaciones: [] }]); };
   const removeItem = (id) => setItems(items.filter((i) => i.id !== id));
   const updateItem = (id, field, val) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, [field]: val } : i)));
+  // el IVA elegido en el ítem pasa también a sus cotizaciones ya adjuntas: el total sale de la cotización y, si no, seguiría con el IVA anterior
+  const cambiarIvaItemForm = (id, val) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ivaEstimado: val, cotizaciones: (i.cotizaciones || []).map((c) => (c.proveedorSinIva ? c : { ...c, ivaPct: parseFloat(val) || 0 })) } : i)));
   const [cargandoTasaItem, setCargandoTasaItem] = useState(null);
   const actualizarTasaItem = async (id, moneda) => {
     if (!moneda || moneda === "COP") return;
@@ -3719,10 +3722,10 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
   const seSalDelPresupuesto = areaSel?.presupuesto > 0 && totalGeneral.total > disponibleArea;
   // aplica una misma cotización (proveedor + archivo) a varios ítems seleccionados de una sola vez,
   // cada uno con su propio precio dentro del mismo documento
-  const aplicarCotizacionGeneral = (precios, cotizacionBase, pagosPorItem, descuentosPorItem) => {
+  const aplicarCotizacionGeneral = (precios, cotizacionBase, pagosPorItem, propiosPorItem) => {
     setItems((prev) => prev.map((i) => {
       if (!(i.id in precios)) return i;
-      const nuevas = agregarOReemplazarCot(i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }, proveedores);
+      const nuevas = agregarOReemplazarCot(i.cotizaciones, { ...cotizacionBase, ...(propiosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }, proveedores);
       return nuevas ? { ...i, cotizaciones: nuevas } : i;
     }));
     setMostrarCotGeneral(false);
@@ -3942,7 +3945,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
                   <button type="button" onClick={() => actualizarTasaItem(it.id, it.moneda)} disabled={cargandoTasaItem === it.id} title="Actualizar tasa del día" className="text-slate-400 hover:text-indigo-600 disabled:opacity-50 shrink-0">{cargandoTasaItem === it.id ? "..." : "↻"}</button>
                 </div>
               )}
-              {tipo !== "servicio" && <select value={it.ivaEstimado} onChange={(e) => updateItem(it.id, "ivaEstimado", e.target.value)} className="w-20 border border-slate-200 rounded-md px-2 py-1.5 text-sm">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>}
+              {tipo !== "servicio" && <select value={it.ivaEstimado} onChange={(e) => cambiarIvaItemForm(it.id, e.target.value)} className="w-20 border border-slate-200 rounded-md px-2 py-1.5 text-sm">{IVA_OPCIONES.map((v) => <option key={v} value={v}>IVA {v}%</option>)}</select>}
               {items.length > 1 && <button onClick={() => removeItem(it.id)} className="text-slate-400 hover:text-rose-500 p-1.5"><Trash2 size={15} /></button>}
             </div>
             <div className="pl-7">
@@ -3954,7 +3957,7 @@ function NuevaSolicitud({ areas, departamentos, empresas, itemsCatalogo, guardar
               const d = desgloseItem(it, tipo === "servicio");
               return (
                 <div className="text-[11px] text-slate-500 pl-1 space-y-0.5">
-                  {tipo === "servicio" ? <div>Subtotal (Costo Directo de este ítem): <b>{fmt(d.subtotal)}</b></div> : <div>Subtotal: {fmt(d.subtotal)} · IVA: {fmt(d.iva)} · <b>Total: {fmt(d.total)}</b></div>}
+                  {tipo === "servicio" ? <div>Subtotal (Costo Directo de este ítem): <b>{fmt(d.subtotal)}</b></div> : <div>Subtotal: {fmt(d.subtotal)} · IVA ({ivaDeItem(it, false).valor}%): {fmt(d.iva)} · <b>Total: {fmt(d.total)}</b></div>}
                 </div>
               );
             })()}
@@ -4329,6 +4332,16 @@ function CotizacionForm({ item, proveedores, guardarProveedor, onGuardar, compac
     unidadPrevia.current = item.unidad;
     setCots((prev) => prev.map((c) => (cotizadaEnUnidad(c, antes) ? { ...c, unidadCotizada: item.unidad } : c)));
   }, [item.unidad]);
+  // si cambia el IVA del ítem, las filas que aún están a medias (sin guardar en el ítem) también lo toman; las guardadas llegan por el efecto de abajo
+  const ivaPrevio = useRef(item.ivaEstimado);
+  useEffect(() => {
+    if (String(ivaPrevio.current) === String(item.ivaEstimado)) return;
+    ivaPrevio.current = item.ivaEstimado;
+    if (sinIva) return;
+    const guardadas = new Set((item.cotizaciones || []).map((c) => c.id));
+    setCots((prev) => prev.map((c) => (c.proveedorSinIva || guardadas.has(c.id) ? c : { ...c, ivaPct: parseFloat(item.ivaEstimado ?? 19) || 0 })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.ivaEstimado]);
   // el guardado automático usa siempre la versión más reciente de la solicitud: si no, un guardado pendiente podría deshacer
   // un cambio de unidad o características hecho mientras tanto
   const onGuardarActual = useRef(onGuardar);
@@ -7353,11 +7366,11 @@ function SolicitudDetalle({ solicitud, areas, departamentos, empresas, usuarios,
   };
   const [mostrarCotGeneralCompras, setMostrarCotGeneralCompras] = useState(false);
   // aplica una misma cotización (proveedor + archivo) a varios ítems a la vez, cada uno con su propio precio
-  const aplicarCotizacionGeneralCompras = (precios, cotizacionBase, pagosPorItem, descuentosPorItem) => {
+  const aplicarCotizacionGeneralCompras = (precios, cotizacionBase, pagosPorItem, propiosPorItem) => {
     patch({
       items: solicitud.items.map((i) => {
         if (!(i.id in precios)) return i;
-        const nuevas = agregarOReemplazarCot(i.cotizaciones, { ...cotizacionBase, ...(descuentosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }, proveedores);
+        const nuevas = agregarOReemplazarCot(i.cotizaciones, { ...cotizacionBase, ...(propiosPorItem?.[i.id] || {}), id: idCotizacion(), pagos: pagosPorItem?.[i.id] || null, precioUnitario: precios[i.id], unidadCotizada: i.unidad, factorConversion: 1 }, proveedores);
         if (!nuevas) return i;
         return { ...i, cotizaciones: nuevas, ...reconciliarSeleccion(i, nuevas, solicitud.tipo === "servicio") };
       }),
